@@ -31,7 +31,7 @@ from ai_lyric_system.core.utils import (
     format_srt_timestamp,
     make_output_stem,
 )
-from ai_lyric_system.database.hasher import generate_audio_hash
+from ai_lyric_system.database.hasher import generate_audio_hash, generate_config_hash
 from ai_lyric_system.database.local_cache import get_cached_lyrics, save_to_cache
 from ai_lyric_system.hardware.device_manager import (
     LARGE_V3_SAFE_VRAM_GB,
@@ -325,8 +325,12 @@ def audio_duration_seconds(audio_path: Path) -> float | None:
 def build_json_payload(
     audio_path: Path,
     audio_hash: str,
+    cache_key: str,
+    config_hash: str,
     runtime: RuntimeConfig,
     model_name: str,
+    task: str,
+    word_timestamps: bool,
     compute_type: str,
     info: Any,
     segments: list[dict[str, Any]],
@@ -339,7 +343,11 @@ def build_json_payload(
     return {
         "audio_file": str(audio_path),
         "audio_hash": audio_hash,
+        "cache_key": cache_key,
+        "config_hash": config_hash,
         "model": model_name,
+        "task": task,
+        "word_timestamps": word_timestamps,
         "device": runtime.device,
         "device_label": runtime.device_label,
         "gpu_name": runtime.gpu_name,
@@ -358,11 +366,37 @@ def normalize_cached_payload(
     cached_payload: dict[str, Any],
     audio_path: Path,
     audio_hash: str,
+    cache_key: str,
+    config_hash: str,
 ) -> dict[str, Any]:
     payload = dict(cached_payload)
     payload["audio_file"] = str(audio_path)
     payload["audio_hash"] = audio_hash
+    payload["cache_key"] = cache_key
+    payload["config_hash"] = config_hash
     return payload
+
+
+def build_cache_key(
+    audio_hash: str,
+    *,
+    model_name: str,
+    task: str,
+    language: str | None,
+    beam_size: int,
+    word_timestamps: bool,
+    vad: bool,
+) -> tuple[str, str]:
+    config = {
+        "model": model_name,
+        "task": task,
+        "language": language,
+        "beam_size": beam_size,
+        "word_timestamps": word_timestamps,
+        "vad": vad,
+    }
+    config_hash = generate_config_hash(config)
+    return f"{audio_hash}_{config_hash}", config_hash
 
 
 def write_txt(output_stem: Path, segments: list[dict[str, Any]], include_words: bool) -> Path:
@@ -480,10 +514,30 @@ def main() -> int:
     audio_hash = generate_audio_hash(audio_path)
     logger.info("  -> Audio hash: %s", audio_hash)
 
-    cached_payload = get_cached_lyrics(audio_hash)
+    runtime = build_runtime_config(args.device)
+    requested_model = choose_model(args, runtime)
+    model_name = resolve_model_name(requested_model, runtime, args.force_large_v3)
+    cache_key, config_hash = build_cache_key(
+        audio_hash,
+        model_name=model_name,
+        task=args.task,
+        language=args.language,
+        beam_size=args.beam_size,
+        word_timestamps=args.word_timestamps,
+        vad=args.vad,
+    )
+    logger.info("  -> Cache key: %s", cache_key)
+
+    cached_payload = get_cached_lyrics(cache_key)
     if cached_payload is not None:
-        logger.info("Lấy kết quả từ Cache")
-        payload = normalize_cached_payload(cached_payload, audio_path, audio_hash)
+        logger.info("Lay ket qua tu Cache")
+        payload = normalize_cached_payload(
+            cached_payload,
+            audio_path,
+            audio_hash,
+            cache_key,
+            config_hash,
+        )
         txt_path, srt_path, json_path = export_payload(
             audio_path=audio_path,
             output_dir=output_dir,
@@ -499,9 +553,6 @@ def main() -> int:
         return 0
 
     logger.info("Khong tim thay cache, se bat dau xu ly AI.")
-    runtime = build_runtime_config(args.device)
-    requested_model = choose_model(args, runtime)
-    model_name = resolve_model_name(requested_model, runtime, args.force_large_v3)
 
     if (
         model_name == "large-v3"
@@ -529,13 +580,17 @@ def main() -> int:
     payload = build_json_payload(
         audio_path=audio_path,
         audio_hash=audio_hash,
+        cache_key=cache_key,
+        config_hash=config_hash,
         runtime=runtime,
         model_name=model_name,
+        task=args.task,
+        word_timestamps=args.word_timestamps,
         compute_type=compute_type,
         info=info,
         segments=segments,
     )
-    save_to_cache(audio_hash, payload)
+    save_to_cache(cache_key, audio_hash, config_hash, payload)
     logger.info("Da luu ket qua vao SQLite cache.")
 
     txt_path, srt_path, json_path = export_payload(
