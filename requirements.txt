@@ -4,3 +4,8 @@ av==17.0.1
 huggingface_hub==1.11.0
 onnxruntime==1.25.0
 tqdm==4.67.3
+fastapi
+uvicorn
+celery
+redis
+python-multipart
