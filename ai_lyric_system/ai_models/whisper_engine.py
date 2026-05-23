@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 import logging
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable, Optional
 
 from faster_whisper import WhisperModel
 from faster_whisper.audio import decode_audio
@@ -53,6 +53,7 @@ class LyricTranscriber:
         self,
         audio_path: Path,
         args: argparse.Namespace,
+        segment_callback: Optional[Callable[[dict[str, Any]], None]] = None,
     ) -> tuple[list[dict[str, Any]], Any]:
         use_multilingual = args.language is None and args.task == "transcribe"
         segments, info = self.model.transcribe(
@@ -70,10 +71,21 @@ class LyricTranscriber:
         with ProgressHeartbeat("transcribe lyrics"):
             for index, segment in enumerate(segments, start=1):
                 segment_text = clean_text(getattr(segment, "text", ""))
+                start = float(getattr(segment, "start", 0.0))
+                end = float(getattr(segment, "end", 0.0))
+                segment_data = {
+                    "start": start,
+                    "end": end,
+                    "text": segment_text,
+                }
+                # Realtime side-effect only, final transcribe output stays unchanged.
+                if segment_callback:
+                    segment_callback(segment_data)
+
                 item: dict[str, Any] = {
                     "index": index,
-                    "start": float(getattr(segment, "start", 0.0)),
-                    "end": float(getattr(segment, "end", 0.0)),
+                    "start": start,
+                    "end": end,
                     "text": segment_text,
                 }
                 words = getattr(segment, "words", None)

@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>AI Lyric Real-time Player</title>
+    <style>
+        body { font-family: Arial, sans-serif; background: #121212; color: #fff; padding: 40px; }
+        .container { max-width: 800px; margin: auto; background: #1e1e1e; padding: 20px; border-radius: 10px; }
+        #lyricsBox { margin-top: 20px; padding: 15px; background: #000; border-radius: 8px; height: 400px; overflow-y: auto; font-size: 18px; line-height: 1.8; color: #00e676; }
+        button { background: #6200ea; color: white; border: none; padding: 10px 20px; cursor: pointer; border-radius: 5px; font-weight: bold;}
+        button:hover { background: #3700b3; }
+        .status { color: #aaa; font-style: italic; font-size: 14px; margin-top: 10px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2>🎵 AI Lyric Real-time Streaming</h2>
+        <input type="file" id="audioFile" accept="audio/*">
+        <button onclick="startUpload()">1. Tải lên & Dịch ngay</button>
+        <div id="statusText" class="status">Hệ thống đang chờ...</div>
+        
+        <div id="lyricsBox"></div>
+    </div>
+
+    <script>
+        async function startUpload() {
+            const fileInput = document.getElementById('audioFile');
+            const statusText = document.getElementById('statusText');
+            const lyricsBox = document.getElementById('lyricsBox');
+            
+            if (!fileInput.files[0]) {
+                alert("Vui lòng chọn 1 bài hát!");
+                return;
+            }
+
+            // Reset UI
+            lyricsBox.innerHTML = '';
+            statusText.innerText = "Đang tải file lên Server...";
+
+            // Chuẩn bị form data
+            const formData = new FormData();
+            formData.append("file", fileInput.files[0]);
+
+            try {
+                // Gọi API Upload
+                const response = await fetch("http://127.0.0.1:8000/api/transcribe", {
+                    method: "POST",
+                    body: formData
+                });
+                
+                const data = await response.json();
+                
+                if (response.status === 200) {
+                    statusText.innerText = "⚡ Cache Hit! Lấy ngay kết quả từ bộ nhớ đệm.";
+                    // Render thẳng kết quả nếu đã cache
+                    data.data.segments.forEach(seg => {
+                        lyricsBox.innerHTML += `[${seg.start.toFixed(2)}s] ${seg.text}<br>`;
+                    });
+                } else if (response.status === 202) {
+                    const taskId = data.task_id;
+                    statusText.innerText = `Đang xử lý (Task: ${taskId}). Bắt đầu kết nối WebSocket...`;
+                    connectWebSocket(taskId);
+                }
+            } catch (error) {
+                statusText.innerText = "Lỗi kết nối đến API: " + error;
+            }
+        }
+
+        function connectWebSocket(taskId) {
+            const statusText = document.getElementById('statusText');
+            const lyricsBox = document.getElementById('lyricsBox');
+            const ws = new WebSocket(`ws://127.0.0.1:8000/api/ws/stream/${taskId}`);
+
+            ws.onopen = () => {
+                statusText.innerText = "🟢 WebSocket Đã kết nối! Đang lắng nghe AI Worker...";
+            };
+
+            ws.onmessage = (event) => {
+                const msg = JSON.parse(event.data);
+                
+                if (msg.type === "segment") {
+                    const seg = msg.data;
+                    lyricsBox.innerHTML += `[${seg.start.toFixed(2)}s - ${seg.end.toFixed(2)}s] <span style="color:#fff">${seg.text}</span><br>`;
+                    // Tự động cuộn xuống dòng mới nhất
+                    lyricsBox.scrollTop = lyricsBox.scrollHeight;
+                } 
+                else if (msg.type === "status") {
+                    if (msg.status === "COMPLETED") {
+                        statusText.innerText = "✅ Hoàn tất bài hát!";
+                        lyricsBox.innerHTML += `<br><span style="color:#ffd700">--- END OF TRACK ---</span><br>`;
+                    } else if (msg.status === "FAILED") {
+                        statusText.innerText = `❌ Lỗi xử lý: ${msg.error}`;
+                        lyricsBox.innerHTML += `<br><span style="color:red">--- ERROR ---</span><br>`;
+                    }
+                }
+            };
+
+            ws.onerror = (error) => {
+                statusText.innerText = "🔴 WebSocket bị ngắt kết nối hoặc có lỗi.";
+            };
+        }
+    </script>
+</body>
+</html>
