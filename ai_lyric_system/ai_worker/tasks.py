@@ -1,10 +1,25 @@
 from __future__ import annotations
 
+import os
+import sys
+
+# --- HACK
+FFMPEG_BIN_PATH = r"C:\ffmpeg\bin"  
+
+if os.path.exists(FFMPEG_BIN_PATH):
+    os.environ["PATH"] = FFMPEG_BIN_PATH + os.pathsep + os.environ["PATH"]
+    if sys.platform == 'win32':
+        os.add_dll_directory(FFMPEG_BIN_PATH)
+else:
+    print(f"Không tìm thấy thư mục FFmpeg tại {FFMPEG_BIN_PATH}")
+
 import argparse
 import gc
 import json
 import logging
 import os
+import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -44,7 +59,7 @@ def _normalize_config(config_dict: dict[str, Any]) -> tuple[dict[str, Any], Any]
         "task": str(config_dict.get("task", "transcribe") or "transcribe"),
         "language": config_dict.get("language"),
         "word_timestamps": bool(config_dict.get("word_timestamps", False)),
-        "vad": bool(config_dict.get("vad", False)),
+        "vad": True,
         "beam_size": int(config_dict.get("beam_size", 5)),
     }
     return normalized_config, runtime
@@ -120,9 +135,105 @@ def _cleanup_cuda_cache() -> None:
         logger.debug("Bo qua cleanup CUDA cache vi torch/CUDA khong san sang.", exc_info=True)
 
 
+def extract_vocals(audio_path: Path) -> Path:
+    safe_stem = audio_path.stem[:32]
+    demucs_out = audio_path.parent / f"demucs_out_{safe_stem}"
+    short_audio = audio_path.parent / f"short_{safe_stem}{audio_path.suffix}"
+    shutil.copy2(audio_path, short_audio)
+    env = os.environ.copy()
+    env["PYTHONUTF8"] = "1"
+    try:
+        subprocess.run(
+            [
+                "demucs",
+                "--two-stems=vocals",
+                "-n",
+                "htdemucs",
+                "-o",
+                str(demucs_out),
+                str(short_audio),
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            env=env,
+        )
+    except subprocess.CalledProcessError as exc:
+        error_msg = f"STDOUT:\n{exc.stdout}\nSTDERR:\n{exc.stderr}"
+        raise RuntimeError(
+            f"Demucs tách nhạc thất bại. Lỗi chi tiết:\n{error_msg}"
+        ) from exc
+    except FileNotFoundError as exc:
+        raise RuntimeError("Khong tim thay lenh 'demucs' de tach vocal.") from exc
+    finally:
+        if short_audio.exists():
+            short_audio.unlink()
+
+    vocals_path = demucs_out / "htdemucs" / short_audio.stem / "vocals.wav"
+    if not vocals_path.exists():
+        raise FileNotFoundError(
+            f"Không tìm thấy file vocal: {vocals_path}"
+        )
+    return vocals_path
+
+
+def normalize_audio(audio_path: Path) -> Path:
+    """
+    Chuẩn hóa vocal để tối ưu cho Whisper/Faster-Whisper:
+    - Loudness normalization
+    - Mono channel
+    - 16kHz sample rate
+    - PCM 16-bit WAV
+    """
+
+    norm_path = audio_path.parent / f"{audio_path.stem}_norm.wav"
+
+    try:
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-y",
+                "-i",
+                str(audio_path),
+                "-af",
+                "loudnorm=I=-16:LRA=11:TP=-1.5",
+                "-ar",
+                "16000",
+                "-ac",
+                "1",
+                "-c:a",
+                "pcm_s16le",
+                str(norm_path),
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            env=os.environ,
+        )
+    except subprocess.CalledProcessError as exc:
+        error_msg = f"STDOUT:\n{exc.stdout}\nSTDERR:\n{exc.stderr}"
+        raise RuntimeError(
+            f"FFmpeg chuẩn hóa âm thanh thất bại. Lỗi chi tiết:\n{error_msg}"
+        ) from exc
+    except FileNotFoundError as exc:
+        raise RuntimeError(
+            "Không tìm thấy lệnh 'ffmpeg'. Hãy kiểm tra FFmpeg đã được cài và thêm vào PATH."
+        ) from exc
+
+    if not norm_path.exists():
+        raise FileNotFoundError(
+            f"Không tìm thấy file sau khi chuẩn hóa: {norm_path}"
+        )
+
+    return norm_path
+
+
 @celery_app.task(bind=True, name="process_audio_task")
 def process_audio_task(self: Any, audio_path: str, config_dict: dict[str, Any]) -> dict[str, Any]:
     temp_audio_path = Path(audio_path).resolve()
+    demucs_out = temp_audio_path.parent / f"demucs_out_{temp_audio_path.stem[:32]}"
     task_id = self.request.id
 
     def publish_segment(segment_data: dict[str, Any]) -> None:
@@ -135,12 +246,18 @@ def process_audio_task(self: Any, audio_path: str, config_dict: dict[str, Any]) 
         except Exception:
             logger.warning("Khong the publish realtime segment cho task %s", task_id, exc_info=True)
 
-    def publish_status(status: str, error: str | None = None) -> None:
+    def publish_status(
+        status: str,
+        message: str | None = None,
+        error: str | None = None,
+    ) -> None:
         try:
             payload: dict[str, Any] = {
                 "type": "status",
                 "status": status,
             }
+            if message is not None:
+                payload["message"] = message
             if error is not None:
                 payload["error"] = error
             redis_client.publish(f"stream:{task_id}", json.dumps(payload))
@@ -159,9 +276,14 @@ def process_audio_task(self: Any, audio_path: str, config_dict: dict[str, Any]) 
             runtime=runtime,
         )
 
+        publish_status("PROCESSING", "Đang tách lời ca sĩ khỏi nhạc nền...")
+        vocal_path = extract_vocals(temp_audio_path)
+        publish_status("PROCESSING", "Đang chuẩn hóa âm lượng vocal...")
+        norm_vocal_path = normalize_audio(vocal_path)
+
         args_mock = argparse.Namespace(**normalized_config)
         segments, info = transcriber.transcribe(
-            temp_audio_path,
+            norm_vocal_path,
             args_mock,
             segment_callback=publish_segment,
         )
@@ -184,7 +306,7 @@ def process_audio_task(self: Any, audio_path: str, config_dict: dict[str, Any]) 
         publish_status("COMPLETED")
         return payload
     except Exception as exc:
-        publish_status("FAILED", str(exc))
+        publish_status("FAILED", error=str(exc))
         logger.exception("Task transcribe that bai cho file tam %s", temp_audio_path)
         raise
     finally:
@@ -194,5 +316,6 @@ def process_audio_task(self: Any, audio_path: str, config_dict: dict[str, Any]) 
         except Exception:
             logger.warning("Khong the xoa file tam %s", temp_audio_path, exc_info=True)
 
+        shutil.rmtree(demucs_out, ignore_errors=True)
         _cleanup_cuda_cache()
         gc.collect()

@@ -62,7 +62,14 @@ class LyricTranscriber:
             task=args.task,
             beam_size=args.beam_size,
             word_timestamps=args.word_timestamps,
-            vad_filter=args.vad,
+            condition_on_previous_text=False,
+            initial_prompt="Accurate song lyrics without repetition.",
+            vad_filter=getattr(args, "vad", False),
+            vad_parameters=dict(
+                min_silence_duration_ms=4000,
+                speech_pad_ms=700,
+                threshold=0.35,
+            ) if getattr(args, "vad", False) else None,
             multilingual=use_multilingual,
             language_detection_segments=2 if use_multilingual else 1,
         )
