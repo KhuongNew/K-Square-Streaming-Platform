@@ -14,10 +14,12 @@ from ai_lyric_system.api_server import main_api  # noqa: E402
 from ai_lyric_system.api_server.lyrics_jobs import InMemoryLyricsJobStore  # noqa: E402
 from ai_lyric_system.api_server.main_api import (  # noqa: E402
     app,
+    get_job_metadata_store,
     get_lyrics_job_store,
     get_lyrics_planning_service,
     get_output_storage,
 )
+from ai_lyric_system.database.job_metadata import LyricsJobMetadataStore  # noqa: E402
 from ai_lyric_system.lyrics.route_decision import RouteType  # noqa: E402
 from ai_lyric_system.orchestration.lyrics_planner import (  # noqa: E402
     LyricsCandidateReport,
@@ -73,16 +75,18 @@ def setup_client(
     tmp_path: Path,
     fake_planner: FakePlanner,
     job_store: InMemoryLyricsJobStore | None = None,
-) -> tuple[TestClient, InMemoryLyricsJobStore]:
+) -> tuple[TestClient, InMemoryLyricsJobStore, LyricsJobMetadataStore]:
     upload_dir = tmp_path / "uploads"
     upload_dir.mkdir()
     monkeypatch.setattr(main_api, "INPUT_DIR", upload_dir)
     store = job_store or InMemoryLyricsJobStore()
     output_storage = OutputStorage(base_output_dir=tmp_path / "outputs")
+    metadata_store = LyricsJobMetadataStore(tmp_path / "jobs.db")
     app.dependency_overrides[get_lyrics_planning_service] = lambda: fake_planner
     app.dependency_overrides[get_lyrics_job_store] = lambda: store
     app.dependency_overrides[get_output_storage] = lambda: output_storage
-    return TestClient(app), store
+    app.dependency_overrides[get_job_metadata_store] = lambda: metadata_store
+    return TestClient(app), store, metadata_store
 
 
 def clear_overrides() -> None:
@@ -90,7 +94,7 @@ def clear_overrides() -> None:
 
 
 def test_job_creation_returns_task_id(monkeypatch, tmp_path: Path) -> None:
-    client, _ = setup_client(monkeypatch, tmp_path, FakePlanner())
+    client, _, _ = setup_client(monkeypatch, tmp_path, FakePlanner())
     try:
         response = client.post(
             "/api/ai-media/lyrics/jobs",
@@ -109,7 +113,7 @@ def test_job_creation_returns_task_id(monkeypatch, tmp_path: Path) -> None:
 
 
 def test_job_status_returns_route_and_progress(monkeypatch, tmp_path: Path) -> None:
-    client, _ = setup_client(monkeypatch, tmp_path, FakePlanner())
+    client, _, _ = setup_client(monkeypatch, tmp_path, FakePlanner())
     try:
         created = client.post(
             "/api/ai-media/lyrics/jobs",
@@ -130,7 +134,7 @@ def test_job_status_returns_route_and_progress(monkeypatch, tmp_path: Path) -> N
 
 
 def test_job_result_returns_direct_lrc_outputs(monkeypatch, tmp_path: Path) -> None:
-    client, _ = setup_client(
+    client, _, metadata_store = setup_client(
         monkeypatch,
         tmp_path,
         FakePlanner(make_result(outputs={"srt": "1\n00:00:01,000 --> 00:00:02,000\nHello\n"})),
@@ -155,11 +159,15 @@ def test_job_result_returns_direct_lrc_outputs(monkeypatch, tmp_path: Path) -> N
     }
     output_file = tmp_path / "outputs" / created["task_id"] / "result.srt"
     assert output_file.read_text(encoding="utf-8") == "1\n00:00:01,000 --> 00:00:02,000\nHello\n"
+    metadata = metadata_store.get(created["task_id"])
+    assert metadata is not None
+    assert metadata.output_files == {"srt": f"outputs/{created['task_id']}/result.srt"}
+    assert "Hello" not in str(metadata.output_files)
 
 
 def test_job_persists_cleaned_direct_lrc_output(monkeypatch, tmp_path: Path) -> None:
     cleaned_output = "1\n00:00:02,000 --> 00:00:03,400\nWell you only need the light low\n"
-    client, _ = setup_client(
+    client, _, _ = setup_client(
         monkeypatch,
         tmp_path,
         FakePlanner(make_result(outputs={"srt": cleaned_output})),
@@ -180,7 +188,7 @@ def test_job_persists_cleaned_direct_lrc_output(monkeypatch, tmp_path: Path) -> 
 
 
 def test_ai_only_job_status_and_result(monkeypatch, tmp_path: Path) -> None:
-    client, _ = setup_client(
+    client, _, _ = setup_client(
         monkeypatch,
         tmp_path,
         FakePlanner(make_result(route=RouteType.AI_ONLY, outputs={})),
@@ -205,7 +213,7 @@ def test_ai_only_job_status_and_result(monkeypatch, tmp_path: Path) -> None:
 
 
 def test_missing_file_or_path_returns_400(monkeypatch, tmp_path: Path) -> None:
-    client, _ = setup_client(monkeypatch, tmp_path, FakePlanner())
+    client, _, _ = setup_client(monkeypatch, tmp_path, FakePlanner())
     try:
         response = client.post("/api/ai-media/lyrics/jobs", data={"title": "Song"})
     finally:
@@ -216,7 +224,7 @@ def test_missing_file_or_path_returns_400(monkeypatch, tmp_path: Path) -> None:
 
 
 def test_nonexistent_audio_path_returns_400(monkeypatch, tmp_path: Path) -> None:
-    client, _ = setup_client(monkeypatch, tmp_path, FakePlanner())
+    client, _, _ = setup_client(monkeypatch, tmp_path, FakePlanner())
     try:
         response = client.post(
             "/api/ai-media/lyrics/jobs",
@@ -230,7 +238,11 @@ def test_nonexistent_audio_path_returns_400(monkeypatch, tmp_path: Path) -> None
 
 
 def test_failed_job_is_stored_and_result_returns_409(monkeypatch, tmp_path: Path) -> None:
-    client, _ = setup_client(monkeypatch, tmp_path, FakePlanner(error=RuntimeError("planner failed")))
+    client, _, metadata_store = setup_client(
+        monkeypatch,
+        tmp_path,
+        FakePlanner(error=RuntimeError("planner failed")),
+    )
     try:
         created = client.post(
             "/api/ai-media/lyrics/jobs",
@@ -247,6 +259,88 @@ def test_failed_job_is_stored_and_result_returns_409(monkeypatch, tmp_path: Path
     assert status_response.json()["status"] == "FAILED"
     assert result_response.status_code == 409
     assert result_response.json()["detail"] == {
+        "task_id": created["task_id"],
+        "status": "FAILED",
+        "error": "planner failed",
+    }
+    metadata = metadata_store.get(created["task_id"])
+    assert metadata is not None
+    assert metadata.status == "FAILED"
+    assert metadata.error == "planner failed"
+
+
+def test_job_status_falls_back_to_sqlite_metadata(monkeypatch, tmp_path: Path) -> None:
+    client, store, _ = setup_client(monkeypatch, tmp_path, FakePlanner())
+    try:
+        created = client.post(
+            "/api/ai-media/lyrics/jobs",
+            files={"file": ("song.mp3", b"fake audio", "audio/mpeg")},
+            data={"title": "Song", "requested_outputs": "lrc"},
+        ).json()
+        store.clear()
+        response = client.get(f"/api/ai-media/lyrics/jobs/{created['task_id']}")
+    finally:
+        clear_overrides()
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["task_id"] == created["task_id"]
+    assert payload["status"] == "COMPLETED"
+    assert payload["route"] == "DIRECT_LRC"
+    assert payload["output_files"] == {
+        "lrc": f"outputs/{created['task_id']}/result.lrc",
+    }
+
+
+def test_job_result_falls_back_to_sqlite_metadata_without_inline_outputs(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    client, store, _ = setup_client(
+        monkeypatch,
+        tmp_path,
+        FakePlanner(make_result(outputs={"srt": "1\n00:00:01,000 --> 00:00:02,000\nHello\n"})),
+    )
+    try:
+        created = client.post(
+            "/api/ai-media/lyrics/jobs",
+            files={"file": ("song.mp3", b"fake audio", "audio/mpeg")},
+            data={"title": "Song", "requested_outputs": "srt"},
+        ).json()
+        store.clear()
+        response = client.get(f"/api/ai-media/lyrics/jobs/{created['task_id']}/result")
+    finally:
+        clear_overrides()
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["status"] == "COMPLETED"
+    assert payload["selected_route"] == "DIRECT_LRC"
+    assert payload["outputs"] == {}
+    assert payload["output_files"] == {
+        "srt": f"outputs/{created['task_id']}/result.srt",
+    }
+
+
+def test_failed_job_result_falls_back_to_sqlite_metadata(monkeypatch, tmp_path: Path) -> None:
+    client, store, _ = setup_client(
+        monkeypatch,
+        tmp_path,
+        FakePlanner(error=RuntimeError("planner failed")),
+    )
+    try:
+        created = client.post(
+            "/api/ai-media/lyrics/jobs",
+            files={"file": ("song.mp3", b"fake audio", "audio/mpeg")},
+            data={"title": "Song"},
+        ).json()
+        store.clear()
+        response = client.get(f"/api/ai-media/lyrics/jobs/{created['task_id']}/result")
+    finally:
+        clear_overrides()
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == {
         "task_id": created["task_id"],
         "status": "FAILED",
         "error": "planner failed",

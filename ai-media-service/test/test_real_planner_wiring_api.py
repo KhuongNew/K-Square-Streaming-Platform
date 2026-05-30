@@ -14,12 +14,14 @@ from ai_lyric_system.api_server import main_api  # noqa: E402
 from ai_lyric_system.api_server.lyrics_jobs import InMemoryLyricsJobStore  # noqa: E402
 from ai_lyric_system.api_server.main_api import (  # noqa: E402
     app,
+    get_job_metadata_store,
     get_lyrics_job_store,
     get_lyrics_planning_service,
     get_no_network_lyrics_planning_service,
     get_output_storage,
 )
 from ai_lyric_system.audio.audio_probe import AudioProbeResult  # noqa: E402
+from ai_lyric_system.database.job_metadata import LyricsJobMetadataStore  # noqa: E402
 from ai_lyric_system.lyrics.providers import LyricsCandidate  # noqa: E402
 from ai_lyric_system.orchestration.lyrics_planner import (  # noqa: E402
     EmptyLyricsProvider,
@@ -95,6 +97,9 @@ def setup_client(monkeypatch, tmp_path: Path) -> TestClient:
     app.dependency_overrides[get_lyrics_job_store] = lambda: job_store
     app.dependency_overrides[get_output_storage] = lambda: OutputStorage(
         base_output_dir=tmp_path / "outputs"
+    )
+    app.dependency_overrides[get_job_metadata_store] = lambda: LyricsJobMetadataStore(
+        tmp_path / "jobs.db"
     )
     return TestClient(app)
 

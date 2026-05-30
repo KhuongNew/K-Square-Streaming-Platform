@@ -36,6 +36,10 @@ from ai_lyric_system.api_server.lyrics_jobs import (
 from ai_lyric_system.api_server.schemas import TaskResponse, TranscribeConfig
 from ai_lyric_system.core.paths import resolve_service_path
 from ai_lyric_system.database.hasher import generate_audio_hash, generate_config_hash
+from ai_lyric_system.database.job_metadata import (
+    LyricsJobMetadata,
+    LyricsJobMetadataStore,
+)
 from ai_lyric_system.database.local_cache import get_cached_lyrics
 from ai_lyric_system.hardware.device_manager import (
     build_runtime_config,
@@ -58,6 +62,7 @@ app = FastAPI(title="AI Lyric System API")
 lyrics_job_store = InMemoryLyricsJobStore()
 filename_query_policy = FilenameQueryPolicy()
 output_storage = OutputStorage()
+job_metadata_store = LyricsJobMetadataStore()
 
 app.add_middleware(
     CORSMiddleware,
@@ -97,6 +102,10 @@ def get_lyrics_job_store() -> InMemoryLyricsJobStore:
 
 def get_output_storage() -> OutputStorage:
     return output_storage
+
+
+def get_job_metadata_store() -> LyricsJobMetadataStore:
+    return job_metadata_store
 
 
 def _parse_requested_outputs(value: str | None) -> list[str] | None:
@@ -156,6 +165,92 @@ def _plan_result_to_dict(result: LyricsPlanResult) -> dict[str, Any]:
         ],
         "outputs": result.outputs,
         "warnings": result.warnings,
+    }
+
+
+def _confidence_report_to_dict(result: LyricsPlanResult | None) -> list[dict[str, Any]]:
+    if result is None:
+        return []
+    return [
+        {
+            "provider_name": score.candidate.provider_name,
+            "source_id": score.candidate.source_id,
+            "title": score.candidate.title,
+            "artist": score.candidate.artist,
+            "duration_score": score.duration_score,
+            "title_score": score.title_score,
+            "artist_score": score.artist_score,
+            "lyrics_source_score": score.lyrics_source_score,
+            "final_confidence": score.final_confidence,
+            "duration_delta": score.duration_delta,
+        }
+        for score in result.confidence_report
+    ]
+
+
+def _metadata_from_record(record: LyricsJobRecord) -> LyricsJobMetadata:
+    result = record.result
+    completed_at = record.updated_at if record.status in {"COMPLETED", "FAILED"} else None
+    return LyricsJobMetadata(
+        task_id=record.task_id,
+        status=record.status,
+        progress=record.progress,
+        current_stage=record.current_stage,
+        selected_route=record.route,
+        audio_sha256=result.audio_sha256 if result is not None else None,
+        duration_seconds=result.duration_seconds if result is not None else None,
+        title=record.title,
+        artist=record.artist,
+        query_source=record.query_source,
+        query_confidence=record.query_confidence,
+        selected_candidate=_candidate_report_to_dict(result.selected_candidate)
+        if result is not None
+        else None,
+        confidence_report=_confidence_report_to_dict(result),
+        output_files=record.output_files,
+        quality_report_path=record.quality_report_path,
+        warnings=result.warnings if result is not None else [],
+        error=record.error,
+        created_at=record.created_at,
+        updated_at=record.updated_at,
+        completed_at=completed_at,
+    )
+
+
+def _status_payload_from_metadata(metadata: LyricsJobMetadata) -> dict[str, Any]:
+    confidence_score = None
+    if metadata.selected_candidate is not None:
+        confidence_score = metadata.selected_candidate.get("confidence_score")
+    return {
+        "task_id": metadata.task_id,
+        "status": metadata.status,
+        "progress": metadata.progress,
+        "current_stage": metadata.current_stage,
+        "route": metadata.selected_route,
+        "confidence_score": confidence_score,
+        "warnings": metadata.warnings,
+        "output_files": metadata.output_files,
+        "quality_report_path": metadata.quality_report_path,
+        "error": metadata.error,
+        "created_at": metadata.created_at,
+        "updated_at": metadata.updated_at,
+    }
+
+
+def _result_payload_from_metadata(metadata: LyricsJobMetadata) -> dict[str, Any]:
+    return {
+        "task_id": metadata.task_id,
+        "status": metadata.status,
+        "audio_sha256": metadata.audio_sha256,
+        "duration_seconds": metadata.duration_seconds,
+        "selected_route": metadata.selected_route,
+        "selected_candidate": metadata.selected_candidate,
+        "candidates": [],
+        "confidence_report": metadata.confidence_report,
+        "outputs": {},
+        "warnings": metadata.warnings,
+        "output_files": metadata.output_files,
+        "quality_report_path": metadata.quality_report_path,
     }
 
 
@@ -285,6 +380,7 @@ async def create_lyrics_job(
     query_policy: FilenameQueryPolicy = Depends(get_filename_query_policy),
     job_store: InMemoryLyricsJobStore = Depends(get_lyrics_job_store),
     storage: OutputStorage = Depends(get_output_storage),
+    metadata_store: LyricsJobMetadataStore = Depends(get_job_metadata_store),
 ) -> JSONResponse:
     temp_file_path: Path | None = None
     record = job_store.create_processing()
@@ -299,6 +395,10 @@ async def create_lyrics_job(
             artist=artist,
             audio_path=resolved_audio_path,
         )
+        record.title = query_decision.title
+        record.artist = query_decision.artist
+        record.query_source = query_decision.source
+        record.query_confidence = query_decision.confidence
         selected_planner = _select_planner_for_query(
             decision=query_decision,
             planner=planner,
@@ -323,12 +423,15 @@ async def create_lyrics_job(
                 outputs=result.outputs,
             )
         record = job_store.complete(record.task_id, result, stored_outputs=stored_outputs)
+        metadata_store.save(_metadata_from_record(record))
     except HTTPException:
-        job_store.fail(record.task_id, "invalid request")
+        record = job_store.fail(record.task_id, "invalid request")
+        metadata_store.save(_metadata_from_record(record))
         raise
     except Exception as exc:
         logger.exception("Lyrics job planning failed")
         record = job_store.fail(record.task_id, str(exc))
+        metadata_store.save(_metadata_from_record(record))
     finally:
         if file is not None:
             await file.close()
@@ -349,21 +452,47 @@ async def create_lyrics_job(
 async def get_lyrics_job_status(
     task_id: str,
     job_store: InMemoryLyricsJobStore = Depends(get_lyrics_job_store),
+    metadata_store: LyricsJobMetadataStore = Depends(get_job_metadata_store),
 ) -> dict[str, Any]:
     record = job_store.get(task_id)
-    if record is None:
+    if record is not None:
+        return job_status_payload(record)
+    metadata = metadata_store.get(task_id)
+    if metadata is None:
         raise _job_not_found(task_id)
-    return job_status_payload(record)
+    return _status_payload_from_metadata(metadata)
 
 
 @app.get("/api/ai-media/lyrics/jobs/{task_id}/result")
 async def get_lyrics_job_result(
     task_id: str,
     job_store: InMemoryLyricsJobStore = Depends(get_lyrics_job_store),
+    metadata_store: LyricsJobMetadataStore = Depends(get_job_metadata_store),
 ) -> dict[str, Any]:
     record = job_store.get(task_id)
     if record is None:
-        raise _job_not_found(task_id)
+        metadata = metadata_store.get(task_id)
+        if metadata is None:
+            raise _job_not_found(task_id)
+        if metadata.status == JOB_STATUS_FAILED:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "task_id": metadata.task_id,
+                    "status": metadata.status,
+                    "error": metadata.error,
+                },
+            )
+        if metadata.status != "COMPLETED":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "task_id": metadata.task_id,
+                    "status": metadata.status,
+                    "error": "Lyrics job result is not ready",
+                },
+            )
+        return _result_payload_from_metadata(metadata)
     if record.status == JOB_STATUS_FAILED:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

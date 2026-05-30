@@ -24,6 +24,10 @@ class LyricsJobRecord:
     result: LyricsPlanResult | None = None
     output_files: dict[str, str] = field(default_factory=dict)
     quality_report_path: str | None = None
+    title: str | None = None
+    artist: str | None = None
+    query_source: str | None = None
+    query_confidence: float | None = None
     error: str | None = None
     created_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
     updated_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
