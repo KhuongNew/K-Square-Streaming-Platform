@@ -8,6 +8,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from ai_lyric_system.core.paths import resolve_service_path
+
 
 DB_FILENAME = "local_transcripts.db"
 logger = logging.getLogger(__name__)
@@ -65,7 +67,7 @@ def _migrate_legacy_schema(connection: sqlite3.Connection) -> None:
 
 
 def get_database_path() -> Path:
-    return (Path.cwd() / DB_FILENAME).resolve()
+    return resolve_service_path(DB_FILENAME)
 
 
 def _get_connection() -> sqlite3.Connection:

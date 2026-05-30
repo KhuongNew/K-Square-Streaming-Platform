@@ -26,6 +26,7 @@ from typing import Any
 import redis
 
 from ai_lyric_system.ai_models.whisper_engine import LyricTranscriber
+from ai_lyric_system.core.paths import resolve_service_path
 from ai_lyric_system.database.hasher import generate_audio_hash, generate_config_hash
 from ai_lyric_system.database.local_cache import save_to_cache
 from ai_lyric_system.hardware.device_manager import (
@@ -39,11 +40,11 @@ from .celery_app import celery_app
 
 
 logger = logging.getLogger(__name__)
-MODELS_DIR = (Path.cwd() / "models").resolve()
+MODELS_DIR = resolve_service_path("models")
 redis_client = redis.Redis(
-    host="localhost",
-    port=6379,
-    db=0,
+    host=os.getenv("REDIS_HOST", "localhost"),
+    port=int(os.getenv("REDIS_PORT", "6379")),
+    db=int(os.getenv("REDIS_DB", "0")),
     decode_responses=True,
 )
 

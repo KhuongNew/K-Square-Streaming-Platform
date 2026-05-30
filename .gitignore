@@ -3,11 +3,13 @@ __pycache__/
 *.py[cod]
 *$py.class
 
-# Virtual environment
+# Virtual environments
 venv/
 .venv/
 env/
 ENV/
+ai-media-service/.venv/
+ai-media-service/venv/
 
 # Tooling caches
 .mypy_cache/
@@ -22,15 +24,23 @@ build/
 dist/
 *.egg-info/
 
-# Local runtime data
-models/
-outputs/
-input/
-local_transcripts.db
+# AI media service local runtime data
+ai-media-service/input/
+ai-media-service/outputs/
+ai-media-service/temp/
+ai-media-service/cache/
+ai-media-service/logs/
+ai-media-service/models/
+ai-media-service/*.db
+ai-media-service/*.sqlite
 
 # Environment files
 .env
 .env.*
+ai-media-service/.env
+ai-media-service/.env.*
+!.env.example
+!ai-media-service/.env.example
 
 # OS/editor noise
 .DS_Store
