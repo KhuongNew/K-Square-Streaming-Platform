@@ -51,6 +51,8 @@ class LyricsPlanRequest:
     requested_outputs: list[str] | None = None
     profile: str = "quality"
     cache_hit: bool = False
+    query_source: str = "explicit"
+    query_confidence: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -110,11 +112,14 @@ class LyricsPlanningService:
 
         candidates = self._search_candidates(request, probe_result, warnings)
         confidence_report = [
-            self.confidence_scorer.score(
-                candidate,
-                query_title=request.title or request.audio_path.stem,
-                query_artist=request.artist,
-                upload_duration_seconds=probe_result.duration_seconds,
+            self._apply_query_confidence(
+                self.confidence_scorer.score(
+                    candidate,
+                    query_title=request.title or request.audio_path.stem,
+                    query_artist=request.artist,
+                    upload_duration_seconds=probe_result.duration_seconds,
+                ),
+                request.query_confidence,
             )
             for candidate in candidates
         ]
@@ -220,3 +225,21 @@ class LyricsPlanningService:
             return {"srt", "vtt", "lrc", "json"}
         normalized = {item.lower() for item in requested_outputs}
         return normalized & SUPPORTED_OUTPUTS
+
+    def _apply_query_confidence(
+        self,
+        score: LyricsConfidenceScore,
+        query_confidence: float,
+    ) -> LyricsConfidenceScore:
+        if query_confidence >= 1.0:
+            return score
+        adjusted_confidence = round(score.final_confidence * max(0.0, query_confidence), 4)
+        return LyricsConfidenceScore(
+            candidate=score.candidate,
+            duration_score=score.duration_score,
+            title_score=score.title_score,
+            artist_score=score.artist_score,
+            lyrics_source_score=score.lyrics_source_score,
+            final_confidence=adjusted_confidence,
+            duration_delta=score.duration_delta,
+        )

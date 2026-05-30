@@ -42,6 +42,7 @@ from ai_lyric_system.hardware.device_manager import (
     recommend_model,
     resolve_model_name,
 )
+from ai_lyric_system.lyrics.filename_query import FilenameQueryPolicy, QueryPolicyDecision
 from ai_lyric_system.orchestration.lyrics_planner import (
     EmptyLyricsProvider,
     LyricsCandidateReport,
@@ -54,6 +55,7 @@ from ai_lyric_system.orchestration.lyrics_planner import (
 logger = logging.getLogger(__name__)
 app = FastAPI(title="AI Lyric System API")
 lyrics_job_store = InMemoryLyricsJobStore()
+filename_query_policy = FilenameQueryPolicy()
 
 app.add_middleware(
     CORSMiddleware,
@@ -83,6 +85,10 @@ def get_no_network_lyrics_planning_service() -> LyricsPlanningService:
     return LyricsPlanningService(provider=EmptyLyricsProvider())
 
 
+def get_filename_query_policy() -> FilenameQueryPolicy:
+    return filename_query_policy
+
+
 def get_lyrics_job_store() -> InMemoryLyricsJobStore:
     return lyrics_job_store
 
@@ -93,18 +99,13 @@ def _parse_requested_outputs(value: str | None) -> list[str] | None:
     return [item.strip().lower() for item in value.split(",") if item.strip()]
 
 
-def _has_title_or_artist(title: str | None, artist: str | None) -> bool:
-    return bool((title or "").strip() or (artist or "").strip())
-
-
-def _select_planner_for_metadata(
+def _select_planner_for_query(
     *,
-    title: str | None,
-    artist: str | None,
+    decision: QueryPolicyDecision,
     planner: LyricsPlanningService,
     no_network_planner: LyricsPlanningService,
 ) -> LyricsPlanningService:
-    if _has_title_or_artist(title, artist):
+    if decision.allow_provider_lookup:
         return planner
     return no_network_planner
 
@@ -163,6 +164,7 @@ async def plan_lyrics(
     cache_hit: bool = Form(default=False),
     planner: LyricsPlanningService = Depends(get_lyrics_planning_service),
     no_network_planner: LyricsPlanningService = Depends(get_no_network_lyrics_planning_service),
+    query_policy: FilenameQueryPolicy = Depends(get_filename_query_policy),
 ) -> dict[str, Any]:
     temp_file_path: Path | None = None
     resolved_audio_path: Path | None = None
@@ -187,20 +189,26 @@ async def plan_lyrics(
                 detail="Provide either file upload or audio_path",
             )
 
-        selected_planner = _select_planner_for_metadata(
+        query_decision = query_policy.resolve(
             title=title,
             artist=artist,
+            audio_path=resolved_audio_path,
+        )
+        selected_planner = _select_planner_for_query(
+            decision=query_decision,
             planner=planner,
             no_network_planner=no_network_planner,
         )
         result = selected_planner.plan(
             LyricsPlanRequest(
                 audio_path=resolved_audio_path,
-                title=title,
-                artist=artist,
+                title=query_decision.title,
+                artist=query_decision.artist,
                 requested_outputs=_parse_requested_outputs(requested_outputs),
                 profile=profile,
                 cache_hit=cache_hit,
+                query_source=query_decision.source,
+                query_confidence=query_decision.confidence,
             )
         )
         return _plan_result_to_dict(result)
@@ -268,6 +276,7 @@ async def create_lyrics_job(
     cache_hit: bool = Form(default=False),
     planner: LyricsPlanningService = Depends(get_lyrics_planning_service),
     no_network_planner: LyricsPlanningService = Depends(get_no_network_lyrics_planning_service),
+    query_policy: FilenameQueryPolicy = Depends(get_filename_query_policy),
     job_store: InMemoryLyricsJobStore = Depends(get_lyrics_job_store),
 ) -> JSONResponse:
     temp_file_path: Path | None = None
@@ -278,20 +287,26 @@ async def create_lyrics_job(
             file=file,
             audio_path=audio_path,
         )
-        selected_planner = _select_planner_for_metadata(
+        query_decision = query_policy.resolve(
             title=title,
             artist=artist,
+            audio_path=resolved_audio_path,
+        )
+        selected_planner = _select_planner_for_query(
+            decision=query_decision,
             planner=planner,
             no_network_planner=no_network_planner,
         )
         result = selected_planner.plan(
             LyricsPlanRequest(
                 audio_path=resolved_audio_path,
-                title=title,
-                artist=artist,
+                title=query_decision.title,
+                artist=query_decision.artist,
                 requested_outputs=_parse_requested_outputs(requested_outputs),
                 profile=profile,
                 cache_hit=cache_hit,
+                query_source=query_decision.source,
+                query_confidence=query_decision.confidence,
             )
         )
         record = job_store.complete(record.task_id, result)
