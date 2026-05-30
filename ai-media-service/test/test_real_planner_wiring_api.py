@@ -17,6 +17,7 @@ from ai_lyric_system.api_server.main_api import (  # noqa: E402
     get_lyrics_job_store,
     get_lyrics_planning_service,
     get_no_network_lyrics_planning_service,
+    get_output_storage,
 )
 from ai_lyric_system.audio.audio_probe import AudioProbeResult  # noqa: E402
 from ai_lyric_system.lyrics.providers import LyricsCandidate  # noqa: E402
@@ -24,6 +25,7 @@ from ai_lyric_system.orchestration.lyrics_planner import (  # noqa: E402
     EmptyLyricsProvider,
     LyricsPlanningService,
 )
+from ai_lyric_system.storage.output_storage import OutputStorage  # noqa: E402
 
 
 class FakeProvider:
@@ -91,6 +93,9 @@ def setup_client(monkeypatch, tmp_path: Path) -> TestClient:
     monkeypatch.setattr(main_api, "INPUT_DIR", upload_dir)
     job_store = InMemoryLyricsJobStore()
     app.dependency_overrides[get_lyrics_job_store] = lambda: job_store
+    app.dependency_overrides[get_output_storage] = lambda: OutputStorage(
+        base_output_dir=tmp_path / "outputs"
+    )
     return TestClient(app)
 
 

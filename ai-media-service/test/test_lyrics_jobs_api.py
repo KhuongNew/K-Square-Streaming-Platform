@@ -16,12 +16,14 @@ from ai_lyric_system.api_server.main_api import (  # noqa: E402
     app,
     get_lyrics_job_store,
     get_lyrics_planning_service,
+    get_output_storage,
 )
 from ai_lyric_system.lyrics.route_decision import RouteType  # noqa: E402
 from ai_lyric_system.orchestration.lyrics_planner import (  # noqa: E402
     LyricsCandidateReport,
     LyricsPlanResult,
 )
+from ai_lyric_system.storage.output_storage import OutputStorage  # noqa: E402
 
 
 class FakePlanner:
@@ -76,8 +78,10 @@ def setup_client(
     upload_dir.mkdir()
     monkeypatch.setattr(main_api, "INPUT_DIR", upload_dir)
     store = job_store or InMemoryLyricsJobStore()
+    output_storage = OutputStorage(base_output_dir=tmp_path / "outputs")
     app.dependency_overrides[get_lyrics_planning_service] = lambda: fake_planner
     app.dependency_overrides[get_lyrics_job_store] = lambda: store
+    app.dependency_overrides[get_output_storage] = lambda: output_storage
     return TestClient(app), store
 
 
@@ -146,6 +150,11 @@ def test_job_result_returns_direct_lrc_outputs(monkeypatch, tmp_path: Path) -> N
     assert payload["status"] == "COMPLETED"
     assert payload["selected_route"] == "DIRECT_LRC"
     assert payload["outputs"] == {"srt": "1\n00:00:01,000 --> 00:00:02,000\nHello\n"}
+    assert payload["output_files"] == {
+        "srt": f"outputs/{created['task_id']}/result.srt",
+    }
+    output_file = tmp_path / "outputs" / created["task_id"] / "result.srt"
+    assert output_file.read_text(encoding="utf-8") == "1\n00:00:01,000 --> 00:00:02,000\nHello\n"
 
 
 def test_ai_only_job_status_and_result(monkeypatch, tmp_path: Path) -> None:
@@ -169,6 +178,8 @@ def test_ai_only_job_status_and_result(monkeypatch, tmp_path: Path) -> None:
     assert result_response.status_code == 200
     assert result_response.json()["selected_route"] == "AI_ONLY"
     assert result_response.json()["outputs"] == {}
+    assert result_response.json()["output_files"] == {}
+    assert not any((tmp_path / "outputs").glob("**/*")) if (tmp_path / "outputs").exists() else True
 
 
 def test_missing_file_or_path_returns_400(monkeypatch, tmp_path: Path) -> None:

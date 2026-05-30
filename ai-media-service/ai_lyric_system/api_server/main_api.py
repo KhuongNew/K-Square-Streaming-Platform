@@ -50,12 +50,14 @@ from ai_lyric_system.orchestration.lyrics_planner import (
     LyricsPlanResult,
     LyricsPlanningService,
 )
+from ai_lyric_system.storage.output_storage import OutputStorage
 
 
 logger = logging.getLogger(__name__)
 app = FastAPI(title="AI Lyric System API")
 lyrics_job_store = InMemoryLyricsJobStore()
 filename_query_policy = FilenameQueryPolicy()
+output_storage = OutputStorage()
 
 app.add_middleware(
     CORSMiddleware,
@@ -91,6 +93,10 @@ def get_filename_query_policy() -> FilenameQueryPolicy:
 
 def get_lyrics_job_store() -> InMemoryLyricsJobStore:
     return lyrics_job_store
+
+
+def get_output_storage() -> OutputStorage:
+    return output_storage
 
 
 def _parse_requested_outputs(value: str | None) -> list[str] | None:
@@ -278,6 +284,7 @@ async def create_lyrics_job(
     no_network_planner: LyricsPlanningService = Depends(get_no_network_lyrics_planning_service),
     query_policy: FilenameQueryPolicy = Depends(get_filename_query_policy),
     job_store: InMemoryLyricsJobStore = Depends(get_lyrics_job_store),
+    storage: OutputStorage = Depends(get_output_storage),
 ) -> JSONResponse:
     temp_file_path: Path | None = None
     record = job_store.create_processing()
@@ -309,7 +316,13 @@ async def create_lyrics_job(
                 query_confidence=query_decision.confidence,
             )
         )
-        record = job_store.complete(record.task_id, result)
+        stored_outputs = None
+        if result.outputs:
+            stored_outputs = storage.persist_job_outputs(
+                task_id=record.task_id,
+                outputs=result.outputs,
+            )
+        record = job_store.complete(record.task_id, result, stored_outputs=stored_outputs)
     except HTTPException:
         job_store.fail(record.task_id, "invalid request")
         raise
@@ -373,6 +386,8 @@ async def get_lyrics_job_result(
         "task_id": record.task_id,
         "status": record.status,
         **_plan_result_to_dict(record.result),
+        "output_files": record.output_files,
+        "quality_report_path": record.quality_report_path,
     }
 
 

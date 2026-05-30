@@ -6,6 +6,7 @@ from typing import Any
 from uuid import uuid4
 
 from ai_lyric_system.orchestration.lyrics_planner import LyricsPlanResult
+from ai_lyric_system.storage.output_storage import StoredOutputFiles
 
 
 JOB_STATUS_PROCESSING = "PROCESSING"
@@ -21,6 +22,8 @@ class LyricsJobRecord:
     current_stage: str
     route: str | None = None
     result: LyricsPlanResult | None = None
+    output_files: dict[str, str] = field(default_factory=dict)
+    quality_report_path: str | None = None
     error: str | None = None
     created_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
     updated_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
@@ -40,13 +43,22 @@ class InMemoryLyricsJobStore:
         self._jobs[record.task_id] = record
         return record
 
-    def complete(self, task_id: str, result: LyricsPlanResult) -> LyricsJobRecord:
+    def complete(
+        self,
+        task_id: str,
+        result: LyricsPlanResult,
+        stored_outputs: StoredOutputFiles | None = None,
+    ) -> LyricsJobRecord:
         record = self._jobs[task_id]
         record.status = JOB_STATUS_COMPLETED
         record.progress = 100
         record.current_stage = "subtitle_done"
         record.route = result.selected_route.value
         record.result = result
+        record.output_files = stored_outputs.files if stored_outputs is not None else {}
+        record.quality_report_path = (
+            stored_outputs.quality_report_path if stored_outputs is not None else None
+        )
         record.error = None
         record.updated_at = datetime.now(UTC).isoformat()
         return record
@@ -57,6 +69,8 @@ class InMemoryLyricsJobStore:
         record.progress = 100
         record.current_stage = "task_failed"
         record.error = error
+        record.output_files = {}
+        record.quality_report_path = None
         record.updated_at = datetime.now(UTC).isoformat()
         return record
 
@@ -83,6 +97,8 @@ def job_status_payload(record: LyricsJobRecord) -> dict[str, Any]:
         "route": record.route,
         "confidence_score": confidence_score,
         "warnings": result.warnings if result is not None else [],
+        "output_files": record.output_files,
+        "quality_report_path": record.quality_report_path,
         "error": record.error,
         "created_at": record.created_at,
         "updated_at": record.updated_at,
