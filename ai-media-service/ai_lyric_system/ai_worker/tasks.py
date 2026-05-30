@@ -41,6 +41,7 @@ from .celery_app import celery_app
 
 logger = logging.getLogger(__name__)
 MODELS_DIR = resolve_service_path("models")
+DEMUCS_COMMAND = os.getenv("DEMUCS_COMMAND", "demucs")
 redis_client = redis.Redis(
     host=os.getenv("REDIS_HOST", "localhost"),
     port=int(os.getenv("REDIS_PORT", "6379")),
@@ -136,7 +137,33 @@ def _cleanup_cuda_cache() -> None:
         logger.debug("Bo qua cleanup CUDA cache vi torch/CUDA khong san sang.", exc_info=True)
 
 
+def resolve_command(command: str) -> str | None:
+    command_path = Path(command)
+    if command_path.is_file():
+        return str(command_path.resolve())
+
+    found = shutil.which(command)
+    if found is not None:
+        return found
+
+    scripts_dir = Path(sys.executable).resolve().parent
+    for suffix in (".exe", ".cmd", ".bat", ""):
+        candidate = scripts_dir / f"{command}{suffix}"
+        if candidate.is_file():
+            return str(candidate)
+
+    return None
+
+
+def demucs_is_available() -> bool:
+    return resolve_command(DEMUCS_COMMAND) is not None
+
+
 def extract_vocals(audio_path: Path) -> Path:
+    demucs_command = resolve_command(DEMUCS_COMMAND)
+    if demucs_command is None:
+        raise RuntimeError(f"Khong tim thay lenh '{DEMUCS_COMMAND}' de tach vocal.")
+
     safe_stem = audio_path.stem[:32]
     demucs_out = audio_path.parent / f"demucs_out_{safe_stem}"
     short_audio = audio_path.parent / f"short_{safe_stem}{audio_path.suffix}"
@@ -146,7 +173,7 @@ def extract_vocals(audio_path: Path) -> Path:
     try:
         subprocess.run(
             [
-                "demucs",
+                demucs_command,
                 "--two-stems=vocals",
                 "-n",
                 "htdemucs",
@@ -166,7 +193,7 @@ def extract_vocals(audio_path: Path) -> Path:
             f"Demucs tách nhạc thất bại. Lỗi chi tiết:\n{error_msg}"
         ) from exc
     except FileNotFoundError as exc:
-        raise RuntimeError("Khong tim thay lenh 'demucs' de tach vocal.") from exc
+        raise RuntimeError(f"Khong tim thay lenh '{DEMUCS_COMMAND}' de tach vocal.") from exc
     finally:
         if short_audio.exists():
             short_audio.unlink()
@@ -236,6 +263,7 @@ def process_audio_task(self: Any, audio_path: str, config_dict: dict[str, Any]) 
     temp_audio_path = Path(audio_path).resolve()
     demucs_out = temp_audio_path.parent / f"demucs_out_{temp_audio_path.stem[:32]}"
     task_id = self.request.id
+    demucs_available = demucs_is_available()
 
     def publish_segment(segment_data: dict[str, Any]) -> None:
         try:
@@ -271,16 +299,46 @@ def process_audio_task(self: Any, audio_path: str, config_dict: dict[str, Any]) 
             )
 
     try:
+        if not temp_audio_path.exists():
+            raise FileNotFoundError(
+                f"Khong tim thay file audio tam: {temp_audio_path}. "
+                "Hay restart API/worker va gui lai request neu task nay duoc tao truoc khi restructure."
+            )
+
         normalized_config, runtime = _normalize_config(config_dict)
         transcriber, compute_type = _create_transcriber(
             model_name=normalized_config["model"],
             runtime=runtime,
         )
 
-        publish_status("PROCESSING", "Đang tách lời ca sĩ khỏi nhạc nền...")
-        vocal_path = extract_vocals(temp_audio_path)
-        publish_status("PROCESSING", "Đang chuẩn hóa âm lượng vocal...")
-        norm_vocal_path = normalize_audio(vocal_path)
+        if demucs_available:
+            publish_status("PROCESSING", "Dang tach vocal bang Demucs...")
+            try:
+                audio_for_transcribe = extract_vocals(temp_audio_path)
+            except Exception as exc:
+                logger.warning(
+                    "Demucs that bai, bo qua tach vocal va transcribe audio goc: %s",
+                    exc,
+                    exc_info=True,
+                )
+                publish_status(
+                    "PROCESSING",
+                    "Demucs loi, dang transcribe audio goc.",
+                )
+                audio_for_transcribe = temp_audio_path
+        else:
+            logger.warning(
+                "Khong tim thay lenh '%s'; bo qua tach vocal va transcribe audio goc.",
+                DEMUCS_COMMAND,
+            )
+            publish_status(
+                "PROCESSING",
+                "Khong tim thay Demucs, dang transcribe audio goc.",
+            )
+            audio_for_transcribe = temp_audio_path
+
+        publish_status("PROCESSING", "Dang chuan hoa am thanh...")
+        norm_vocal_path = normalize_audio(audio_for_transcribe)
 
         args_mock = argparse.Namespace(**normalized_config)
         segments, info = transcriber.transcribe(

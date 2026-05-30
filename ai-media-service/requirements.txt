@@ -6,6 +6,9 @@ onnxruntime==1.25.0
 tqdm==4.67.3
 fastapi
 uvicorn
+websockets
 celery
 redis
 python-multipart
+demucs
+torchcodec
