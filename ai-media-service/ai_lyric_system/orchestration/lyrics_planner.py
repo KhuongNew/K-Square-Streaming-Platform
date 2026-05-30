@@ -28,6 +28,21 @@ from ai_lyric_system.subtitles.lrc_parser import parse_lrc
 SUPPORTED_OUTPUTS = {"srt", "vtt", "lrc", "json"}
 
 
+class EmptyLyricsProvider:
+    provider_name = "empty"
+
+    def search(
+        self,
+        title: str,
+        artist: str | None = None,
+        duration_seconds: float | None = None,
+    ) -> list[LyricsCandidate]:
+        return []
+
+    def get_candidate(self, candidate_id: str) -> LyricsCandidate | None:
+        return None
+
+
 @dataclass(frozen=True)
 class LyricsPlanRequest:
     audio_path: Path

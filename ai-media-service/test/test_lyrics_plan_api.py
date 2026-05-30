@@ -154,7 +154,7 @@ def test_plan_endpoint_returns_direct_lrc_outputs_from_fake_planner(
         response = client.post(
             "/api/ai-media/lyrics/plan",
             files={"file": ("song.mp3", b"fake audio", "audio/mpeg")},
-            data={"requested_outputs": "srt,vtt"},
+            data={"title": "Song", "requested_outputs": "srt,vtt"},
         )
     finally:
         clear_overrides()
@@ -176,6 +176,7 @@ def test_plan_endpoint_returns_controlled_error_when_planner_fails(
         response = client.post(
             "/api/ai-media/lyrics/plan",
             files={"file": ("song.mp3", b"fake audio", "audio/mpeg")},
+            data={"title": "Song"},
         )
     finally:
         clear_overrides()

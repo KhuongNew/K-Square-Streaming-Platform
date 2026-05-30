@@ -43,6 +43,7 @@ from ai_lyric_system.hardware.device_manager import (
     resolve_model_name,
 )
 from ai_lyric_system.orchestration.lyrics_planner import (
+    EmptyLyricsProvider,
     LyricsCandidateReport,
     LyricsPlanRequest,
     LyricsPlanResult,
@@ -78,6 +79,10 @@ def get_lyrics_planning_service() -> LyricsPlanningService:
     return LyricsPlanningService()
 
 
+def get_no_network_lyrics_planning_service() -> LyricsPlanningService:
+    return LyricsPlanningService(provider=EmptyLyricsProvider())
+
+
 def get_lyrics_job_store() -> InMemoryLyricsJobStore:
     return lyrics_job_store
 
@@ -86,6 +91,22 @@ def _parse_requested_outputs(value: str | None) -> list[str] | None:
     if value is None:
         return None
     return [item.strip().lower() for item in value.split(",") if item.strip()]
+
+
+def _has_title_or_artist(title: str | None, artist: str | None) -> bool:
+    return bool((title or "").strip() or (artist or "").strip())
+
+
+def _select_planner_for_metadata(
+    *,
+    title: str | None,
+    artist: str | None,
+    planner: LyricsPlanningService,
+    no_network_planner: LyricsPlanningService,
+) -> LyricsPlanningService:
+    if _has_title_or_artist(title, artist):
+        return planner
+    return no_network_planner
 
 
 def _candidate_report_to_dict(candidate: LyricsCandidateReport | None) -> dict[str, Any] | None:
@@ -141,6 +162,7 @@ async def plan_lyrics(
     profile: str = Form(default="quality"),
     cache_hit: bool = Form(default=False),
     planner: LyricsPlanningService = Depends(get_lyrics_planning_service),
+    no_network_planner: LyricsPlanningService = Depends(get_no_network_lyrics_planning_service),
 ) -> dict[str, Any]:
     temp_file_path: Path | None = None
     resolved_audio_path: Path | None = None
@@ -165,7 +187,13 @@ async def plan_lyrics(
                 detail="Provide either file upload or audio_path",
             )
 
-        result = planner.plan(
+        selected_planner = _select_planner_for_metadata(
+            title=title,
+            artist=artist,
+            planner=planner,
+            no_network_planner=no_network_planner,
+        )
+        result = selected_planner.plan(
             LyricsPlanRequest(
                 audio_path=resolved_audio_path,
                 title=title,
@@ -239,6 +267,7 @@ async def create_lyrics_job(
     profile: str = Form(default="quality"),
     cache_hit: bool = Form(default=False),
     planner: LyricsPlanningService = Depends(get_lyrics_planning_service),
+    no_network_planner: LyricsPlanningService = Depends(get_no_network_lyrics_planning_service),
     job_store: InMemoryLyricsJobStore = Depends(get_lyrics_job_store),
 ) -> JSONResponse:
     temp_file_path: Path | None = None
@@ -249,7 +278,13 @@ async def create_lyrics_job(
             file=file,
             audio_path=audio_path,
         )
-        result = planner.plan(
+        selected_planner = _select_planner_for_metadata(
+            title=title,
+            artist=artist,
+            planner=planner,
+            no_network_planner=no_network_planner,
+        )
+        result = selected_planner.plan(
             LyricsPlanRequest(
                 audio_path=resolved_audio_path,
                 title=title,

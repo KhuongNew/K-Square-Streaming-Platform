@@ -110,6 +110,7 @@ def test_job_status_returns_route_and_progress(monkeypatch, tmp_path: Path) -> N
         created = client.post(
             "/api/ai-media/lyrics/jobs",
             files={"file": ("song.mp3", b"fake audio", "audio/mpeg")},
+            data={"title": "Song"},
         ).json()
         response = client.get(f"/api/ai-media/lyrics/jobs/{created['task_id']}")
     finally:
@@ -134,7 +135,7 @@ def test_job_result_returns_direct_lrc_outputs(monkeypatch, tmp_path: Path) -> N
         created = client.post(
             "/api/ai-media/lyrics/jobs",
             files={"file": ("song.mp3", b"fake audio", "audio/mpeg")},
-            data={"requested_outputs": "srt"},
+            data={"title": "Song", "requested_outputs": "srt"},
         ).json()
         response = client.get(f"/api/ai-media/lyrics/jobs/{created['task_id']}/result")
     finally:
@@ -157,6 +158,7 @@ def test_ai_only_job_status_and_result(monkeypatch, tmp_path: Path) -> None:
         created = client.post(
             "/api/ai-media/lyrics/jobs",
             files={"file": ("song.mp3", b"fake audio", "audio/mpeg")},
+            data={"title": "Song"},
         ).json()
         status_response = client.get(f"/api/ai-media/lyrics/jobs/{created['task_id']}")
         result_response = client.get(f"/api/ai-media/lyrics/jobs/{created['task_id']}/result")
@@ -200,6 +202,7 @@ def test_failed_job_is_stored_and_result_returns_409(monkeypatch, tmp_path: Path
         created = client.post(
             "/api/ai-media/lyrics/jobs",
             files={"file": ("song.mp3", b"fake audio", "audio/mpeg")},
+            data={"title": "Song"},
         ).json()
         status_response = client.get(f"/api/ai-media/lyrics/jobs/{created['task_id']}")
         result_response = client.get(f"/api/ai-media/lyrics/jobs/{created['task_id']}/result")
