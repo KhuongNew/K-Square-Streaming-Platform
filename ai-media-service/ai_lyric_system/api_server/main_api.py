@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import shutil
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -34,6 +35,10 @@ from ai_lyric_system.api_server.lyrics_jobs import (
     job_status_payload,
 )
 from ai_lyric_system.api_server.schemas import TaskResponse, TranscribeConfig
+from ai_lyric_system.alignment.external_lyrics_alignment import (
+    ExternalLyricsAlignmentRequest,
+    ExternalLyricsAlignmentService,
+)
 from ai_lyric_system.core.paths import resolve_service_path
 from ai_lyric_system.database.hasher import generate_audio_hash, generate_config_hash
 from ai_lyric_system.database.hasher import generate_audio_sha256, generate_stable_config_hash
@@ -56,6 +61,12 @@ from ai_lyric_system.orchestration.lyrics_planner import (
     LyricsPlanningService,
     SUPPORTED_OUTPUTS,
 )
+from ai_lyric_system.lyrics.route_decision import RouteType
+from ai_lyric_system.orchestration.lyrics_runtime_services import (
+    TimelineProviderContext,
+    UnavailableWhisperTimelineProvider,
+    WhisperTimelineProvider,
+)
 from ai_lyric_system.storage.output_storage import OutputStorage
 
 
@@ -65,6 +76,8 @@ lyrics_job_store = InMemoryLyricsJobStore()
 filename_query_policy = FilenameQueryPolicy()
 output_storage = OutputStorage()
 job_metadata_store = LyricsJobMetadataStore()
+whisper_timeline_provider = UnavailableWhisperTimelineProvider()
+external_alignment_service = ExternalLyricsAlignmentService()
 
 app.add_middleware(
     CORSMiddleware,
@@ -108,6 +121,14 @@ def get_output_storage() -> OutputStorage:
 
 def get_job_metadata_store() -> LyricsJobMetadataStore:
     return job_metadata_store
+
+
+def get_whisper_timeline_provider() -> WhisperTimelineProvider:
+    return whisper_timeline_provider
+
+
+def get_external_lyrics_alignment_service() -> ExternalLyricsAlignmentService:
+    return external_alignment_service
 
 
 def _parse_requested_outputs(value: str | None) -> list[str] | None:
@@ -199,6 +220,8 @@ def _plan_result_to_dict(result: LyricsPlanResult) -> dict[str, Any]:
         ],
         "outputs": result.outputs,
         "warnings": result.warnings,
+        "low_confidence": result.low_confidence,
+        "alignment_warnings": result.alignment_warnings or [],
     }
 
 
@@ -302,6 +325,8 @@ def _status_payload_from_metadata(metadata: LyricsJobMetadata) -> dict[str, Any]
         "quality_report_path": metadata.quality_report_path,
         "cache_hit": metadata.cache_hit,
         "source_task_id": metadata.source_task_id,
+        "low_confidence": False,
+        "alignment_warnings": [],
         "error": metadata.error,
         "created_at": metadata.created_at,
         "updated_at": metadata.updated_at,
@@ -324,6 +349,8 @@ def _result_payload_from_metadata(metadata: LyricsJobMetadata) -> dict[str, Any]
         "quality_report_path": metadata.quality_report_path,
         "cache_hit": metadata.cache_hit,
         "source_task_id": metadata.source_task_id,
+        "low_confidence": False,
+        "alignment_warnings": [],
     }
 
 
@@ -353,6 +380,75 @@ def _cached_output_files_are_safe(
         if not output_path.is_file():
             return False
     return True
+
+
+def _apply_external_alignment_if_available(
+    *,
+    result: LyricsPlanResult,
+    audio_path: Path,
+    task_id: str,
+    requested_outputs: str | None,
+    profile: str,
+    title: str | None,
+    artist: str | None,
+    timeline_provider: WhisperTimelineProvider,
+    alignment_service: ExternalLyricsAlignmentService,
+) -> LyricsPlanResult:
+    if result.selected_route != RouteType.ALIGN_EXTERNAL_LYRICS:
+        return result
+
+    warnings = list(result.warnings)
+    alignment_warnings = list(result.alignment_warnings or [])
+    if not result.selected_lyrics_text:
+        warning = "ALIGN_EXTERNAL_LYRICS selected but no external lyrics text is available"
+        warnings.append(warning)
+        alignment_warnings.append(warning)
+        return replace(
+            result,
+            warnings=warnings,
+            alignment_warnings=alignment_warnings,
+            low_confidence=True,
+        )
+
+    context = TimelineProviderContext(
+        requested_outputs=_parse_requested_outputs(requested_outputs),
+        profile=profile,
+        title=title,
+        artist=artist,
+        warnings=[],
+    )
+    timeline = timeline_provider.get_timeline(
+        audio_path,
+        task_id=task_id,
+        context=context,
+    )
+    warnings.extend(context.warnings)
+    alignment_warnings.extend(context.warnings)
+    if timeline is None:
+        return replace(
+            result,
+            warnings=warnings,
+            alignment_warnings=alignment_warnings,
+            low_confidence=True,
+        )
+
+    alignment_result = alignment_service.align(
+        ExternalLyricsAlignmentRequest(
+            lyrics_text=result.selected_lyrics_text,
+            whisper_timeline=timeline,
+            requested_outputs=_parse_requested_outputs(requested_outputs),
+            audio_duration=result.duration_seconds,
+        )
+    )
+    warnings.extend(alignment_result.warnings)
+    alignment_warnings.extend(alignment_result.warnings)
+    return replace(
+        result,
+        outputs=alignment_result.outputs,
+        warnings=warnings,
+        alignment_warnings=alignment_warnings,
+        low_confidence=alignment_result.low_confidence,
+    )
 
 
 @app.post("/api/ai-media/lyrics/plan")
@@ -482,6 +578,8 @@ async def create_lyrics_job(
     job_store: InMemoryLyricsJobStore = Depends(get_lyrics_job_store),
     storage: OutputStorage = Depends(get_output_storage),
     metadata_store: LyricsJobMetadataStore = Depends(get_job_metadata_store),
+    timeline_provider: WhisperTimelineProvider = Depends(get_whisper_timeline_provider),
+    alignment_service: ExternalLyricsAlignmentService = Depends(get_external_lyrics_alignment_service),
 ) -> JSONResponse:
     temp_file_path: Path | None = None
     record = job_store.create_processing()
@@ -547,6 +645,17 @@ async def create_lyrics_job(
                 query_source=query_decision.source,
                 query_confidence=query_decision.confidence,
             )
+        )
+        result = _apply_external_alignment_if_available(
+            result=result,
+            audio_path=resolved_audio_path,
+            task_id=record.task_id,
+            requested_outputs=requested_outputs,
+            profile=profile,
+            title=query_decision.title,
+            artist=query_decision.artist,
+            timeline_provider=timeline_provider,
+            alignment_service=alignment_service,
         )
         stored_outputs = None
         if result.outputs:

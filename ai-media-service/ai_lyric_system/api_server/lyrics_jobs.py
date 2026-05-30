@@ -131,6 +131,8 @@ def job_status_payload(record: LyricsJobRecord) -> dict[str, Any]:
         "quality_report_path": record.quality_report_path,
         "cache_hit": record.cache_hit,
         "source_task_id": record.source_task_id,
+        "low_confidence": result.low_confidence if result is not None else False,
+        "alignment_warnings": result.alignment_warnings if result is not None else [],
         "error": record.error,
         "created_at": record.created_at,
         "updated_at": record.updated_at,

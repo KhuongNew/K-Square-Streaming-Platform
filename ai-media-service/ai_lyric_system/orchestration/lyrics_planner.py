@@ -77,6 +77,9 @@ class LyricsPlanResult:
     selected_candidate: LyricsCandidateReport | None
     outputs: dict[str, str]
     warnings: list[str]
+    selected_lyrics_text: str | None = None
+    low_confidence: bool = False
+    alignment_warnings: list[str] | None = None
 
 
 class LyricsPlanningService:
@@ -125,6 +128,7 @@ class LyricsPlanningService:
         route = decide_initial_route(cache_hit=False, scored_candidates=confidence_report)
         selected_candidate = self._candidate_report_from_route(route, confidence_report)
         outputs = self._build_direct_lrc_outputs(route, requested_outputs, warnings)
+        selected_lyrics_text = self._selected_external_lyrics_text(route)
 
         return LyricsPlanResult(
             audio_sha256=audio_sha256,
@@ -138,6 +142,7 @@ class LyricsPlanningService:
             selected_candidate=selected_candidate,
             outputs=outputs,
             warnings=warnings,
+            selected_lyrics_text=selected_lyrics_text,
         )
 
     def _search_candidates(
@@ -200,6 +205,11 @@ class LyricsPlanningService:
             if score.candidate == route.candidate:
                 return self._candidate_report(route.candidate, score)
         return self._candidate_report(route.candidate, None)
+
+    def _selected_external_lyrics_text(self, route: RouteDecision) -> str | None:
+        if route.route != RouteType.ALIGN_EXTERNAL_LYRICS or route.candidate is None:
+            return None
+        return route.candidate.plain_lyrics
 
     def _candidate_report(
         self,
