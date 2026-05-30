@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -22,7 +23,7 @@ from fastapi import (
 )
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-import redis.asyncio as redis_async
+import redis.asyncio as aioredis
 
 from ai_lyric_system.ai_worker.celery_app import celery_app
 from ai_lyric_system.ai_worker.tasks import process_audio_task
@@ -166,18 +167,20 @@ async def get_task_status(task_id: str) -> dict[str, Any]:
 
 
 @app.websocket("/api/ws/stream/{task_id}")
+@app.websocket("/api/stream/{task_id}")
 async def stream_transcript(task_id: str, websocket: WebSocket) -> None:
     channel_name = f"stream:{task_id}"
-    redis_client: redis_async.Redis | None = None
+    redis_client: aioredis.Redis | None = None
     pubsub = None
+    should_close_websocket = False
 
     try:
         await websocket.accept()
 
-        redis_client = redis_async.Redis(
-            host="localhost",
-            port=6379,
-            db=0,
+        redis_client = aioredis.Redis(
+            host=os.getenv("REDIS_HOST", "localhost"),
+            port=int(os.getenv("REDIS_PORT", "6379")),
+            db=int(os.getenv("REDIS_DB", "0")),
             decode_responses=True,
         )
         pubsub = redis_client.pubsub()
@@ -187,21 +190,26 @@ async def stream_transcript(task_id: str, websocket: WebSocket) -> None:
             if message.get("type") != "message":
                 continue
 
-            raw_payload = message.get("data")
-            if raw_payload is None:
-                continue
-
-            # Forward the original Pub/Sub payload to the frontend.
-            await websocket.send_text(raw_payload)
+            data = message["data"]
 
             try:
-                payload = json.loads(raw_payload)
-            except json.JSONDecodeError:
-                continue
+                await websocket.send_text(data)
+            except WebSocketDisconnect:
+                break
+            except Exception:
+                break
 
-            if payload.get("status") in {"COMPLETED", "FAILED"}:
-                await pubsub.unsubscribe(channel_name)
-                await websocket.close()
+            try:
+                payload = json.loads(data)
+            except json.JSONDecodeError:
+                payload = None
+
+            if (
+                payload
+                and payload.get("type") == "status"
+                and payload.get("status") in ["COMPLETED", "FAILED"]
+            ):
+                should_close_websocket = True
                 break
     except WebSocketDisconnect:
         logger.info("WebSocket stream ngat ket noi cho task %s", task_id)
@@ -212,18 +220,30 @@ async def stream_transcript(task_id: str, websocket: WebSocket) -> None:
         except Exception:
             logger.debug("Bo qua loi dong websocket cho task %s: %s", task_id, exc, exc_info=True)
     finally:
+        if should_close_websocket:
+            try:
+                await websocket.close()
+            except Exception:
+                logger.debug("Bo qua loi dong websocket cho task %s", task_id, exc_info=True)
+
         if pubsub is not None:
             try:
                 await pubsub.unsubscribe(channel_name)
             except Exception:
                 logger.debug("Bo qua loi unsubscribe Redis Pub/Sub cho task %s", task_id, exc_info=True)
             try:
-                await pubsub.close()
+                if hasattr(pubsub, "aclose"):
+                    await pubsub.aclose()
+                else:
+                    await pubsub.close()
             except Exception:
                 logger.debug("Bo qua loi dong Redis Pub/Sub cho task %s", task_id, exc_info=True)
 
         if redis_client is not None:
             try:
-                await redis_client.close()
+                if hasattr(redis_client, "aclose"):
+                    await redis_client.aclose()
+                else:
+                    await redis_client.close()
             except Exception:
                 logger.debug("Bo qua loi dong Redis client cho task %s", task_id, exc_info=True)

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import re
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -56,58 +57,157 @@ class LyricTranscriber:
         segment_callback: Optional[Callable[[dict[str, Any]], None]] = None,
     ) -> tuple[list[dict[str, Any]], Any]:
         use_multilingual = args.language is None and args.task == "transcribe"
-        segments, info = self.model.transcribe(
-            str(audio_path),
-            language=args.language,
-            task=args.task,
-            beam_size=args.beam_size,
-            word_timestamps=args.word_timestamps,
-            condition_on_previous_text=False,
-            initial_prompt="Accurate song lyrics without repetition.",
-            vad_filter=getattr(args, "vad", False),
-            vad_parameters=dict(
-                min_silence_duration_ms=4000,
-                speech_pad_ms=700,
-                threshold=0.35,
-            ) if getattr(args, "vad", False) else None,
-            multilingual=use_multilingual,
-            language_detection_segments=2 if use_multilingual else 1,
+        initial_prompt = "Accurate song lyrics without repetition."
+        vad_enabled = bool(getattr(args, "vad", False))
+        vad_min_silence_duration_ms = int(getattr(args, "vad_min_silence_duration_ms", 5000))
+        vad_speech_pad_ms = int(getattr(args, "vad_speech_pad_ms", 1100))
+        vad_threshold = float(getattr(args, "vad_threshold", 0.22))
+        vad_retry_start_threshold = float(
+            getattr(
+                args,
+                "vad_retry_start_threshold_seconds",
+                getattr(args, "vad_retry_start_threshold", 20.0),
+            )
+        )
+        prompt_bleed_pattern = re.compile(
+            rf"^\s*{re.escape(initial_prompt.rstrip('.'))}\.?(?:\s+|$)",
+            re.IGNORECASE,
         )
 
-        results: list[dict[str, Any]] = []
-        with ProgressHeartbeat("transcribe lyrics"):
-            for index, segment in enumerate(segments, start=1):
-                segment_text = clean_text(getattr(segment, "text", ""))
-                start = float(getattr(segment, "start", 0.0))
-                end = float(getattr(segment, "end", 0.0))
-                segment_data = {
-                    "start": start,
-                    "end": end,
-                    "text": segment_text,
-                }
-                # Realtime side-effect only, final transcribe output stays unchanged.
-                if segment_callback:
-                    segment_callback(segment_data)
+        def strip_prompt_bleed_through(text: str) -> str:
+            cleaned = clean_text(text)
+            return clean_text(prompt_bleed_pattern.sub("", cleaned, count=1))
 
-                item: dict[str, Any] = {
-                    "index": index,
-                    "start": start,
-                    "end": end,
-                    "text": segment_text,
-                }
-                words = getattr(segment, "words", None)
-                if args.word_timestamps and words:
-                    item["words"] = [
-                        {
-                            "word": clean_text(getattr(word, "word", "")),
-                            "start": float(getattr(word, "start", 0.0)),
-                            "end": float(getattr(word, "end", 0.0)),
-                            "probability": float(getattr(word, "probability", 0.0)),
-                        }
-                        for word in words
-                        if clean_text(getattr(word, "word", ""))
-                    ]
-                results.append(item)
+        def normalize_segment_text(text: str) -> str:
+            cleaned = strip_prompt_bleed_through(text)
+            normalized = "".join(char.casefold() if char.isalnum() else " " for char in cleaned)
+            return " ".join(normalized.split())
+
+        prompt_text_key = normalize_segment_text(initial_prompt)
+
+        def is_valid_segment(segment_text: str) -> bool:
+            if not segment_text:
+                return False
+
+            normalized_text = normalize_segment_text(segment_text)
+            if not normalized_text:
+                return False
+
+            return normalized_text != prompt_text_key
+
+        def should_retry_without_vad(
+            first_valid_start: float | None,
+            *,
+            current_vad_enabled: bool,
+            retry_allowed: bool,
+        ) -> bool:
+            if not current_vad_enabled or not retry_allowed or first_valid_start is None:
+                return False
+
+            return first_valid_start > vad_retry_start_threshold
+
+        def transcribe_once(
+            *,
+            current_vad_enabled: bool,
+            retry_allowed: bool,
+        ) -> tuple[list[dict[str, Any]], Any, float | None, bool]:
+            segments, info = self.model.transcribe(
+                str(audio_path),
+                language=args.language,
+                task=args.task,
+                beam_size=args.beam_size,
+                word_timestamps=args.word_timestamps,
+                condition_on_previous_text=False,
+                initial_prompt=initial_prompt,
+                vad_filter=current_vad_enabled,
+                vad_parameters=dict(
+                    min_silence_duration_ms=vad_min_silence_duration_ms,
+                    speech_pad_ms=vad_speech_pad_ms,
+                    threshold=vad_threshold,
+                ) if current_vad_enabled else None,
+                multilingual=use_multilingual,
+                language_detection_segments=2 if use_multilingual else 1,
+            )
+
+            results: list[dict[str, Any]] = []
+            first_valid_start: float | None = None
+            previous_text_key: str | None = None
+            previous_end = 0.0
+
+            with ProgressHeartbeat("transcribe lyrics"):
+                for segment in segments:
+                    segment_text = strip_prompt_bleed_through(getattr(segment, "text", ""))
+                    if not is_valid_segment(segment_text):
+                        continue
+
+                    text_key = normalize_segment_text(segment_text)
+                    start = float(getattr(segment, "start", 0.0))
+                    end = float(getattr(segment, "end", 0.0))
+
+                    if first_valid_start is None:
+                        first_valid_start = start
+                        if should_retry_without_vad(
+                            first_valid_start,
+                            current_vad_enabled=current_vad_enabled,
+                            retry_allowed=retry_allowed,
+                        ):
+                            return [], info, first_valid_start, True
+
+                    if previous_text_key == text_key and start <= previous_end + 0.35:
+                        logger.debug(
+                            "Skipping duplicate transcription segment at %.2fs: %s",
+                            start,
+                            segment_text,
+                        )
+                        continue
+
+                    segment_data = {
+                        "start": start,
+                        "end": end,
+                        "text": segment_text,
+                    }
+                    # Realtime side-effect only, final transcribe output stays unchanged.
+                    if segment_callback:
+                        segment_callback(segment_data)
+
+                    item: dict[str, Any] = {
+                        "index": len(results) + 1,
+                        "start": start,
+                        "end": end,
+                        "text": segment_text,
+                    }
+                    words = getattr(segment, "words", None)
+                    if args.word_timestamps and words:
+                        item["words"] = [
+                            {
+                                "word": clean_text(getattr(word, "word", "")),
+                                "start": float(getattr(word, "start", 0.0)),
+                                "end": float(getattr(word, "end", 0.0)),
+                                "probability": float(getattr(word, "probability", 0.0)),
+                            }
+                            for word in words
+                            if clean_text(getattr(word, "word", ""))
+                        ]
+                    results.append(item)
+                    previous_text_key = text_key
+                    previous_end = end
+
+            return results, info, first_valid_start, False
+
+        results, info, first_valid_start, should_retry = transcribe_once(
+            current_vad_enabled=vad_enabled,
+            retry_allowed=vad_enabled,
+        )
+        if should_retry:
+            logger.warning(
+                "VAD may have removed early vocals (first segment starts at %.1fs). "
+                "Retrying transcription with VAD disabled.",
+                first_valid_start,
+            )
+            results, info, _, _ = transcribe_once(
+                current_vad_enabled=False,
+                retry_allowed=False,
+            )
 
         self._attach_segment_languages(audio_path=audio_path, args=args, info=info, segments=results)
         return results, info
