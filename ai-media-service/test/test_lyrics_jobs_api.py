@@ -157,6 +157,28 @@ def test_job_result_returns_direct_lrc_outputs(monkeypatch, tmp_path: Path) -> N
     assert output_file.read_text(encoding="utf-8") == "1\n00:00:01,000 --> 00:00:02,000\nHello\n"
 
 
+def test_job_persists_cleaned_direct_lrc_output(monkeypatch, tmp_path: Path) -> None:
+    cleaned_output = "1\n00:00:02,000 --> 00:00:03,400\nWell you only need the light low\n"
+    client, _ = setup_client(
+        monkeypatch,
+        tmp_path,
+        FakePlanner(make_result(outputs={"srt": cleaned_output})),
+    )
+    try:
+        created = client.post(
+            "/api/ai-media/lyrics/jobs",
+            files={"file": ("song.mp3", b"fake audio", "audio/mpeg")},
+            data={"title": "Song", "requested_outputs": "srt"},
+        ).json()
+        response = client.get(f"/api/ai-media/lyrics/jobs/{created['task_id']}/result")
+    finally:
+        clear_overrides()
+
+    assert response.json()["outputs"]["srt"] == cleaned_output
+    output_file = tmp_path / "outputs" / created["task_id"] / "result.srt"
+    assert output_file.read_text(encoding="utf-8") == cleaned_output
+
+
 def test_ai_only_job_status_and_result(monkeypatch, tmp_path: Path) -> None:
     client, _ = setup_client(
         monkeypatch,

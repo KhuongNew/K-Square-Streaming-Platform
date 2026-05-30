@@ -15,8 +15,7 @@ from ai_lyric_system.lyrics.route_decision import (
     decide_initial_route,
 )
 from ai_lyric_system.subtitles.formatter import (
-    repair_timestamps,
-    split_long_lines,
+    post_process_lines,
     to_json,
     to_lrc,
     to_srt,
@@ -170,8 +169,7 @@ class LyricsPlanningService:
         synced_lyrics = route.candidate.synced_lyrics or ""
         try:
             lines = parse_lrc(synced_lyrics)
-            lines = repair_timestamps(lines)
-            lines = split_long_lines(lines)
+            lines = post_process_lines(lines)
             if not lines:
                 warnings.append("direct LRC candidate did not produce subtitle lines")
                 return {}

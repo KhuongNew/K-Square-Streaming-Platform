@@ -11,6 +11,8 @@ DEFAULT_TARGET_WORDS_MIN = 4
 DEFAULT_MAX_WORDS_PER_LINE = 9
 DEFAULT_MIN_DURATION = 0.5
 DEFAULT_GAP_THRESHOLD = 0.35
+DEFAULT_SHORT_FRAGMENT_MAX_WORDS = 1
+DEFAULT_SHORT_FRAGMENT_MAX_CHARS = 5
 
 
 def repair_timestamps(
@@ -93,7 +95,104 @@ def split_long_lines(
     return result
 
 
+def remove_blank_lines(lines: list[SubtitleLine]) -> list[SubtitleLine]:
+    result: list[SubtitleLine] = []
+    for line in lines:
+        if not line.text.strip():
+            continue
+        result.append(_replace_line(line, index=len(result) + 1))
+    return result
+
+
+def merge_short_fragments(
+    lines: list[SubtitleLine],
+    *,
+    max_chars: int = DEFAULT_MAX_CHARS_PER_LINE,
+    max_words: int = DEFAULT_MAX_WORDS_PER_LINE,
+    short_max_words: int = DEFAULT_SHORT_FRAGMENT_MAX_WORDS,
+    short_max_chars: int = DEFAULT_SHORT_FRAGMENT_MAX_CHARS,
+    gap_threshold: float = DEFAULT_GAP_THRESHOLD,
+) -> list[SubtitleLine]:
+    cleaned = remove_blank_lines(lines)
+    result: list[SubtitleLine] = []
+    index = 0
+
+    while index < len(cleaned):
+        current = cleaned[index]
+        if _is_short_fragment(current, short_max_words=short_max_words, short_max_chars=short_max_chars):
+            if result and _can_merge(
+                result[-1],
+                current,
+                max_chars=max_chars,
+                max_words=max_words,
+                gap_threshold=gap_threshold,
+            ):
+                result[-1] = _merge_lines(result[-1], current, index=len(result))
+                index += 1
+                continue
+
+            if index + 1 < len(cleaned) and _can_merge(
+                current,
+                cleaned[index + 1],
+                max_chars=max_chars,
+                max_words=max_words,
+                gap_threshold=gap_threshold,
+            ):
+                result.append(_merge_lines(current, cleaned[index + 1], index=len(result) + 1))
+                index += 2
+                continue
+
+        result.append(_replace_line(current, index=len(result) + 1))
+        index += 1
+
+    return result
+
+
+def post_process_lines(
+    lines: list[SubtitleLine],
+    *,
+    max_chars: int = DEFAULT_MAX_CHARS_PER_LINE,
+    max_words: int = DEFAULT_MAX_WORDS_PER_LINE,
+    target_words_min: int = DEFAULT_TARGET_WORDS_MIN,
+    min_duration: float = DEFAULT_MIN_DURATION,
+    gap_threshold: float = DEFAULT_GAP_THRESHOLD,
+    audio_duration: float | None = None,
+) -> list[SubtitleLine]:
+    processed = remove_blank_lines(lines)
+    processed = repair_timestamps(
+        processed,
+        min_duration=min_duration,
+        gap_threshold=gap_threshold,
+        audio_duration=audio_duration,
+    )
+    processed = merge_short_fragments(
+        processed,
+        max_chars=max_chars,
+        max_words=max_words,
+        gap_threshold=gap_threshold,
+    )
+    processed = repair_timestamps(
+        processed,
+        min_duration=min_duration,
+        gap_threshold=gap_threshold,
+        audio_duration=audio_duration,
+    )
+    processed = split_long_lines(
+        processed,
+        max_chars=max_chars,
+        max_words=max_words,
+        target_words_min=target_words_min,
+    )
+    return repair_timestamps(
+        processed,
+        min_duration=min_duration,
+        gap_threshold=gap_threshold,
+        audio_duration=audio_duration,
+    )
+
+
 def to_srt(lines: list[SubtitleLine]) -> str:
+    lines = remove_blank_lines(lines)
     blocks = []
     for index, line in enumerate(lines, start=1):
         blocks.append(
@@ -109,6 +208,7 @@ def to_srt(lines: list[SubtitleLine]) -> str:
 
 
 def to_vtt(lines: list[SubtitleLine]) -> str:
+    lines = remove_blank_lines(lines)
     blocks = ["WEBVTT"]
     for line in lines:
         blocks.append(
@@ -123,10 +223,12 @@ def to_vtt(lines: list[SubtitleLine]) -> str:
 
 
 def to_lrc(lines: list[SubtitleLine]) -> str:
+    lines = remove_blank_lines(lines)
     return "".join(f"{format_lrc_timestamp(line.start)}{line.text}\n" for line in lines)
 
 
 def to_json(lines: list[SubtitleLine], *, indent: int | None = 2) -> str:
+    lines = remove_blank_lines(lines)
     return json.dumps([line.to_dict() for line in lines], ensure_ascii=False, indent=indent)
 
 
@@ -210,6 +312,57 @@ def _find_split_index(
         return space_index
 
     return min(len(text), max_chars)
+
+
+def _is_short_fragment(
+    line: SubtitleLine,
+    *,
+    short_max_words: int,
+    short_max_chars: int,
+) -> bool:
+    text = " ".join(line.text.split())
+    return len(text.split()) <= short_max_words or len(text) <= short_max_chars
+
+
+def _can_merge(
+    left: SubtitleLine,
+    right: SubtitleLine,
+    *,
+    max_chars: int,
+    max_words: int,
+    gap_threshold: float,
+) -> bool:
+    if right.start < left.end:
+        gap = 0.0
+    else:
+        gap = right.start - left.end
+    if gap > gap_threshold:
+        return False
+
+    combined_text = _combine_text(left.text, right.text)
+    if len(combined_text) > max_chars:
+        return False
+    if len(combined_text.split()) > max_words:
+        return False
+    return True
+
+
+def _merge_lines(left: SubtitleLine, right: SubtitleLine, *, index: int) -> SubtitleLine:
+    confidence_values = [value for value in (left.confidence, right.confidence) if value is not None]
+    confidence = min(confidence_values) if confidence_values else None
+    return SubtitleLine(
+        index=index,
+        start=left.start,
+        end=max(left.end, right.end),
+        text=_combine_text(left.text, right.text),
+        source=left.source,
+        confidence=confidence,
+        match_method=left.match_method or right.match_method,
+    )
+
+
+def _combine_text(left: str, right: str) -> str:
+    return " ".join(part.strip() for part in (left, right) if part.strip())
 
 
 def _replace_line(

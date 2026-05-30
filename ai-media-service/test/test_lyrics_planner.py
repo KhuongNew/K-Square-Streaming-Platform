@@ -168,3 +168,31 @@ def test_direct_lrc_formatting_failure_returns_warning(tmp_path: Path) -> None:
     assert result.selected_route == RouteType.DIRECT_LRC
     assert result.outputs == {}
     assert result.warnings == ["direct LRC candidate did not produce subtitle lines"]
+
+
+def test_direct_lrc_outputs_are_cleaned(tmp_path: Path) -> None:
+    audio_path = make_audio_file(tmp_path)
+    candidate = synced_candidate(
+        synced_lyrics=(
+            "[00:01.00]\n"
+            "[00:02.00]Well\n"
+            "[00:02.20]you only need the light\n"
+            "[00:03.00]low\n"
+            "[00:10.00]Second line"
+        )
+    )
+
+    result = planner(FakeProvider([candidate])).plan(
+        LyricsPlanRequest(
+            audio_path=audio_path,
+            title="Song",
+            artist="Artist",
+            requested_outputs=["srt", "vtt", "lrc", "json"],
+        )
+    )
+
+    assert result.selected_route == RouteType.DIRECT_LRC
+    assert "00:00:01" not in result.outputs["srt"]
+    assert "[00:01.00]" not in result.outputs["lrc"]
+    assert "Well you only need the light low" in result.outputs["srt"]
+    assert '"text": ""' not in result.outputs["json"]

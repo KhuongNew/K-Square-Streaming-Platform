@@ -10,7 +10,10 @@ if str(SERVICE_ROOT) not in sys.path:
     sys.path.insert(0, str(SERVICE_ROOT))
 
 from ai_lyric_system.subtitles.formatter import (  # noqa: E402
+    merge_short_fragments,
+    post_process_lines,
     repair_timestamps,
+    remove_blank_lines,
     split_long_lines,
     to_json,
     to_lrc,
@@ -110,3 +113,102 @@ def test_split_long_lines_by_punctuation_and_word_boundaries() -> None:
     assert all(len(item.text.split()) <= 6 for item in split)
     assert split[0].start == 0.0
     assert split[-1].end == 6.0
+
+
+def test_blank_lines_removed_from_srt_vtt_json_and_lrc() -> None:
+    lines = [
+        line(1, 1.0, 2.0, "First"),
+        line(2, 5.0, 8.0, ""),
+        line(3, 12.0, 13.0, "Second"),
+    ]
+
+    assert "00:00:05" not in to_srt(lines)
+    assert "00:00:05" not in to_vtt(lines)
+    assert json.loads(to_json(lines)) == [
+        {
+            "index": 1,
+            "start": 1.0,
+            "end": 2.0,
+            "text": "First",
+            "source": "test",
+            "confidence": 0.9,
+            "match_method": "unit",
+        },
+        {
+            "index": 2,
+            "start": 12.0,
+            "end": 13.0,
+            "text": "Second",
+            "source": "test",
+            "confidence": 0.9,
+            "match_method": "unit",
+        },
+    ]
+    assert to_lrc(lines) == "[00:01.00]First\n[00:12.00]Second\n"
+
+
+def test_blank_line_cleanup_preserves_long_gap_between_neighbors() -> None:
+    processed = post_process_lines(
+        [
+            line(1, 1.0, 2.0, "First"),
+            line(2, 5.0, 8.0, ""),
+            line(3, 12.0, 13.0, "Second"),
+        ]
+    )
+
+    assert [item.text for item in processed] == ["First", "Second"]
+    assert processed[0].end == 2.0
+    assert processed[1].start == 12.0
+
+
+def test_short_fragments_merge_with_adjacent_small_gap() -> None:
+    merged = merge_short_fragments(
+        [
+            line(1, 1.0, 1.4, "Well"),
+            line(2, 1.5, 3.0, "you only need the light"),
+            line(3, 3.1, 3.4, "low"),
+        ],
+        max_chars=42,
+        max_words=9,
+        gap_threshold=0.35,
+    )
+
+    assert [item.text for item in merged] == ["Well you only need the light low"]
+    assert merged[0].start == 1.0
+    assert merged[0].end == 3.4
+
+
+def test_short_fragments_do_not_merge_across_long_gap() -> None:
+    merged = merge_short_fragments(
+        [
+            line(1, 1.0, 1.4, "Well"),
+            line(2, 3.0, 4.0, "you only need the light"),
+        ],
+        gap_threshold=0.35,
+    )
+
+    assert [item.text for item in merged] == ["Well", "you only need the light"]
+
+
+def test_long_normal_lines_are_not_over_merged() -> None:
+    merged = merge_short_fragments(
+        [
+            line(1, 1.0, 2.0, "This is already a complete lyric line"),
+            line(2, 2.1, 3.0, "This is another complete lyric line"),
+        ]
+    )
+
+    assert len(merged) == 2
+
+
+def test_post_process_keeps_timestamps_monotonic() -> None:
+    processed = post_process_lines(
+        [
+            line(1, 1.0, 1.1, "Go"),
+            line(2, 1.05, 1.5, "home"),
+            line(3, 3.0, 4.0, "Longer line"),
+        ]
+    )
+
+    assert all(left.end <= right.start for left, right in zip(processed, processed[1:]))
+    assert all(item.end >= item.start for item in processed)
