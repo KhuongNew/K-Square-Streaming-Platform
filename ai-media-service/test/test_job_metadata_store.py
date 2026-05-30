@@ -30,6 +30,9 @@ def test_job_metadata_store_saves_and_reads_completed_job(tmp_path: Path) -> Non
         artist="Ca sĩ",
         query_source="explicit",
         query_confidence=1.0,
+        request_signature="signature-1",
+        cache_hit=True,
+        source_task_id="source-task",
         selected_candidate={"title": "Bài hát", "confidence_score": 0.98},
         confidence_report=[{"final_confidence": 0.98}],
         output_files={"srt": "outputs/task-1/result.srt"},
@@ -50,6 +53,9 @@ def test_job_metadata_store_saves_and_reads_completed_job(tmp_path: Path) -> Non
     assert loaded.confidence_report == [{"final_confidence": 0.98}]
     assert loaded.output_files == {"srt": "outputs/task-1/result.srt"}
     assert loaded.warnings == ["cleaned blank lines"]
+    assert loaded.request_signature == "signature-1"
+    assert loaded.cache_hit is True
+    assert loaded.source_task_id == "source-task"
 
 
 def test_job_metadata_store_upserts_by_task_id(tmp_path: Path) -> None:
@@ -83,6 +89,99 @@ def test_job_metadata_store_upserts_by_task_id(tmp_path: Path) -> None:
     assert loaded.progress == 100
     assert loaded.created_at == "2026-05-31T00:00:00+00:00"
     assert loaded.updated_at == "2026-05-31T00:01:00+00:00"
+
+
+def test_job_metadata_store_finds_completed_job_by_signature(tmp_path: Path) -> None:
+    store = LyricsJobMetadataStore(tmp_path / "jobs.db")
+    store.save(
+        LyricsJobMetadata(
+            task_id="older",
+            status="COMPLETED",
+            audio_sha256="audio",
+            request_signature="signature",
+            updated_at="2026-05-31T00:00:00+00:00",
+            completed_at="2026-05-31T00:00:00+00:00",
+        )
+    )
+    store.save(
+        LyricsJobMetadata(
+            task_id="newer",
+            status="COMPLETED",
+            audio_sha256="audio",
+            request_signature="signature",
+            updated_at="2026-05-31T00:01:00+00:00",
+            completed_at="2026-05-31T00:01:00+00:00",
+        )
+    )
+    store.save(
+        LyricsJobMetadata(
+            task_id="different",
+            status="COMPLETED",
+            audio_sha256="audio",
+            request_signature="other",
+        )
+    )
+
+    loaded = store.find_completed_by_signature(
+        audio_sha256="audio",
+        request_signature="signature",
+    )
+
+    assert loaded is not None
+    assert loaded.task_id == "newer"
+
+
+def test_job_metadata_store_migrates_batch_14_schema(tmp_path: Path) -> None:
+    db_path = tmp_path / "jobs.db"
+    with sqlite3.connect(str(db_path)) as connection:
+        connection.execute(
+            f"""
+            CREATE TABLE {TABLE_NAME} (
+                task_id TEXT PRIMARY KEY,
+                status TEXT NOT NULL,
+                progress INTEGER NOT NULL DEFAULT 0,
+                current_stage TEXT,
+                selected_route TEXT,
+                audio_sha256 TEXT,
+                duration_seconds REAL,
+                title TEXT,
+                artist TEXT,
+                query_source TEXT,
+                query_confidence REAL,
+                selected_candidate_json TEXT,
+                confidence_report_json TEXT,
+                output_files_json TEXT,
+                quality_report_path TEXT,
+                warnings_json TEXT,
+                error TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                completed_at TEXT
+            )
+            """
+        )
+        connection.execute(
+            f"""
+            INSERT INTO {TABLE_NAME} (
+                task_id, status, created_at, updated_at
+            )
+            VALUES (?, ?, ?, ?)
+            """,
+            (
+                "legacy-metadata",
+                "COMPLETED",
+                "2026-05-31T00:00:00+00:00",
+                "2026-05-31T00:00:00+00:00",
+            ),
+        )
+        connection.commit()
+
+    loaded = LyricsJobMetadataStore(db_path).get("legacy-metadata")
+
+    assert loaded is not None
+    assert loaded.request_signature is None
+    assert loaded.cache_hit is False
+    assert loaded.source_task_id is None
 
 
 def test_job_metadata_store_saves_failed_job(tmp_path: Path) -> None:

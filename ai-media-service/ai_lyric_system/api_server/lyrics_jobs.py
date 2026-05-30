@@ -28,6 +28,10 @@ class LyricsJobRecord:
     artist: str | None = None
     query_source: str | None = None
     query_confidence: float | None = None
+    audio_sha256: str | None = None
+    request_signature: str | None = None
+    cache_hit: bool = False
+    source_task_id: str | None = None
     error: str | None = None
     created_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
     updated_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
@@ -78,6 +82,28 @@ class InMemoryLyricsJobStore:
         record.updated_at = datetime.now(UTC).isoformat()
         return record
 
+    def complete_from_cache(
+        self,
+        task_id: str,
+        *,
+        source_task_id: str,
+        route: str | None,
+        output_files: dict[str, str],
+        quality_report_path: str | None = None,
+    ) -> LyricsJobRecord:
+        record = self._jobs[task_id]
+        record.status = JOB_STATUS_COMPLETED
+        record.progress = 100
+        record.current_stage = "cache_hit"
+        record.route = route
+        record.output_files = dict(output_files)
+        record.quality_report_path = quality_report_path
+        record.cache_hit = True
+        record.source_task_id = source_task_id
+        record.error = None
+        record.updated_at = datetime.now(UTC).isoformat()
+        return record
+
     def get(self, task_id: str) -> LyricsJobRecord | None:
         return self._jobs.get(task_id)
 
@@ -103,6 +129,8 @@ def job_status_payload(record: LyricsJobRecord) -> dict[str, Any]:
         "warnings": result.warnings if result is not None else [],
         "output_files": record.output_files,
         "quality_report_path": record.quality_report_path,
+        "cache_hit": record.cache_hit,
+        "source_task_id": record.source_task_id,
         "error": record.error,
         "created_at": record.created_at,
         "updated_at": record.updated_at,

@@ -31,6 +31,9 @@ class LyricsJobMetadata:
     artist: str | None = None
     query_source: str | None = None
     query_confidence: float | None = None
+    request_signature: str | None = None
+    cache_hit: bool = False
+    source_task_id: str | None = None
     selected_candidate: dict[str, Any] | None = None
     confidence_report: list[dict[str, Any]] = field(default_factory=list)
     output_files: dict[str, str] = field(default_factory=dict)
@@ -66,6 +69,9 @@ class LyricsJobMetadataStore:
                     artist,
                     query_source,
                     query_confidence,
+                    request_signature,
+                    cache_hit,
+                    source_task_id,
                     selected_candidate_json,
                     confidence_report_json,
                     output_files_json,
@@ -76,7 +82,7 @@ class LyricsJobMetadataStore:
                     updated_at,
                     completed_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(task_id) DO UPDATE SET
                     status = excluded.status,
                     progress = excluded.progress,
@@ -88,6 +94,9 @@ class LyricsJobMetadataStore:
                     artist = excluded.artist,
                     query_source = excluded.query_source,
                     query_confidence = excluded.query_confidence,
+                    request_signature = excluded.request_signature,
+                    cache_hit = excluded.cache_hit,
+                    source_task_id = excluded.source_task_id,
                     selected_candidate_json = excluded.selected_candidate_json,
                     confidence_report_json = excluded.confidence_report_json,
                     output_files_json = excluded.output_files_json,
@@ -110,6 +119,9 @@ class LyricsJobMetadataStore:
                     metadata.artist,
                     metadata.query_source,
                     metadata.query_confidence,
+                    metadata.request_signature,
+                    int(metadata.cache_hit),
+                    metadata.source_task_id,
                     _json_dumps_or_none(metadata.selected_candidate),
                     _json_dumps_or_none(metadata.confidence_report),
                     _json_dumps_or_none(metadata.output_files),
@@ -141,6 +153,9 @@ class LyricsJobMetadataStore:
                     artist,
                     query_source,
                     query_confidence,
+                    request_signature,
+                    cache_hit,
+                    source_task_id,
                     selected_candidate_json,
                     confidence_report_json,
                     output_files_json,
@@ -171,16 +186,45 @@ class LyricsJobMetadataStore:
             artist=row[8],
             query_source=row[9],
             query_confidence=row[10],
-            selected_candidate=_json_loads(row[11], default=None),
-            confidence_report=_json_loads(row[12], default=[]),
-            output_files=_json_loads(row[13], default={}),
-            quality_report_path=row[14],
-            warnings=_json_loads(row[15], default=[]),
-            error=row[16],
-            created_at=row[17],
-            updated_at=row[18],
-            completed_at=row[19],
+            request_signature=row[11],
+            cache_hit=bool(row[12]),
+            source_task_id=row[13],
+            selected_candidate=_json_loads(row[14], default=None),
+            confidence_report=_json_loads(row[15], default=[]),
+            output_files=_json_loads(row[16], default={}),
+            quality_report_path=row[17],
+            warnings=_json_loads(row[18], default=[]),
+            error=row[19],
+            created_at=row[20],
+            updated_at=row[21],
+            completed_at=row[22],
         )
+
+    def find_completed_by_signature(
+        self,
+        *,
+        audio_sha256: str,
+        request_signature: str,
+    ) -> LyricsJobMetadata | None:
+        self._ensure_parent_dir()
+        with closing(sqlite3.connect(str(self.database_path))) as connection:
+            _create_table(connection)
+            row = connection.execute(
+                f"""
+                SELECT task_id
+                FROM {TABLE_NAME}
+                WHERE audio_sha256 = ?
+                  AND request_signature = ?
+                  AND status = 'COMPLETED'
+                ORDER BY completed_at DESC, updated_at DESC
+                LIMIT 1
+                """,
+                (audio_sha256, request_signature),
+            ).fetchone()
+
+        if row is None:
+            return None
+        return self.get(row[0])
 
     def _ensure_parent_dir(self) -> None:
         self.database_path.parent.mkdir(parents=True, exist_ok=True)
@@ -208,6 +252,9 @@ def _create_table(connection: sqlite3.Connection) -> None:
             artist TEXT,
             query_source TEXT,
             query_confidence REAL,
+            request_signature TEXT,
+            cache_hit INTEGER NOT NULL DEFAULT 0,
+            source_task_id TEXT,
             selected_candidate_json TEXT,
             confidence_report_json TEXT,
             output_files_json TEXT,
@@ -223,6 +270,27 @@ def _create_table(connection: sqlite3.Connection) -> None:
     connection.execute(
         f"CREATE INDEX IF NOT EXISTS idx_{TABLE_NAME}_status ON {TABLE_NAME}(status)"
     )
+    _ensure_columns(connection)
+    connection.execute(
+        f"""
+        CREATE INDEX IF NOT EXISTS idx_{TABLE_NAME}_cache_lookup
+        ON {TABLE_NAME}(audio_sha256, request_signature, status)
+        """
+    )
+
+
+def _ensure_columns(connection: sqlite3.Connection) -> None:
+    columns = {
+        row[1] for row in connection.execute(f"PRAGMA table_info({TABLE_NAME})").fetchall()
+    }
+    migrations = {
+        "request_signature": "ALTER TABLE {table} ADD COLUMN request_signature TEXT",
+        "cache_hit": "ALTER TABLE {table} ADD COLUMN cache_hit INTEGER NOT NULL DEFAULT 0",
+        "source_task_id": "ALTER TABLE {table} ADD COLUMN source_task_id TEXT",
+    }
+    for column_name, statement in migrations.items():
+        if column_name not in columns:
+            connection.execute(statement.format(table=TABLE_NAME))
 
 
 def _json_dumps_or_none(value: Any) -> str | None:
@@ -238,4 +306,3 @@ def _json_loads(value: str | None, *, default: Any) -> Any:
         return json.loads(value)
     except (TypeError, json.JSONDecodeError):
         return default
-

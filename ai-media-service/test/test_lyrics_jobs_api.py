@@ -20,6 +20,7 @@ from ai_lyric_system.api_server.main_api import (  # noqa: E402
     get_output_storage,
 )
 from ai_lyric_system.database.job_metadata import LyricsJobMetadataStore  # noqa: E402
+from ai_lyric_system.database.job_metadata import LyricsJobMetadata  # noqa: E402
 from ai_lyric_system.lyrics.route_decision import RouteType  # noqa: E402
 from ai_lyric_system.orchestration.lyrics_planner import (  # noqa: E402
     LyricsCandidateReport,
@@ -345,6 +346,143 @@ def test_failed_job_result_falls_back_to_sqlite_metadata(monkeypatch, tmp_path: 
         "status": "FAILED",
         "error": "planner failed",
     }
+
+
+def test_second_identical_job_hits_metadata_cache_without_planner(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    fake_planner = FakePlanner()
+    client, _, _ = setup_client(monkeypatch, tmp_path, fake_planner)
+    try:
+        first = client.post(
+            "/api/ai-media/lyrics/jobs",
+            files={"file": ("song.mp3", b"same audio", "audio/mpeg")},
+            data={"title": "Song", "artist": "Artist", "requested_outputs": "lrc"},
+        ).json()
+        output_file = tmp_path / "outputs" / first["task_id"] / "result.lrc"
+        original_mtime = output_file.stat().st_mtime_ns
+
+        second = client.post(
+            "/api/ai-media/lyrics/jobs",
+            files={"file": ("song.mp3", b"same audio", "audio/mpeg")},
+            data={"artist": "  artist ", "title": " song ", "requested_outputs": "lrc"},
+        ).json()
+        result = client.get(f"/api/ai-media/lyrics/jobs/{second['task_id']}/result").json()
+    finally:
+        clear_overrides()
+
+    assert len(fake_planner.requests) == 1
+    assert second["status"] == "COMPLETED"
+    assert second["route"] == "DIRECT_LRC"
+    assert second["cache_hit"] is True
+    assert second["source_task_id"] == first["task_id"]
+    assert second["output_files"] == {"lrc": f"outputs/{first['task_id']}/result.lrc"}
+    assert result["selected_route"] == "DIRECT_LRC"
+    assert result["cache_hit"] is True
+    assert result["source_task_id"] == first["task_id"]
+    assert result["outputs"] == {}
+    assert output_file.stat().st_mtime_ns == original_mtime
+    assert not (tmp_path / "outputs" / second["task_id"]).exists()
+
+
+def test_cache_miss_when_output_file_is_missing(monkeypatch, tmp_path: Path) -> None:
+    fake_planner = FakePlanner()
+    client, _, _ = setup_client(monkeypatch, tmp_path, fake_planner)
+    try:
+        first = client.post(
+            "/api/ai-media/lyrics/jobs",
+            files={"file": ("song.mp3", b"same audio", "audio/mpeg")},
+            data={"title": "Song", "requested_outputs": "lrc"},
+        ).json()
+        (tmp_path / "outputs" / first["task_id"] / "result.lrc").unlink()
+
+        second = client.post(
+            "/api/ai-media/lyrics/jobs",
+            files={"file": ("song.mp3", b"same audio", "audio/mpeg")},
+            data={"title": "Song", "requested_outputs": "lrc"},
+        ).json()
+    finally:
+        clear_overrides()
+
+    assert len(fake_planner.requests) == 2
+    assert second["cache_hit"] is False
+    assert second["source_task_id"] is None
+    assert second["output_files"] == {"lrc": f"outputs/{second['task_id']}/result.lrc"}
+
+
+def test_cache_miss_when_requested_outputs_differ(monkeypatch, tmp_path: Path) -> None:
+    fake_planner = FakePlanner()
+    client, _, _ = setup_client(monkeypatch, tmp_path, fake_planner)
+    try:
+        client.post(
+            "/api/ai-media/lyrics/jobs",
+            files={"file": ("song.mp3", b"same audio", "audio/mpeg")},
+            data={"title": "Song", "requested_outputs": "lrc"},
+        )
+        second = client.post(
+            "/api/ai-media/lyrics/jobs",
+            files={"file": ("song.mp3", b"same audio", "audio/mpeg")},
+            data={"title": "Song", "requested_outputs": "srt"},
+        ).json()
+    finally:
+        clear_overrides()
+
+    assert len(fake_planner.requests) == 2
+    assert second["cache_hit"] is False
+
+
+def test_cache_miss_when_profile_differs(monkeypatch, tmp_path: Path) -> None:
+    fake_planner = FakePlanner()
+    client, _, _ = setup_client(monkeypatch, tmp_path, fake_planner)
+    try:
+        client.post(
+            "/api/ai-media/lyrics/jobs",
+            files={"file": ("song.mp3", b"same audio", "audio/mpeg")},
+            data={"title": "Song", "requested_outputs": "lrc", "profile": "quality"},
+        )
+        second = client.post(
+            "/api/ai-media/lyrics/jobs",
+            files={"file": ("song.mp3", b"same audio", "audio/mpeg")},
+            data={"title": "Song", "requested_outputs": "lrc", "profile": "fast"},
+        ).json()
+    finally:
+        clear_overrides()
+
+    assert len(fake_planner.requests) == 2
+    assert second["cache_hit"] is False
+
+
+def test_cache_ignores_unsafe_output_file_paths(monkeypatch, tmp_path: Path) -> None:
+    fake_planner = FakePlanner()
+    client, _, metadata_store = setup_client(monkeypatch, tmp_path, fake_planner)
+    try:
+        first = client.post(
+            "/api/ai-media/lyrics/jobs",
+            files={"file": ("song.mp3", b"same audio", "audio/mpeg")},
+            data={"title": "Song", "requested_outputs": "lrc"},
+        ).json()
+        metadata = metadata_store.get(first["task_id"])
+        assert metadata is not None
+        metadata_store.save(
+            LyricsJobMetadata(
+                **{
+                    **metadata.__dict__,
+                    "output_files": {"lrc": "../outside/result.lrc"},
+                }
+            )
+        )
+
+        second = client.post(
+            "/api/ai-media/lyrics/jobs",
+            files={"file": ("song.mp3", b"same audio", "audio/mpeg")},
+            data={"title": "Song", "requested_outputs": "lrc"},
+        ).json()
+    finally:
+        clear_overrides()
+
+    assert len(fake_planner.requests) == 2
+    assert second["cache_hit"] is False
 
 
 def test_transcribe_route_still_exists() -> None:

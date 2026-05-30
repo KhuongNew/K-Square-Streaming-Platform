@@ -36,6 +36,7 @@ from ai_lyric_system.api_server.lyrics_jobs import (
 from ai_lyric_system.api_server.schemas import TaskResponse, TranscribeConfig
 from ai_lyric_system.core.paths import resolve_service_path
 from ai_lyric_system.database.hasher import generate_audio_hash, generate_config_hash
+from ai_lyric_system.database.hasher import generate_audio_sha256, generate_stable_config_hash
 from ai_lyric_system.database.job_metadata import (
     LyricsJobMetadata,
     LyricsJobMetadataStore,
@@ -53,6 +54,7 @@ from ai_lyric_system.orchestration.lyrics_planner import (
     LyricsPlanRequest,
     LyricsPlanResult,
     LyricsPlanningService,
+    SUPPORTED_OUTPUTS,
 )
 from ai_lyric_system.storage.output_storage import OutputStorage
 
@@ -112,6 +114,38 @@ def _parse_requested_outputs(value: str | None) -> list[str] | None:
     if value is None:
         return None
     return [item.strip().lower() for item in value.split(",") if item.strip()]
+
+
+def _normalized_requested_outputs(value: str | None) -> list[str]:
+    parsed = _parse_requested_outputs(value)
+    if not parsed:
+        return sorted(SUPPORTED_OUTPUTS)
+    return sorted({item for item in parsed if item in SUPPORTED_OUTPUTS})
+
+
+def _normalize_signature_text(value: str | None) -> str | None:
+    if value is None:
+        return None
+    normalized = " ".join(value.split()).casefold()
+    return normalized or None
+
+
+def _build_job_request_signature(
+    *,
+    requested_outputs: str | None,
+    profile: str,
+    query_decision: QueryPolicyDecision,
+) -> str:
+    payload = {
+        "artist": _normalize_signature_text(query_decision.artist),
+        "planner_version": "lyrics_planner_v1",
+        "profile": _normalize_signature_text(profile) or "quality",
+        "query_confidence": round(float(query_decision.confidence or 0.0), 4),
+        "query_source": query_decision.source,
+        "requested_outputs": _normalized_requested_outputs(requested_outputs),
+        "title": _normalize_signature_text(query_decision.title),
+    }
+    return generate_stable_config_hash(payload, algorithm="sha256")
 
 
 def _select_planner_for_query(
@@ -197,12 +231,15 @@ def _metadata_from_record(record: LyricsJobRecord) -> LyricsJobMetadata:
         progress=record.progress,
         current_stage=record.current_stage,
         selected_route=record.route,
-        audio_sha256=result.audio_sha256 if result is not None else None,
+        audio_sha256=record.audio_sha256 or (result.audio_sha256 if result is not None else None),
         duration_seconds=result.duration_seconds if result is not None else None,
         title=record.title,
         artist=record.artist,
         query_source=record.query_source,
         query_confidence=record.query_confidence,
+        request_signature=record.request_signature,
+        cache_hit=record.cache_hit,
+        source_task_id=record.source_task_id,
         selected_candidate=_candidate_report_to_dict(result.selected_candidate)
         if result is not None
         else None,
@@ -214,6 +251,38 @@ def _metadata_from_record(record: LyricsJobRecord) -> LyricsJobMetadata:
         created_at=record.created_at,
         updated_at=record.updated_at,
         completed_at=completed_at,
+    )
+
+
+def _metadata_from_cache_hit(
+    *,
+    record: LyricsJobRecord,
+    source_metadata: LyricsJobMetadata,
+) -> LyricsJobMetadata:
+    return LyricsJobMetadata(
+        task_id=record.task_id,
+        status=record.status,
+        progress=record.progress,
+        current_stage=record.current_stage,
+        selected_route=source_metadata.selected_route,
+        audio_sha256=record.audio_sha256 or source_metadata.audio_sha256,
+        duration_seconds=source_metadata.duration_seconds,
+        title=record.title,
+        artist=record.artist,
+        query_source=record.query_source,
+        query_confidence=record.query_confidence,
+        request_signature=record.request_signature,
+        cache_hit=True,
+        source_task_id=record.source_task_id,
+        selected_candidate=source_metadata.selected_candidate,
+        confidence_report=source_metadata.confidence_report,
+        output_files=record.output_files,
+        quality_report_path=record.quality_report_path,
+        warnings=source_metadata.warnings,
+        error=None,
+        created_at=record.created_at,
+        updated_at=record.updated_at,
+        completed_at=record.updated_at,
     )
 
 
@@ -231,6 +300,8 @@ def _status_payload_from_metadata(metadata: LyricsJobMetadata) -> dict[str, Any]
         "warnings": metadata.warnings,
         "output_files": metadata.output_files,
         "quality_report_path": metadata.quality_report_path,
+        "cache_hit": metadata.cache_hit,
+        "source_task_id": metadata.source_task_id,
         "error": metadata.error,
         "created_at": metadata.created_at,
         "updated_at": metadata.updated_at,
@@ -251,7 +322,37 @@ def _result_payload_from_metadata(metadata: LyricsJobMetadata) -> dict[str, Any]
         "warnings": metadata.warnings,
         "output_files": metadata.output_files,
         "quality_report_path": metadata.quality_report_path,
+        "cache_hit": metadata.cache_hit,
+        "source_task_id": metadata.source_task_id,
     }
+
+
+def _cached_output_files_are_safe(
+    *,
+    metadata: LyricsJobMetadata,
+    storage: OutputStorage,
+    requested_outputs: str | None,
+) -> bool:
+    required_outputs = _normalized_requested_outputs(requested_outputs)
+    if not metadata.output_files:
+        return False
+    if not all(output_name in metadata.output_files for output_name in required_outputs):
+        return False
+
+    base_output_dir = storage.base_output_dir.resolve()
+    base_parent = base_output_dir.parent.resolve()
+    for output_name in required_outputs:
+        relative_path = metadata.output_files.get(output_name)
+        if not relative_path:
+            return False
+        try:
+            output_path = (base_parent / relative_path).resolve()
+            output_path.relative_to(base_output_dir)
+        except (OSError, ValueError):
+            return False
+        if not output_path.is_file():
+            return False
+    return True
 
 
 @app.post("/api/ai-media/lyrics/plan")
@@ -399,6 +500,37 @@ async def create_lyrics_job(
         record.artist = query_decision.artist
         record.query_source = query_decision.source
         record.query_confidence = query_decision.confidence
+        record.audio_sha256 = generate_audio_sha256(resolved_audio_path)
+        record.request_signature = _build_job_request_signature(
+            requested_outputs=requested_outputs,
+            profile=profile,
+            query_decision=query_decision,
+        )
+        cached_metadata = metadata_store.find_completed_by_signature(
+            audio_sha256=record.audio_sha256,
+            request_signature=record.request_signature,
+        )
+        if cached_metadata is not None and _cached_output_files_are_safe(
+            metadata=cached_metadata,
+            storage=storage,
+            requested_outputs=requested_outputs,
+        ):
+            source_task_id = cached_metadata.source_task_id or cached_metadata.task_id
+            record = job_store.complete_from_cache(
+                record.task_id,
+                source_task_id=source_task_id,
+                route=cached_metadata.selected_route,
+                output_files=cached_metadata.output_files,
+                quality_report_path=cached_metadata.quality_report_path,
+            )
+            metadata_store.save(
+                _metadata_from_cache_hit(record=record, source_metadata=cached_metadata)
+            )
+            return JSONResponse(
+                status_code=status.HTTP_202_ACCEPTED,
+                content=job_status_payload(record),
+            )
+
         selected_planner = _select_planner_for_query(
             decision=query_decision,
             planner=planner,
@@ -503,6 +635,10 @@ async def get_lyrics_job_result(
             },
         )
     if record.result is None:
+        if record.cache_hit:
+            metadata = metadata_store.get(record.task_id)
+            if metadata is not None:
+                return _result_payload_from_metadata(metadata)
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail={
@@ -517,6 +653,8 @@ async def get_lyrics_job_result(
         **_plan_result_to_dict(record.result),
         "output_files": record.output_files,
         "quality_report_path": record.quality_report_path,
+        "cache_hit": record.cache_hit,
+        "source_task_id": record.source_task_id,
     }
 
 
