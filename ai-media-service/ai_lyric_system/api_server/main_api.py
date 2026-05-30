@@ -28,6 +28,7 @@ import redis.asyncio as aioredis
 from ai_lyric_system.ai_worker.celery_app import celery_app
 from ai_lyric_system.ai_worker.tasks import process_audio_task
 from ai_lyric_system.api_server.schemas import TaskResponse, TranscribeConfig
+from ai_lyric_system.core.paths import resolve_service_path
 from ai_lyric_system.database.hasher import generate_audio_hash, generate_config_hash
 from ai_lyric_system.database.local_cache import get_cached_lyrics
 from ai_lyric_system.hardware.device_manager import (
@@ -48,7 +49,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-INPUT_DIR = (Path.cwd() / "input").resolve()
+INPUT_DIR = resolve_service_path("input")
 INPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 

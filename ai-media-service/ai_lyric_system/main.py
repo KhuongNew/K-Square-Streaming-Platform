@@ -23,6 +23,7 @@ except ImportError as exc:
 from tqdm import tqdm
 
 from ai_lyric_system.ai_models.whisper_engine import LyricTranscriber
+from ai_lyric_system.core.paths import resolve_service_path
 from ai_lyric_system.core.utils import (
     ProgressHeartbeat,
     build_output_path,
@@ -214,14 +215,15 @@ def find_audio_files(root: Path) -> list[Path]:
 
 
 def get_input_dir() -> Path:
-    return (Path.cwd() / INPUT_DIR_NAME).resolve()
+    return resolve_service_path(INPUT_DIR_NAME)
 
 
 def resolve_audio_path(audio_arg: str) -> Path:
     candidate = Path(audio_arg).expanduser()
+    input_dir = get_input_dir()
     search_paths = [candidate]
     if not candidate.is_absolute():
-        search_paths.append(get_input_dir() / candidate)
+        search_paths.append(input_dir / candidate)
 
     for path in search_paths:
         resolved = path.resolve()
@@ -230,7 +232,7 @@ def resolve_audio_path(audio_arg: str) -> Path:
 
     raise FileNotFoundError(
         f"Khong tim thay file audio: {audio_arg}. "
-        f"Hay dat file vao thu muc '{INPUT_DIR_NAME}' hoac truyen duong dan day du."
+        f"Hay dat file vao thu muc {input_dir} hoac truyen duong dan day du."
     )
 
 
@@ -242,8 +244,8 @@ def choose_audio_file(args: argparse.Namespace) -> Path:
     candidates = find_audio_files(input_dir)
     if not candidates:
         raise FileNotFoundError(
-            "Khong tim thay file audio nao trong thu muc input. "
-            "Hay dat file vao thu muc 'input' hoac truyen duong dan file vao tham so dau vao."
+            f"Khong tim thay file audio nao trong thu muc {input_dir}. "
+            "Hay dat file vao thu muc nay hoac truyen duong dan file vao tham so dau vao."
         )
 
     print(f"\nChon file audio/video can nhan dien trong thu muc {input_dir}:")
@@ -505,8 +507,8 @@ def main() -> int:
         return 0
 
     audio_path = choose_audio_file(args)
-    output_dir = Path(args.output_dir).expanduser().resolve()
-    download_root = Path(args.download_root).expanduser().resolve()
+    output_dir = resolve_service_path(args.output_dir)
+    download_root = resolve_service_path(args.download_root)
     output_dir.mkdir(parents=True, exist_ok=True)
     download_root.mkdir(parents=True, exist_ok=True)
 
