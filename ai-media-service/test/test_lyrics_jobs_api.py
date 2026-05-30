@@ -1,0 +1,226 @@
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+
+SERVICE_ROOT = Path(__file__).resolve().parents[1]
+if str(SERVICE_ROOT) not in sys.path:
+    sys.path.insert(0, str(SERVICE_ROOT))
+
+from ai_lyric_system.api_server import main_api  # noqa: E402
+from ai_lyric_system.api_server.lyrics_jobs import InMemoryLyricsJobStore  # noqa: E402
+from ai_lyric_system.api_server.main_api import (  # noqa: E402
+    app,
+    get_lyrics_job_store,
+    get_lyrics_planning_service,
+)
+from ai_lyric_system.lyrics.route_decision import RouteType  # noqa: E402
+from ai_lyric_system.orchestration.lyrics_planner import (  # noqa: E402
+    LyricsCandidateReport,
+    LyricsPlanResult,
+)
+
+
+class FakePlanner:
+    def __init__(self, result: LyricsPlanResult | None = None, error: Exception | None = None) -> None:
+        self.result = result or make_result()
+        self.error = error
+        self.requests = []
+
+    def plan(self, request):
+        self.requests.append(request)
+        if self.error is not None:
+            raise self.error
+        return self.result
+
+
+def make_result(
+    *,
+    route: RouteType = RouteType.DIRECT_LRC,
+    outputs: dict[str, str] | None = None,
+    warnings: list[str] | None = None,
+) -> LyricsPlanResult:
+    candidate = LyricsCandidateReport(
+        provider_name="lrclib",
+        source_id="1",
+        title="Song",
+        artist="Artist",
+        duration_seconds=120.0,
+        has_synced_lyrics=True,
+        has_plain_lyrics=True,
+        confidence_score=0.97,
+        duration_delta=0.0,
+    )
+    return LyricsPlanResult(
+        audio_sha256="abc123",
+        duration_seconds=120.0,
+        candidates=[candidate] if route != RouteType.AI_ONLY else [],
+        confidence_report=[],
+        selected_route=route,
+        selected_candidate=candidate if route != RouteType.AI_ONLY else None,
+        outputs=outputs or ({"lrc": "[00:01.00]Hello\n"} if route == RouteType.DIRECT_LRC else {}),
+        warnings=warnings or [],
+    )
+
+
+def setup_client(
+    monkeypatch,
+    tmp_path: Path,
+    fake_planner: FakePlanner,
+    job_store: InMemoryLyricsJobStore | None = None,
+) -> tuple[TestClient, InMemoryLyricsJobStore]:
+    upload_dir = tmp_path / "uploads"
+    upload_dir.mkdir()
+    monkeypatch.setattr(main_api, "INPUT_DIR", upload_dir)
+    store = job_store or InMemoryLyricsJobStore()
+    app.dependency_overrides[get_lyrics_planning_service] = lambda: fake_planner
+    app.dependency_overrides[get_lyrics_job_store] = lambda: store
+    return TestClient(app), store
+
+
+def clear_overrides() -> None:
+    app.dependency_overrides.clear()
+
+
+def test_job_creation_returns_task_id(monkeypatch, tmp_path: Path) -> None:
+    client, _ = setup_client(monkeypatch, tmp_path, FakePlanner())
+    try:
+        response = client.post(
+            "/api/ai-media/lyrics/jobs",
+            files={"file": ("song.mp3", b"fake audio", "audio/mpeg")},
+            data={"title": "Song", "requested_outputs": "lrc"},
+        )
+    finally:
+        clear_overrides()
+
+    assert response.status_code == 202
+    payload = response.json()
+    assert payload["task_id"]
+    assert payload["status"] == "COMPLETED"
+    assert payload["progress"] == 100
+    assert payload["route"] == "DIRECT_LRC"
+
+
+def test_job_status_returns_route_and_progress(monkeypatch, tmp_path: Path) -> None:
+    client, _ = setup_client(monkeypatch, tmp_path, FakePlanner())
+    try:
+        created = client.post(
+            "/api/ai-media/lyrics/jobs",
+            files={"file": ("song.mp3", b"fake audio", "audio/mpeg")},
+        ).json()
+        response = client.get(f"/api/ai-media/lyrics/jobs/{created['task_id']}")
+    finally:
+        clear_overrides()
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["status"] == "COMPLETED"
+    assert payload["progress"] == 100
+    assert payload["current_stage"] == "subtitle_done"
+    assert payload["route"] == "DIRECT_LRC"
+    assert payload["confidence_score"] == 0.97
+
+
+def test_job_result_returns_direct_lrc_outputs(monkeypatch, tmp_path: Path) -> None:
+    client, _ = setup_client(
+        monkeypatch,
+        tmp_path,
+        FakePlanner(make_result(outputs={"srt": "1\n00:00:01,000 --> 00:00:02,000\nHello\n"})),
+    )
+    try:
+        created = client.post(
+            "/api/ai-media/lyrics/jobs",
+            files={"file": ("song.mp3", b"fake audio", "audio/mpeg")},
+            data={"requested_outputs": "srt"},
+        ).json()
+        response = client.get(f"/api/ai-media/lyrics/jobs/{created['task_id']}/result")
+    finally:
+        clear_overrides()
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["status"] == "COMPLETED"
+    assert payload["selected_route"] == "DIRECT_LRC"
+    assert payload["outputs"] == {"srt": "1\n00:00:01,000 --> 00:00:02,000\nHello\n"}
+
+
+def test_ai_only_job_status_and_result(monkeypatch, tmp_path: Path) -> None:
+    client, _ = setup_client(
+        monkeypatch,
+        tmp_path,
+        FakePlanner(make_result(route=RouteType.AI_ONLY, outputs={})),
+    )
+    try:
+        created = client.post(
+            "/api/ai-media/lyrics/jobs",
+            files={"file": ("song.mp3", b"fake audio", "audio/mpeg")},
+        ).json()
+        status_response = client.get(f"/api/ai-media/lyrics/jobs/{created['task_id']}")
+        result_response = client.get(f"/api/ai-media/lyrics/jobs/{created['task_id']}/result")
+    finally:
+        clear_overrides()
+
+    assert status_response.json()["route"] == "AI_ONLY"
+    assert result_response.status_code == 200
+    assert result_response.json()["selected_route"] == "AI_ONLY"
+    assert result_response.json()["outputs"] == {}
+
+
+def test_missing_file_or_path_returns_400(monkeypatch, tmp_path: Path) -> None:
+    client, _ = setup_client(monkeypatch, tmp_path, FakePlanner())
+    try:
+        response = client.post("/api/ai-media/lyrics/jobs", data={"title": "Song"})
+    finally:
+        clear_overrides()
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Provide either file upload or audio_path"
+
+
+def test_nonexistent_audio_path_returns_400(monkeypatch, tmp_path: Path) -> None:
+    client, _ = setup_client(monkeypatch, tmp_path, FakePlanner())
+    try:
+        response = client.post(
+            "/api/ai-media/lyrics/jobs",
+            data={"audio_path": str(tmp_path / "missing.mp3")},
+        )
+    finally:
+        clear_overrides()
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "audio_path does not exist or is not a file"
+
+
+def test_failed_job_is_stored_and_result_returns_409(monkeypatch, tmp_path: Path) -> None:
+    client, _ = setup_client(monkeypatch, tmp_path, FakePlanner(error=RuntimeError("planner failed")))
+    try:
+        created = client.post(
+            "/api/ai-media/lyrics/jobs",
+            files={"file": ("song.mp3", b"fake audio", "audio/mpeg")},
+        ).json()
+        status_response = client.get(f"/api/ai-media/lyrics/jobs/{created['task_id']}")
+        result_response = client.get(f"/api/ai-media/lyrics/jobs/{created['task_id']}/result")
+    finally:
+        clear_overrides()
+
+    assert created["status"] == "FAILED"
+    assert created["error"] == "planner failed"
+    assert status_response.json()["status"] == "FAILED"
+    assert result_response.status_code == 409
+    assert result_response.json()["detail"] == {
+        "task_id": created["task_id"],
+        "status": "FAILED",
+        "error": "planner failed",
+    }
+
+
+def test_transcribe_route_still_exists() -> None:
+    paths = {route.path for route in app.routes if hasattr(route, "path")}
+
+    assert "/api/transcribe" in paths
+    assert "/api/ai-media/lyrics/jobs" in paths
+    assert "/api/ai-media/lyrics/jobs/{task_id}" in paths
+    assert "/api/ai-media/lyrics/jobs/{task_id}/result" in paths

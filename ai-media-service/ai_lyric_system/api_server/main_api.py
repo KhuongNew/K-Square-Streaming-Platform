@@ -27,6 +27,12 @@ import redis.asyncio as aioredis
 
 from ai_lyric_system.ai_worker.celery_app import celery_app
 from ai_lyric_system.ai_worker.tasks import process_audio_task
+from ai_lyric_system.api_server.lyrics_jobs import (
+    InMemoryLyricsJobStore,
+    JOB_STATUS_FAILED,
+    LyricsJobRecord,
+    job_status_payload,
+)
 from ai_lyric_system.api_server.schemas import TaskResponse, TranscribeConfig
 from ai_lyric_system.core.paths import resolve_service_path
 from ai_lyric_system.database.hasher import generate_audio_hash, generate_config_hash
@@ -46,6 +52,7 @@ from ai_lyric_system.orchestration.lyrics_planner import (
 
 logger = logging.getLogger(__name__)
 app = FastAPI(title="AI Lyric System API")
+lyrics_job_store = InMemoryLyricsJobStore()
 
 app.add_middleware(
     CORSMiddleware,
@@ -69,6 +76,10 @@ async def health_check() -> dict[str, str]:
 
 def get_lyrics_planning_service() -> LyricsPlanningService:
     return LyricsPlanningService()
+
+
+def get_lyrics_job_store() -> InMemoryLyricsJobStore:
+    return lyrics_job_store
 
 
 def _parse_requested_outputs(value: str | None) -> list[str] | None:
@@ -182,6 +193,137 @@ async def plan_lyrics(
                     temp_file_path.unlink()
             except Exception:
                 logger.warning("Khong the xoa file tam planning %s", temp_file_path, exc_info=True)
+
+
+def _resolve_planning_audio_path(
+    *,
+    file: UploadFile | None,
+    audio_path: str | None,
+) -> tuple[Path, Path | None]:
+    if file is not None:
+        safe_filename = Path(file.filename or "upload.bin").name
+        temp_file_path = INPUT_DIR / f"{uuid4().hex}_{safe_filename}"
+        with temp_file_path.open("wb") as output_file:
+            shutil.copyfileobj(file.file, output_file)
+        return temp_file_path, temp_file_path
+
+    if audio_path:
+        resolved_audio_path = resolve_service_path(audio_path)
+        if not resolved_audio_path.exists() or not resolved_audio_path.is_file():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="audio_path does not exist or is not a file",
+            )
+        return resolved_audio_path, None
+
+    raise HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail="Provide either file upload or audio_path",
+    )
+
+
+def _job_not_found(task_id: str) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail=f"Lyrics job not found: {task_id}",
+    )
+
+
+@app.post("/api/ai-media/lyrics/jobs")
+async def create_lyrics_job(
+    file: UploadFile | None = File(default=None),
+    audio_path: str | None = Form(default=None),
+    title: str | None = Form(default=None),
+    artist: str | None = Form(default=None),
+    requested_outputs: str | None = Form(default=None),
+    profile: str = Form(default="quality"),
+    cache_hit: bool = Form(default=False),
+    planner: LyricsPlanningService = Depends(get_lyrics_planning_service),
+    job_store: InMemoryLyricsJobStore = Depends(get_lyrics_job_store),
+) -> JSONResponse:
+    temp_file_path: Path | None = None
+    record = job_store.create_processing()
+
+    try:
+        resolved_audio_path, temp_file_path = _resolve_planning_audio_path(
+            file=file,
+            audio_path=audio_path,
+        )
+        result = planner.plan(
+            LyricsPlanRequest(
+                audio_path=resolved_audio_path,
+                title=title,
+                artist=artist,
+                requested_outputs=_parse_requested_outputs(requested_outputs),
+                profile=profile,
+                cache_hit=cache_hit,
+            )
+        )
+        record = job_store.complete(record.task_id, result)
+    except HTTPException:
+        job_store.fail(record.task_id, "invalid request")
+        raise
+    except Exception as exc:
+        logger.exception("Lyrics job planning failed")
+        record = job_store.fail(record.task_id, str(exc))
+    finally:
+        if file is not None:
+            await file.close()
+        if temp_file_path is not None:
+            try:
+                if temp_file_path.exists():
+                    temp_file_path.unlink()
+            except Exception:
+                logger.warning("Khong the xoa file tam lyrics job %s", temp_file_path, exc_info=True)
+
+    return JSONResponse(
+        status_code=status.HTTP_202_ACCEPTED,
+        content=job_status_payload(record),
+    )
+
+
+@app.get("/api/ai-media/lyrics/jobs/{task_id}")
+async def get_lyrics_job_status(
+    task_id: str,
+    job_store: InMemoryLyricsJobStore = Depends(get_lyrics_job_store),
+) -> dict[str, Any]:
+    record = job_store.get(task_id)
+    if record is None:
+        raise _job_not_found(task_id)
+    return job_status_payload(record)
+
+
+@app.get("/api/ai-media/lyrics/jobs/{task_id}/result")
+async def get_lyrics_job_result(
+    task_id: str,
+    job_store: InMemoryLyricsJobStore = Depends(get_lyrics_job_store),
+) -> dict[str, Any]:
+    record = job_store.get(task_id)
+    if record is None:
+        raise _job_not_found(task_id)
+    if record.status == JOB_STATUS_FAILED:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "task_id": record.task_id,
+                "status": record.status,
+                "error": record.error,
+            },
+        )
+    if record.result is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "task_id": record.task_id,
+                "status": record.status,
+                "error": "Lyrics job result is not ready",
+            },
+        )
+    return {
+        "task_id": record.task_id,
+        "status": record.status,
+        **_plan_result_to_dict(record.result),
+    }
 
 
 def get_transcribe_config(
