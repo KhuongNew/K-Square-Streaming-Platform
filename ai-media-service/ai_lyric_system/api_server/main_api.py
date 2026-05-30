@@ -36,6 +36,12 @@ from ai_lyric_system.hardware.device_manager import (
     recommend_model,
     resolve_model_name,
 )
+from ai_lyric_system.orchestration.lyrics_planner import (
+    LyricsCandidateReport,
+    LyricsPlanRequest,
+    LyricsPlanResult,
+    LyricsPlanningService,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -59,6 +65,123 @@ async def health_check() -> dict[str, str]:
         "status": "ok",
         "service": "ai-media-service",
     }
+
+
+def get_lyrics_planning_service() -> LyricsPlanningService:
+    return LyricsPlanningService()
+
+
+def _parse_requested_outputs(value: str | None) -> list[str] | None:
+    if value is None:
+        return None
+    return [item.strip().lower() for item in value.split(",") if item.strip()]
+
+
+def _candidate_report_to_dict(candidate: LyricsCandidateReport | None) -> dict[str, Any] | None:
+    if candidate is None:
+        return None
+    return {
+        "provider_name": candidate.provider_name,
+        "source_id": candidate.source_id,
+        "title": candidate.title,
+        "artist": candidate.artist,
+        "duration_seconds": candidate.duration_seconds,
+        "has_synced_lyrics": candidate.has_synced_lyrics,
+        "has_plain_lyrics": candidate.has_plain_lyrics,
+        "confidence_score": candidate.confidence_score,
+        "duration_delta": candidate.duration_delta,
+    }
+
+
+def _plan_result_to_dict(result: LyricsPlanResult) -> dict[str, Any]:
+    return {
+        "audio_sha256": result.audio_sha256,
+        "duration_seconds": result.duration_seconds,
+        "selected_route": result.selected_route.value,
+        "selected_candidate": _candidate_report_to_dict(result.selected_candidate),
+        "candidates": [_candidate_report_to_dict(candidate) for candidate in result.candidates],
+        "confidence_report": [
+            {
+                "provider_name": score.candidate.provider_name,
+                "source_id": score.candidate.source_id,
+                "title": score.candidate.title,
+                "artist": score.candidate.artist,
+                "duration_score": score.duration_score,
+                "title_score": score.title_score,
+                "artist_score": score.artist_score,
+                "lyrics_source_score": score.lyrics_source_score,
+                "final_confidence": score.final_confidence,
+                "duration_delta": score.duration_delta,
+            }
+            for score in result.confidence_report
+        ],
+        "outputs": result.outputs,
+        "warnings": result.warnings,
+    }
+
+
+@app.post("/api/ai-media/lyrics/plan")
+async def plan_lyrics(
+    file: UploadFile | None = File(default=None),
+    audio_path: str | None = Form(default=None),
+    title: str | None = Form(default=None),
+    artist: str | None = Form(default=None),
+    requested_outputs: str | None = Form(default=None),
+    profile: str = Form(default="quality"),
+    cache_hit: bool = Form(default=False),
+    planner: LyricsPlanningService = Depends(get_lyrics_planning_service),
+) -> dict[str, Any]:
+    temp_file_path: Path | None = None
+    resolved_audio_path: Path | None = None
+
+    try:
+        if file is not None:
+            safe_filename = Path(file.filename or "upload.bin").name
+            temp_file_path = INPUT_DIR / f"{uuid4().hex}_{safe_filename}"
+            with temp_file_path.open("wb") as output_file:
+                shutil.copyfileobj(file.file, output_file)
+            resolved_audio_path = temp_file_path
+        elif audio_path:
+            resolved_audio_path = resolve_service_path(audio_path)
+            if not resolved_audio_path.exists() or not resolved_audio_path.is_file():
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="audio_path does not exist or is not a file",
+                )
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Provide either file upload or audio_path",
+            )
+
+        result = planner.plan(
+            LyricsPlanRequest(
+                audio_path=resolved_audio_path,
+                title=title,
+                artist=artist,
+                requested_outputs=_parse_requested_outputs(requested_outputs),
+                profile=profile,
+                cache_hit=cache_hit,
+            )
+        )
+        return _plan_result_to_dict(result)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("Lyrics planning failed")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Lyrics planning failed: {exc}",
+        ) from exc
+    finally:
+        if file is not None:
+            await file.close()
+        if temp_file_path is not None:
+            try:
+                if temp_file_path.exists():
+                    temp_file_path.unlink()
+            except Exception:
+                logger.warning("Khong the xoa file tam planning %s", temp_file_path, exc_info=True)
 
 
 def get_transcribe_config(
