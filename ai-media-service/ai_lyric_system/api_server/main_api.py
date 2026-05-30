@@ -53,6 +53,14 @@ INPUT_DIR = resolve_service_path("input")
 INPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 
+@app.get("/api/ai-media/health")
+async def health_check() -> dict[str, str]:
+    return {
+        "status": "ok",
+        "service": "ai-media-service",
+    }
+
+
 def get_transcribe_config(
     model: str = Form(default="medium"),
     task: str = Form(default="transcribe"),

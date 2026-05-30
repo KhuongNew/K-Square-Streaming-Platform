@@ -1,0 +1,118 @@
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+from ai_lyric_system.core.paths import (
+    get_database_path,
+    get_input_dir,
+    get_models_dir,
+    get_output_dir,
+    get_service_root,
+    resolve_service_path,
+)
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    value = os.getenv(name)
+    if value is None:
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _env_int(name: str, default: int) -> int:
+    value = os.getenv(name)
+    if value is None:
+        return default
+    try:
+        return int(value)
+    except ValueError:
+        return default
+
+
+def _env_float(name: str, default: float) -> float:
+    value = os.getenv(name)
+    if value is None:
+        return default
+    try:
+        return float(value)
+    except ValueError:
+        return default
+
+
+def _env_path(name: str, default: Path) -> Path:
+    value = os.getenv(name)
+    if not value:
+        return default
+    return resolve_service_path(value)
+
+
+@dataclass(frozen=True)
+class ServiceSettings:
+    service_root: Path
+    input_dir: Path
+    output_dir: Path
+    models_dir: Path
+    database_path: Path
+    redis_url: str
+    redis_host: str
+    redis_port: int
+    redis_db: int
+    transcribe_profile: str
+    whisper_model: str
+    whisper_compute_type: str
+    whisper_compute_type_fallback: str
+    whisper_beam_size_fast: int
+    whisper_beam_size_quality: int
+    whisper_word_timestamps: bool
+    whisper_condition_on_previous_text: bool
+    enable_demucs: bool
+    enable_id3_metadata: bool
+    enable_audio_fingerprint: bool
+    enable_lrclib: bool
+    enable_genius: bool
+    lrclib_timeout_seconds: float
+    genius_access_token: str | None
+    subtitle_max_words_per_line: int
+    subtitle_target_words_min: int
+    subtitle_max_chars_per_line: int
+    subtitle_min_duration: float
+    subtitle_gap_threshold: float
+
+
+def load_settings() -> ServiceSettings:
+    return ServiceSettings(
+        service_root=get_service_root(),
+        input_dir=_env_path("AI_MEDIA_INPUT_DIR", get_input_dir()),
+        output_dir=_env_path("AI_MEDIA_OUTPUT_DIR", get_output_dir()),
+        models_dir=_env_path("AI_MEDIA_MODELS_DIR", get_models_dir()),
+        database_path=_env_path("AI_MEDIA_DATABASE_PATH", get_database_path()),
+        redis_url=os.getenv("REDIS_URL", "redis://localhost:6379/0"),
+        redis_host=os.getenv("REDIS_HOST", "localhost"),
+        redis_port=_env_int("REDIS_PORT", 6379),
+        redis_db=_env_int("REDIS_DB", 0),
+        transcribe_profile=os.getenv("TRANSCRIBE_PROFILE", "quality"),
+        whisper_model=os.getenv("WHISPER_MODEL", "medium"),
+        whisper_compute_type=os.getenv("WHISPER_COMPUTE_TYPE", "int8_float16"),
+        whisper_compute_type_fallback=os.getenv("WHISPER_COMPUTE_TYPE_FALLBACK", "int8"),
+        whisper_beam_size_fast=_env_int("WHISPER_BEAM_SIZE_FAST", 3),
+        whisper_beam_size_quality=_env_int("WHISPER_BEAM_SIZE_QUALITY", 5),
+        whisper_word_timestamps=_env_bool("WHISPER_WORD_TIMESTAMPS", True),
+        whisper_condition_on_previous_text=_env_bool(
+            "WHISPER_CONDITION_ON_PREVIOUS_TEXT",
+            False,
+        ),
+        enable_demucs=_env_bool("ENABLE_DEMUCS", True),
+        enable_id3_metadata=_env_bool("ENABLE_ID3_METADATA", False),
+        enable_audio_fingerprint=_env_bool("ENABLE_AUDIO_FINGERPRINT", False),
+        enable_lrclib=_env_bool("ENABLE_LRCLIB", True),
+        enable_genius=_env_bool("ENABLE_GENIUS", False),
+        lrclib_timeout_seconds=_env_float("LRCLIB_TIMEOUT_SECONDS", 10.0),
+        genius_access_token=os.getenv("GENIUS_ACCESS_TOKEN") or None,
+        subtitle_max_words_per_line=_env_int("SUBTITLE_MAX_WORDS_PER_LINE", 9),
+        subtitle_target_words_min=_env_int("SUBTITLE_TARGET_WORDS_MIN", 4),
+        subtitle_max_chars_per_line=_env_int("SUBTITLE_MAX_CHARS_PER_LINE", 42),
+        subtitle_min_duration=_env_float("SUBTITLE_MIN_DURATION", 0.5),
+        subtitle_gap_threshold=_env_float("SUBTITLE_GAP_THRESHOLD", 0.35),
+    )
