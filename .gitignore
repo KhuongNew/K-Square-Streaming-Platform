@@ -1,9 +1,13 @@
-# Python cache
+# Python / pytest
 __pycache__/
+*.pyc
 *.py[cod]
 *$py.class
+.pytest_cache/
+.pytest_tmp/
 
-# Virtual environments
+# Environment
+.env
 venv/
 .venv/
 env/
@@ -13,7 +17,6 @@ ai-media-service/venv/
 
 # Tooling caches
 .mypy_cache/
-.pytest_cache/
 .ruff_cache/
 .coverage
 .coverage.*
@@ -24,7 +27,7 @@ build/
 dist/
 *.egg-info/
 
-# AI media service local runtime data
+# AI media runtime outputs
 ai-media-service/input/
 ai-media-service/outputs/
 ai-media-service/temp/
@@ -32,15 +35,20 @@ ai-media-service/cache/
 ai-media-service/logs/
 ai-media-service/models/
 ai-media-service/*.db
+ai-media-service/**/*.db
 ai-media-service/*.sqlite
 
 # Environment files
-.env
 .env.*
 ai-media-service/.env
 ai-media-service/.env.*
 !.env.example
 !ai-media-service/.env.example
+
+# Logs / temp
+*.log
+tmp/
+temp/
 
 # OS/editor noise
 .DS_Store
@@ -60,5 +68,26 @@ Thumbs.db
 *.webm
 *.wma
 
-.pytest_tmp/
-.pytest_cache/
+# Node / frontend
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+coverage/
+
+# Vite / frontend local
+frontend/.vite/
+frontend/dist/
+
+# Runtime uploads
+uploads/
+**/uploads/
+
+# SQLite variants
+*.sqlite3
+ai-media-service/*.sqlite3
+ai-media-service/**/*.sqlite3
+
+# Redis / local data
+dump.rdb
