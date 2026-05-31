@@ -73,6 +73,7 @@ from ai_lyric_system.orchestration.lyrics_runtime_services import (
     WhisperTimelineProvider,
 )
 from ai_lyric_system.orchestration.whisper_runtime_factory import (
+    build_whisper_runtime_config_from_settings,
     build_whisper_timeline_provider,
 )
 from ai_lyric_system.orchestration.whisper_runtime_selection import (
@@ -89,7 +90,6 @@ lyrics_job_store = InMemoryLyricsJobStore()
 filename_query_policy = FilenameQueryPolicy()
 output_storage = OutputStorage()
 job_metadata_store = LyricsJobMetadataStore()
-whisper_timeline_provider = build_whisper_timeline_provider()
 external_alignment_service = ExternalLyricsAlignmentService()
 whisper_runtime_selection_service = WhisperRuntimeSelectionService()
 ai_only_transcription_service = AIOnlyTranscriptionService()
@@ -139,7 +139,9 @@ def get_job_metadata_store() -> LyricsJobMetadataStore:
 
 
 def get_whisper_timeline_provider() -> WhisperTimelineProvider:
-    return whisper_timeline_provider
+    return build_whisper_timeline_provider(
+        build_whisper_runtime_config_from_settings(load_settings())
+    )
 
 
 def get_external_lyrics_alignment_service() -> ExternalLyricsAlignmentService:

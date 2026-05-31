@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
+from ai_lyric_system.config.settings import ServiceSettings, load_settings
 from ai_lyric_system.orchestration.lyrics_runtime_services import (
     TimelineProviderContext,
     UnavailableWhisperTimelineProvider,
@@ -35,6 +36,19 @@ class WhisperRuntimeConfig:
 class ConfiguredUnavailableWhisperTimelineProvider(UnavailableWhisperTimelineProvider):
     def __init__(self, warning: str) -> None:
         self.warning = warning
+
+
+def build_whisper_runtime_config_from_settings(
+    settings: ServiceSettings | None = None,
+) -> WhisperRuntimeConfig:
+    settings = settings or load_settings()
+    return WhisperRuntimeConfig(
+        enabled=settings.enable_real_whisper,
+        model=settings.whisper_model,
+        device=settings.whisper_device,
+        compute_type=settings.whisper_compute_type,
+        profile=settings.whisper_profile,
+    )
 
 
 def build_whisper_timeline_provider(

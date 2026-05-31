@@ -17,6 +17,7 @@ from ai_lyric_system.orchestration.whisper_runtime_factory import (  # noqa: E40
     ConfiguredUnavailableWhisperTimelineProvider,
     WhisperRuntimeConfig,
     build_faster_whisper_transcribe_func,
+    build_whisper_runtime_config_from_settings,
     build_whisper_timeline_provider,
 )
 from ai_lyric_system.orchestration.whisper_timeline_provider import (  # noqa: E402
@@ -40,6 +41,43 @@ def test_disabled_config_returns_unavailable_provider() -> None:
     provider = build_whisper_timeline_provider(WhisperRuntimeConfig(enabled=False))
 
     assert isinstance(provider, UnavailableWhisperTimelineProvider)
+
+
+def test_settings_derived_disabled_config_keeps_provider_unavailable(monkeypatch) -> None:
+    monkeypatch.delenv("ENABLE_REAL_WHISPER", raising=False)
+
+    config = build_whisper_runtime_config_from_settings()
+    provider = build_whisper_timeline_provider(config)
+
+    assert config.enabled is False
+    assert isinstance(provider, UnavailableWhisperTimelineProvider)
+
+
+def test_settings_derived_enabled_config_does_not_load_model_without_builder(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("ENABLE_REAL_WHISPER", "true")
+    monkeypatch.setenv("WHISPER_MODEL", "small")
+    monkeypatch.setenv("WHISPER_DEVICE", "cpu")
+    monkeypatch.setenv("WHISPER_COMPUTE_TYPE", "int8")
+    monkeypatch.setenv("WHISPER_PROFILE", "lyrics_context")
+    audio_path = make_audio(tmp_path)
+
+    config = build_whisper_runtime_config_from_settings()
+    provider = build_whisper_timeline_provider(config)
+    context = TimelineProviderContext()
+    timeline = provider.get_timeline(audio_path, task_id="task-1", context=context)
+
+    assert config == WhisperRuntimeConfig(
+        enabled=True,
+        model="small",
+        device="cpu",
+        compute_type="int8",
+        profile="lyrics_context",
+    )
+    assert isinstance(provider, ConfiguredUnavailableWhisperTimelineProvider)
+    assert timeline is None
+    assert context.warnings == [
+        "Whisper runtime is enabled but no engine builder is configured"
+    ]
 
 
 def test_transcribe_func_takes_precedence_over_config(tmp_path: Path) -> None:

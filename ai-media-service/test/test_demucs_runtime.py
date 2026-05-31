@@ -12,6 +12,7 @@ from ai_lyric_system.database.hasher import generate_audio_sha256  # noqa: E402
 from ai_lyric_system.orchestration.demucs_runtime import (  # noqa: E402
     DemucsRuntimeConfig,
     ManualDemucsService,
+    build_demucs_runtime_config_from_settings,
 )
 
 
@@ -19,6 +20,36 @@ def make_audio(tmp_path: Path, content: bytes = b"fake audio") -> Path:
     audio_path = tmp_path / "song.mp3"
     audio_path.write_bytes(content)
     return audio_path
+
+
+def test_demucs_settings_defaults_are_safe(monkeypatch) -> None:
+    monkeypatch.delenv("ENABLE_DEMUCS", raising=False)
+    monkeypatch.delenv("DEMUCS_MODEL", raising=False)
+    monkeypatch.delenv("DEMUCS_DEVICE", raising=False)
+
+    config = build_demucs_runtime_config_from_settings()
+
+    assert config == DemucsRuntimeConfig(
+        model="htdemucs",
+        device="auto",
+        force=False,
+        keep_extra_stems=False,
+    )
+
+
+def test_demucs_settings_overrides_do_not_run_demucs(monkeypatch) -> None:
+    monkeypatch.setenv("ENABLE_DEMUCS", "true")
+    monkeypatch.setenv("DEMUCS_MODEL", "htdemucs_ft")
+    monkeypatch.setenv("DEMUCS_DEVICE", "cuda")
+
+    config = build_demucs_runtime_config_from_settings(force=True, keep_extra_stems=True)
+
+    assert config == DemucsRuntimeConfig(
+        model="htdemucs_ft",
+        device="cuda",
+        force=True,
+        keep_extra_stems=True,
+    )
 
 
 def test_fake_runner_creates_vocals_and_service_returns_normalized_path(tmp_path: Path) -> None:

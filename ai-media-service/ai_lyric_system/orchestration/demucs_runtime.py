@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
+from ai_lyric_system.config.settings import ServiceSettings, load_settings
 from ai_lyric_system.core.paths import get_output_dir
 from ai_lyric_system.database.hasher import generate_audio_sha256
 
@@ -36,6 +37,21 @@ class DemucsRunner(Protocol):
         config: DemucsRuntimeConfig,
     ) -> Path:
         ...
+
+
+def build_demucs_runtime_config_from_settings(
+    settings: ServiceSettings | None = None,
+    *,
+    force: bool = False,
+    keep_extra_stems: bool = False,
+) -> DemucsRuntimeConfig:
+    settings = settings or load_settings()
+    return DemucsRuntimeConfig(
+        model=settings.demucs_model,
+        device=settings.demucs_device,
+        force=force,
+        keep_extra_stems=keep_extra_stems,
+    )
 
 
 class ManualDemucsService:
