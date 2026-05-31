@@ -62,6 +62,10 @@ from ai_lyric_system.orchestration.lyrics_planner import (
     SUPPORTED_OUTPUTS,
 )
 from ai_lyric_system.lyrics.route_decision import RouteType
+from ai_lyric_system.orchestration.ai_only_transcription import (
+    AIOnlyTranscriptionRequest,
+    AIOnlyTranscriptionService,
+)
 from ai_lyric_system.orchestration.lyrics_runtime_services import (
     TimelineProviderContext,
     WhisperTimelineProvider,
@@ -85,6 +89,7 @@ job_metadata_store = LyricsJobMetadataStore()
 whisper_timeline_provider = build_whisper_timeline_provider()
 external_alignment_service = ExternalLyricsAlignmentService()
 whisper_runtime_selection_service = WhisperRuntimeSelectionService()
+ai_only_transcription_service = AIOnlyTranscriptionService()
 
 app.add_middleware(
     CORSMiddleware,
@@ -140,6 +145,10 @@ def get_external_lyrics_alignment_service() -> ExternalLyricsAlignmentService:
 
 def get_whisper_runtime_selection_service() -> WhisperRuntimeSelectionService:
     return whisper_runtime_selection_service
+
+
+def get_ai_only_transcription_service() -> AIOnlyTranscriptionService:
+    return ai_only_transcription_service
 
 
 def get_whisper_timeline_candidates() -> list[WhisperTimelineCandidate]:
@@ -493,6 +502,67 @@ def _apply_external_alignment_if_available(
     )
 
 
+def _apply_ai_only_transcription_if_available(
+    *,
+    result: LyricsPlanResult,
+    audio_path: Path,
+    task_id: str,
+    requested_outputs: str | None,
+    profile: str,
+    title: str | None,
+    artist: str | None,
+    timeline_provider: WhisperTimelineProvider,
+    ai_only_service: AIOnlyTranscriptionService,
+) -> LyricsPlanResult:
+    if result.selected_route != RouteType.AI_ONLY:
+        return result
+
+    warnings = list(result.warnings)
+    alignment_warnings = list(result.alignment_warnings or [])
+    context = TimelineProviderContext(
+        requested_outputs=_parse_requested_outputs(requested_outputs),
+        profile=profile,
+        title=title,
+        artist=artist,
+        warnings=[],
+    )
+    try:
+        timeline = timeline_provider.get_timeline(
+            audio_path,
+            task_id=task_id,
+            context=context,
+        )
+    except Exception as exc:
+        context.warnings.append(f"AI_ONLY timeline provider failed: {exc}")
+        timeline = None
+    warnings.extend(context.warnings)
+    alignment_warnings.extend(context.warnings)
+    if timeline is None:
+        return replace(
+            result,
+            warnings=warnings,
+            alignment_warnings=alignment_warnings,
+            low_confidence=True,
+        )
+
+    ai_result = ai_only_service.build_outputs(
+        AIOnlyTranscriptionRequest(
+            whisper_timeline=timeline,
+            requested_outputs=_parse_requested_outputs(requested_outputs),
+            audio_duration=result.duration_seconds,
+        )
+    )
+    warnings.extend(ai_result.warnings)
+    alignment_warnings.extend(ai_result.warnings)
+    return replace(
+        result,
+        outputs=ai_result.outputs,
+        warnings=warnings,
+        alignment_warnings=alignment_warnings,
+        low_confidence=ai_result.low_confidence,
+    )
+
+
 @app.post("/api/ai-media/lyrics/plan")
 async def plan_lyrics(
     file: UploadFile | None = File(default=None),
@@ -666,6 +736,7 @@ async def create_lyrics_job(
     timeline_provider: WhisperTimelineProvider = Depends(get_whisper_timeline_provider),
     alignment_service: ExternalLyricsAlignmentService = Depends(get_external_lyrics_alignment_service),
     runtime_selection_service: WhisperRuntimeSelectionService = Depends(get_whisper_runtime_selection_service),
+    ai_only_service: AIOnlyTranscriptionService = Depends(get_ai_only_transcription_service),
     timeline_candidates: list[WhisperTimelineCandidate] = Depends(get_whisper_timeline_candidates),
 ) -> JSONResponse:
     temp_file_path: Path | None = None
@@ -745,6 +816,17 @@ async def create_lyrics_job(
             alignment_service=alignment_service,
             runtime_selection_service=runtime_selection_service,
             timeline_candidates=timeline_candidates,
+        )
+        result = _apply_ai_only_transcription_if_available(
+            result=result,
+            audio_path=resolved_audio_path,
+            task_id=record.task_id,
+            requested_outputs=requested_outputs,
+            profile=profile,
+            title=query_decision.title,
+            artist=query_decision.artist,
+            timeline_provider=timeline_provider,
+            ai_only_service=ai_only_service,
         )
         stored_outputs = None
         if result.outputs:

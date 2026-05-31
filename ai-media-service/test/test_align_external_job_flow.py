@@ -380,7 +380,10 @@ def test_align_external_missing_lyrics_does_not_call_timeline_provider(
     assert "no external lyrics text is available" in " ".join(created["alignment_warnings"])
 
 
-def test_direct_lrc_and_ai_only_do_not_call_timeline_provider(monkeypatch, tmp_path: Path) -> None:
+def test_direct_lrc_does_not_call_timeline_provider_and_ai_only_can_use_it(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
     provider = FakeTimelineProvider(timeline([("hello", 0.0, 0.5)]))
     direct_client = setup_client(monkeypatch, tmp_path / "direct", FakePlanner(make_direct_result()), provider)
     try:
@@ -406,7 +409,8 @@ def test_direct_lrc_and_ai_only_do_not_call_timeline_provider(monkeypatch, tmp_p
     assert direct["route"] == "DIRECT_LRC"
     assert provider.calls == []
     assert ai_only["route"] == "AI_ONLY"
-    assert ai_provider.calls == []
+    assert len(ai_provider.calls) == 1
+    assert ai_only["output_files"] == {"lrc": f"outputs/{ai_only['task_id']}/result.lrc"}
 
 
 def test_align_external_uses_injected_runtime_selection_candidate(
