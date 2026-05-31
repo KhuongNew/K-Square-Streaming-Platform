@@ -11,7 +11,10 @@ celery_app = Celery(
     "ai_lyric_worker",
     broker=REDIS_URL,
     backend=REDIS_URL,
-    include=["ai_lyric_system.ai_worker.tasks"]
+    include=[
+        "ai_lyric_system.ai_worker.tasks",
+        "ai_lyric_system.ai_worker.lyrics_tasks",
+    ]
 )
 
 celery_app.conf.update(

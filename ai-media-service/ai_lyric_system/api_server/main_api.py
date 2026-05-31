@@ -31,6 +31,7 @@ from ai_lyric_system.ai_worker.tasks import process_audio_task
 from ai_lyric_system.api_server.lyrics_jobs import (
     InMemoryLyricsJobStore,
     JOB_STATUS_FAILED,
+    JOB_STATUS_PROCESSING,
     LyricsJobRecord,
     job_status_payload,
 )
@@ -158,6 +159,16 @@ def get_whisper_timeline_candidates() -> list[WhisperTimelineCandidate]:
 
 def get_lyrics_progress_emitter() -> Any | None:
     return None
+
+
+def get_lyrics_async_enabled() -> bool:
+    return False
+
+
+def get_lyrics_celery_task() -> Any:
+    from ai_lyric_system.ai_worker.lyrics_tasks import process_lyrics_job_task
+
+    return process_lyrics_job_task
 
 
 def _emit_progress(
@@ -907,6 +918,230 @@ def _resolve_safe_output_file(
     return candidate
 
 
+def _build_async_lyrics_payload(
+    *,
+    task_id: str,
+    audio_path: Path,
+    cleanup_audio: bool,
+    title: str | None,
+    artist: str | None,
+    requested_outputs: str | None,
+    profile: str,
+    cache_hit: bool,
+) -> dict[str, Any]:
+    return {
+        "task_id": task_id,
+        "audio_path": str(audio_path),
+        "cleanup_audio": cleanup_audio,
+        "title": title,
+        "artist": artist,
+        "requested_outputs": requested_outputs,
+        "profile": profile,
+        "cache_hit": cache_hit,
+    }
+
+
+def execute_lyrics_job_payload(
+    payload: dict[str, Any],
+    *,
+    planner: LyricsPlanningService | None = None,
+    no_network_planner: LyricsPlanningService | None = None,
+    query_policy: FilenameQueryPolicy | None = None,
+    job_store: InMemoryLyricsJobStore | None = None,
+    storage: OutputStorage | None = None,
+    metadata_store: LyricsJobMetadataStore | None = None,
+    timeline_provider: WhisperTimelineProvider | None = None,
+    alignment_service: ExternalLyricsAlignmentService | None = None,
+    runtime_selection_service: WhisperRuntimeSelectionService | None = None,
+    ai_only_service: AIOnlyTranscriptionService | None = None,
+    timeline_candidates: list[WhisperTimelineCandidate] | None = None,
+    progress_emitter: Any | None = None,
+) -> dict[str, Any]:
+    task_id = str(payload["task_id"])
+    audio_path = Path(str(payload["audio_path"])).resolve()
+    requested_outputs = payload.get("requested_outputs")
+    profile = str(payload.get("profile") or "quality")
+    record = LyricsJobRecord(
+        task_id=task_id,
+        status=JOB_STATUS_PROCESSING,
+        progress=0,
+        current_stage="task_created",
+    )
+    store = job_store or InMemoryLyricsJobStore()
+    store._jobs[task_id] = record
+    planner = planner or get_lyrics_planning_service()
+    no_network_planner = no_network_planner or get_no_network_lyrics_planning_service()
+    query_policy = query_policy or get_filename_query_policy()
+    storage = storage or get_output_storage()
+    metadata_store = metadata_store or get_job_metadata_store()
+    timeline_provider = timeline_provider or get_whisper_timeline_provider()
+    alignment_service = alignment_service or get_external_lyrics_alignment_service()
+    runtime_selection_service = runtime_selection_service or get_whisper_runtime_selection_service()
+    ai_only_service = ai_only_service or get_ai_only_transcription_service()
+    timeline_candidates = timeline_candidates or []
+
+    _emit_progress(
+        progress_emitter,
+        task_id=record.task_id,
+        stage=ProgressStage.TASK_CREATED,
+        progress=0,
+        message="Lyrics job created",
+    )
+
+    try:
+        if not audio_path.is_file():
+            raise FileNotFoundError("audio_path does not exist or is not a file")
+
+        query_decision = query_policy.resolve(
+            title=payload.get("title"),
+            artist=payload.get("artist"),
+            audio_path=audio_path,
+        )
+        record.title = query_decision.title
+        record.artist = query_decision.artist
+        record.query_source = query_decision.source
+        record.query_confidence = query_decision.confidence
+        record.audio_sha256 = generate_audio_sha256(audio_path)
+        record.request_signature = _build_job_request_signature(
+            requested_outputs=requested_outputs,
+            profile=profile,
+            query_decision=query_decision,
+        )
+        _emit_progress(
+            progress_emitter,
+            task_id=record.task_id,
+            stage=ProgressStage.CACHE_CHECK_STARTED,
+            progress=5,
+            message="Checking lyrics job metadata cache",
+        )
+        cached_metadata = metadata_store.find_completed_by_signature(
+            audio_sha256=record.audio_sha256,
+            request_signature=record.request_signature,
+        )
+        if cached_metadata is not None and _cached_output_files_are_safe(
+            metadata=cached_metadata,
+            storage=storage,
+            requested_outputs=requested_outputs,
+        ):
+            record = store.complete_from_cache(
+                record.task_id,
+                source_task_id=cached_metadata.source_task_id or cached_metadata.task_id,
+                route=cached_metadata.selected_route,
+                output_files=cached_metadata.output_files,
+                quality_report_path=cached_metadata.quality_report_path,
+            )
+            metadata_store.save(_metadata_from_cache_hit(record=record, source_metadata=cached_metadata))
+            _emit_progress(
+                progress_emitter,
+                task_id=record.task_id,
+                stage=ProgressStage.CACHE_HIT,
+                progress=100,
+                message="Lyrics job metadata cache hit",
+                data=_small_progress_data(route=record.route, cache_hit=True, output_keys=list(record.output_files)),
+            )
+            _emit_progress(
+                progress_emitter,
+                task_id=record.task_id,
+                stage=ProgressStage.SUBTITLE_DONE,
+                progress=100,
+                message="Lyrics job completed from cache",
+                data=_small_progress_data(route=record.route, cache_hit=True, output_keys=list(record.output_files)),
+            )
+            return job_status_payload(record)
+
+        _emit_progress(progress_emitter, task_id=record.task_id, stage=ProgressStage.CACHE_MISS, progress=10)
+        selected_planner = _select_planner_for_query(
+            decision=query_decision,
+            planner=planner,
+            no_network_planner=no_network_planner,
+        )
+        _emit_progress(progress_emitter, task_id=record.task_id, stage=ProgressStage.LYRICS_SEARCH_STARTED, progress=20)
+        result = selected_planner.plan(
+            LyricsPlanRequest(
+                audio_path=audio_path,
+                title=query_decision.title,
+                artist=query_decision.artist,
+                requested_outputs=_parse_requested_outputs(requested_outputs),
+                profile=profile,
+                cache_hit=bool(payload.get("cache_hit", False)),
+                query_source=query_decision.source,
+                query_confidence=query_decision.confidence,
+            )
+        )
+        _emit_progress(
+            progress_emitter,
+            task_id=record.task_id,
+            stage=ProgressStage.ROUTE_DECIDED,
+            progress=45,
+            data=_small_progress_data(route=result.selected_route.value, output_keys=list(result.outputs)),
+        )
+        if result.selected_route == RouteType.DIRECT_LRC:
+            _emit_progress(progress_emitter, task_id=record.task_id, stage=ProgressStage.DIRECT_LRC_USED, progress=55)
+        if result.selected_route == RouteType.ALIGN_EXTERNAL_LYRICS:
+            _emit_progress(progress_emitter, task_id=record.task_id, stage=ProgressStage.ALIGNMENT_STARTED, progress=55)
+        result = _apply_external_alignment_if_available(
+            result=result,
+            audio_path=audio_path,
+            task_id=record.task_id,
+            requested_outputs=requested_outputs,
+            profile=profile,
+            title=query_decision.title,
+            artist=query_decision.artist,
+            timeline_provider=timeline_provider,
+            alignment_service=alignment_service,
+            runtime_selection_service=runtime_selection_service,
+            timeline_candidates=timeline_candidates,
+            progress_emitter=progress_emitter,
+        )
+        if result.selected_route == RouteType.ALIGN_EXTERNAL_LYRICS:
+            _emit_progress(progress_emitter, task_id=record.task_id, stage=ProgressStage.ALIGNMENT_DONE, progress=70)
+        result = _apply_ai_only_transcription_if_available(
+            result=result,
+            audio_path=audio_path,
+            task_id=record.task_id,
+            requested_outputs=requested_outputs,
+            profile=profile,
+            title=query_decision.title,
+            artist=query_decision.artist,
+            timeline_provider=timeline_provider,
+            ai_only_service=ai_only_service,
+            runtime_selection_service=runtime_selection_service,
+            timeline_candidates=timeline_candidates,
+            progress_emitter=progress_emitter,
+        )
+        if result.low_confidence:
+            _emit_progress(progress_emitter, task_id=record.task_id, stage=ProgressStage.LOW_CONFIDENCE, progress=75)
+        stored_outputs = None
+        if result.outputs:
+            _emit_progress(progress_emitter, task_id=record.task_id, stage=ProgressStage.FORMATTING_STARTED, progress=80)
+            stored_outputs = storage.persist_job_outputs(task_id=record.task_id, outputs=result.outputs)
+            _emit_progress(progress_emitter, task_id=record.task_id, stage=ProgressStage.FORMATTING_DONE, progress=90)
+        record = store.complete(record.task_id, result, stored_outputs=stored_outputs)
+        metadata_store.save(_metadata_from_record(record))
+        _emit_progress(progress_emitter, task_id=record.task_id, stage=ProgressStage.SUBTITLE_DONE, progress=100)
+        return job_status_payload(record)
+    except Exception as exc:
+        logger.exception("Lyrics job task failed")
+        record = store.fail(record.task_id, str(exc))
+        metadata_store.save(_metadata_from_record(record))
+        _emit_progress(
+            progress_emitter,
+            task_id=record.task_id,
+            stage=ProgressStage.TASK_FAILED,
+            progress=100,
+            message=str(exc),
+            data={"error": str(exc)},
+        )
+        return job_status_payload(record)
+    finally:
+        if payload.get("cleanup_audio"):
+            try:
+                if audio_path.exists():
+                    audio_path.unlink()
+            except Exception:
+                logger.warning("Could not remove async lyrics job audio %s", audio_path, exc_info=True)
+
+
 @app.post("/api/ai-media/lyrics/jobs")
 async def create_lyrics_job(
     file: UploadFile | None = File(default=None),
@@ -916,6 +1151,7 @@ async def create_lyrics_job(
     requested_outputs: str | None = Form(default=None),
     profile: str = Form(default="quality"),
     cache_hit: bool = Form(default=False),
+    async_mode: bool = Form(default=False),
     planner: LyricsPlanningService = Depends(get_lyrics_planning_service),
     no_network_planner: LyricsPlanningService = Depends(get_no_network_lyrics_planning_service),
     query_policy: FilenameQueryPolicy = Depends(get_filename_query_policy),
@@ -928,6 +1164,8 @@ async def create_lyrics_job(
     ai_only_service: AIOnlyTranscriptionService = Depends(get_ai_only_transcription_service),
     timeline_candidates: list[WhisperTimelineCandidate] = Depends(get_whisper_timeline_candidates),
     progress_emitter: Any | None = Depends(get_lyrics_progress_emitter),
+    async_enabled: bool = Depends(get_lyrics_async_enabled),
+    lyrics_celery_task: Any = Depends(get_lyrics_celery_task),
 ) -> JSONResponse:
     temp_file_path: Path | None = None
     record = job_store.create_processing()
@@ -944,6 +1182,56 @@ async def create_lyrics_job(
             file=file,
             audio_path=audio_path,
         )
+        if async_mode or async_enabled:
+            query_decision = query_policy.resolve(
+                title=title,
+                artist=artist,
+                audio_path=resolved_audio_path,
+            )
+            record.title = query_decision.title
+            record.artist = query_decision.artist
+            record.query_source = query_decision.source
+            record.query_confidence = query_decision.confidence
+            record.audio_sha256 = generate_audio_sha256(resolved_audio_path)
+            record.request_signature = _build_job_request_signature(
+                requested_outputs=requested_outputs,
+                profile=profile,
+                query_decision=query_decision,
+            )
+            metadata_store.save(_metadata_from_record(record))
+            payload = _build_async_lyrics_payload(
+                task_id=record.task_id,
+                audio_path=resolved_audio_path,
+                cleanup_audio=temp_file_path is not None,
+                title=title,
+                artist=artist,
+                requested_outputs=requested_outputs,
+                profile=profile,
+                cache_hit=cache_hit,
+            )
+            try:
+                lyrics_celery_task.apply_async(args=[payload], task_id=record.task_id)
+            except Exception as exc:
+                logger.exception("Could not enqueue lyrics job task")
+                record = job_store.fail(record.task_id, f"Could not enqueue lyrics job task: {exc}")
+                metadata_store.save(_metadata_from_record(record))
+                _emit_progress(
+                    progress_emitter,
+                    task_id=record.task_id,
+                    stage=ProgressStage.TASK_FAILED,
+                    progress=100,
+                    message=record.error,
+                    data={"error": record.error},
+                )
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail=record.error,
+                ) from exc
+            temp_file_path = None
+            return JSONResponse(
+                status_code=status.HTTP_202_ACCEPTED,
+                content=job_status_payload(record),
+            )
         query_decision = query_policy.resolve(
             title=title,
             artist=artist,
