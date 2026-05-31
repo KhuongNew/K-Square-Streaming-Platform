@@ -20,6 +20,8 @@ from ai_lyric_system.alignment.external_lyrics_alignment import (  # noqa: E402
     ExternalLyricsAlignmentService,
 )
 from ai_lyric_system.alignment.whisper_result_adapter import WhisperWordTimeline  # noqa: E402
+from ai_lyric_system.core.paths import get_output_dir  # noqa: E402
+from ai_lyric_system.database.hasher import generate_audio_sha256  # noqa: E402
 from ai_lyric_system.orchestration.lyrics_runtime_services import TimelineProviderContext  # noqa: E402
 from ai_lyric_system.orchestration.whisper_input_selection import (  # noqa: E402
     RECOMMEND_INCONCLUSIVE,
@@ -86,6 +88,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--raw-audio-path", required=True)
     parser.add_argument("--vocals-audio-path", default=None)
+    parser.add_argument(
+        "--auto-vocals-path-from-raw",
+        action="store_true",
+        help=(
+            "Look for an existing outputs/demucs/<audio_sha256>/vocals.wav for "
+            "the raw audio. This never runs Demucs."
+        ),
+    )
     parser.add_argument("--lyrics-text", default=None)
     parser.add_argument("--lyrics-file", default=None)
     parser.add_argument("--model", default="medium")
@@ -154,9 +164,14 @@ def run_diagnostic(
     except OSError as exc:
         return 2, f"Error: could not read lyrics file: {exc}"
 
-    candidates = [("raw", resolve_audio_path(args.raw_audio_path))]
-    if args.vocals_audio_path:
-        candidates.append(("demucs_vocals", resolve_audio_path(args.vocals_audio_path)))
+    raw_audio_path = resolve_audio_path(args.raw_audio_path)
+    notes: list[str] = []
+    candidates = [("raw", raw_audio_path)]
+    vocals_path, vocals_note = resolve_vocals_candidate(args, raw_audio_path=raw_audio_path)
+    if vocals_note:
+        notes.append(vocals_note)
+    if vocals_path is not None:
+        candidates.append(("demucs_vocals", vocals_path))
 
     provider = EngineWhisperTimelineProvider(engine)
     service = alignment_service or ExternalLyricsAlignmentService()
@@ -166,8 +181,34 @@ def run_diagnostic(
         provider=provider,
         lyrics_text=lyrics_text,
         alignment_service=service,
+        notes=notes,
     )
     return 0, format_report(report, preview_words=args.preview_words)
+
+
+def resolve_vocals_candidate(
+    args: argparse.Namespace,
+    *,
+    raw_audio_path: Path,
+) -> tuple[Path | None, str | None]:
+    if args.vocals_audio_path:
+        note = None
+        if getattr(args, "auto_vocals_path_from_raw", False):
+            note = "explicit vocals path provided; auto vocals lookup skipped"
+        return resolve_audio_path(args.vocals_audio_path), note
+
+    if not getattr(args, "auto_vocals_path_from_raw", False):
+        return None, None
+
+    try:
+        audio_hash = generate_audio_sha256(raw_audio_path)
+    except OSError as exc:
+        return None, f"auto vocals lookup skipped: could not hash raw audio: {exc}"
+
+    vocals_path = (get_output_dir() / "demucs" / audio_hash / "vocals.wav").resolve()
+    if vocals_path.is_file():
+        return vocals_path, f"auto vocals lookup found: {_display_path(vocals_path)}"
+    return None, f"auto vocals lookup missing: {_display_path(vocals_path)}; continuing raw-only"
 
 
 def build_diagnostic_report(
@@ -177,6 +218,7 @@ def build_diagnostic_report(
     provider: EngineWhisperTimelineProvider,
     lyrics_text: str | None,
     alignment_service: ExternalLyricsAlignmentService,
+    notes: list[str] | None = None,
 ) -> DiagnosticReport:
     results = [
         diagnose_candidate(
@@ -190,9 +232,10 @@ def build_diagnostic_report(
         for name, audio_path in candidates
         for profile in profiles
     ]
-    notes = ["diagnostic only, not a production decision"]
+    report_notes = ["diagnostic only, not a production decision"]
+    report_notes.extend(notes or [])
     if len(results) == 1:
-        notes.append("no comparison candidate was available")
+        report_notes.append("no comparison candidate was available")
     decision = WhisperInputSelectionPolicy().select(
         [_to_policy_metrics(candidate) for candidate in results],
         used_alignment=bool(lyrics_text),
@@ -202,7 +245,7 @@ def build_diagnostic_report(
         recommendation=format_recommendation(decision),
         decision=decision,
         used_alignment=bool(lyrics_text),
-        notes=notes,
+        notes=report_notes,
     )
 
 
@@ -338,11 +381,62 @@ def format_report(report: DiagnosticReport, *, preview_words: int = 20) -> str:
         f"decision_confidence: {report.decision.confidence}",
         f"decision_reason: {report.decision.reason}",
         f"notes: {'; '.join(report.notes)}",
-        "candidates:",
+        f"next_step: {format_next_step(report.decision)}",
+        "candidate_profile_matrix:",
+        _matrix_header(report.used_alignment),
     ]
+    for candidate in report.candidates:
+        lines.append(format_matrix_row(candidate, used_alignment=report.used_alignment))
+    lines.extend([
+        "candidates:",
+    ])
     for candidate in report.candidates:
         lines.extend(format_candidate(candidate))
     return "\n".join(lines)
+
+
+def format_next_step(decision: WhisperInputSelectionDecision) -> str:
+    if decision.recommendation == RECOMMEND_USE_RAW and decision.selected_profile:
+        return f"use raw/{decision.selected_profile}"
+    if decision.recommendation == RECOMMEND_USE_DEMUCS_VOCALS and decision.selected_profile:
+        return f"use demucs_vocals/{decision.selected_profile}"
+    if decision.recommendation == RECOMMEND_INCONCLUSIVE:
+        return "manual review needed"
+    if decision.recommendation == RECOMMEND_UNAVAILABLE:
+        return "no usable candidate"
+    return "manual review needed"
+
+
+def _matrix_header(used_alignment: bool) -> str:
+    columns = [
+        "candidate_name",
+        "profile_name",
+        "word_count",
+        "invalid_timing_warning_count",
+        "long_gap_count",
+        "repeated_token_ratio",
+        "heuristic_score",
+    ]
+    if used_alignment:
+        columns.append("alignment_score")
+    columns.append("low_confidence")
+    return "  " + " | ".join(columns)
+
+
+def format_matrix_row(candidate: CandidateDiagnostic, *, used_alignment: bool) -> str:
+    values = [
+        candidate.candidate_name,
+        candidate.profile_name,
+        str(candidate.word_count),
+        str(candidate.invalid_timing_warning_count),
+        str(candidate.long_gap_count),
+        f"{candidate.repeated_token_ratio:.4f}",
+        f"{candidate.heuristic_score:.4f}",
+    ]
+    if used_alignment:
+        values.append(_format_optional_float(candidate.alignment_score))
+    values.append(str(candidate.low_confidence))
+    return "  " + " | ".join(values)
 
 
 def format_candidate(candidate: CandidateDiagnostic) -> list[str]:
@@ -369,6 +463,13 @@ def format_candidate(candidate: CandidateDiagnostic) -> list[str]:
 
 def _format_optional_float(value: float | None) -> str:
     return "-" if value is None else f"{value:.4f}"
+
+
+def _display_path(path: Path) -> str:
+    try:
+        return path.resolve().relative_to(SERVICE_ROOT).as_posix()
+    except ValueError:
+        return str(path)
 
 
 def _count_invalid_timing_warnings(warnings: list[str]) -> int:

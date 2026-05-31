@@ -27,6 +27,7 @@ def make_args(tmp_path: Path, **overrides) -> argparse.Namespace:
     values = {
         "raw_audio_path": str(raw_path),
         "vocals_audio_path": None,
+        "auto_vocals_path_from_raw": False,
         "lyrics_text": None,
         "lyrics_file": None,
         "model": "tiny",
@@ -314,6 +315,138 @@ def test_profile_all_compares_profiles_and_better_alignment_profile_wins(tmp_pat
     assert "profile_name: lyrics_vad_soft" in report
     assert "profile_name: lyrics_context" in report
     assert "recommendation: use_raw:lyrics_vad_soft" in report
+
+
+def test_profile_all_matrix_includes_raw_profile_rows(tmp_path: Path) -> None:
+    args = make_args(tmp_path, profile=["all"])
+    exit_code, report = diagnostic.run_diagnostic(
+        args,
+        engine_builder=engine_builder_for(
+            {
+                "raw.mp3:lyrics_vad_off": word_segments([("off", 0.0, 0.4)]),
+                "raw.mp3:lyrics_vad_soft": word_segments([("soft", 0.0, 0.4)]),
+                "raw.mp3:lyrics_context": word_segments([("context", 0.0, 0.4)]),
+            }
+        ),
+    )
+
+    assert exit_code == 0
+    assert "candidate_profile_matrix:" in report
+    assert "  raw | lyrics_vad_off |" in report
+    assert "  raw | lyrics_vad_soft |" in report
+    assert "  raw | lyrics_context |" in report
+
+
+def test_profile_all_matrix_includes_demucs_vocals_profile_rows(tmp_path: Path) -> None:
+    vocals_path = make_audio(tmp_path, "vocals.wav")
+    args = make_args(tmp_path, vocals_audio_path=str(vocals_path), profile=["all"])
+    exit_code, report = diagnostic.run_diagnostic(
+        args,
+        engine_builder=engine_builder_for(
+            {
+                "raw.mp3": word_segments([("raw", 0.0, 0.4)]),
+                "vocals.wav": word_segments([("vocals", 0.0, 0.4)]),
+            }
+        ),
+    )
+
+    assert exit_code == 0
+    assert "  raw | lyrics_vad_off |" in report
+    assert "  demucs_vocals | lyrics_vad_off |" in report
+    assert "  demucs_vocals | lyrics_vad_soft |" in report
+    assert "  demucs_vocals | lyrics_context |" in report
+
+
+def test_report_prints_recommendation_reason_and_next_step(tmp_path: Path) -> None:
+    args = make_args(tmp_path, lyrics_text="hello world")
+    exit_code, report = diagnostic.run_diagnostic(
+        args,
+        engine_builder=engine_builder_for(
+            {"raw.mp3": word_segments([("hello", 0.0, 0.4), ("world", 0.4, 0.8)])}
+        ),
+    )
+
+    assert exit_code == 0
+    assert "decision_reason: no comparison candidate" in report
+    assert "next_step: use raw/lyrics_vad_off" in report
+
+
+def test_auto_vocals_lookup_finds_existing_demucs_output(monkeypatch, tmp_path: Path) -> None:
+    raw_path = make_audio(tmp_path, "raw.mp3")
+    audio_hash = diagnostic.generate_audio_sha256(raw_path)
+    vocals_path = tmp_path / "outputs" / "demucs" / audio_hash / "vocals.wav"
+    vocals_path.parent.mkdir(parents=True)
+    vocals_path.write_bytes(b"fake vocals")
+    monkeypatch.setattr(diagnostic, "get_output_dir", lambda: tmp_path / "outputs")
+
+    args = make_args(
+        tmp_path,
+        raw_audio_path=str(raw_path),
+        auto_vocals_path_from_raw=True,
+    )
+    exit_code, report = diagnostic.run_diagnostic(
+        args,
+        engine_builder=engine_builder_for(
+            {
+                "raw.mp3": word_segments([("raw", 0.0, 0.4)]),
+                "vocals.wav": word_segments([("vocals", 0.0, 0.4)]),
+            }
+        ),
+    )
+
+    assert exit_code == 0
+    assert "auto vocals lookup found:" in report
+    assert "candidate_name: demucs_vocals" in report
+
+
+def test_auto_vocals_lookup_missing_continues_raw_only(monkeypatch, tmp_path: Path) -> None:
+    raw_path = make_audio(tmp_path, "raw.mp3")
+    monkeypatch.setattr(diagnostic, "get_output_dir", lambda: tmp_path / "outputs")
+    args = make_args(
+        tmp_path,
+        raw_audio_path=str(raw_path),
+        auto_vocals_path_from_raw=True,
+    )
+    exit_code, report = diagnostic.run_diagnostic(
+        args,
+        engine_builder=engine_builder_for({"raw.mp3": word_segments([("raw", 0.0, 0.4)])}),
+    )
+
+    assert exit_code == 0
+    assert "auto vocals lookup missing:" in report
+    assert "continuing raw-only" in report
+    assert "candidate_name: demucs_vocals" not in report
+
+
+def test_explicit_vocals_path_wins_over_auto_lookup(monkeypatch, tmp_path: Path) -> None:
+    raw_path = make_audio(tmp_path, "raw.mp3")
+    explicit_vocals = make_audio(tmp_path, "explicit_vocals.wav")
+    audio_hash = diagnostic.generate_audio_sha256(raw_path)
+    auto_vocals = tmp_path / "outputs" / "demucs" / audio_hash / "vocals.wav"
+    auto_vocals.parent.mkdir(parents=True)
+    auto_vocals.write_bytes(b"auto vocals")
+    monkeypatch.setattr(diagnostic, "get_output_dir", lambda: tmp_path / "outputs")
+
+    args = make_args(
+        tmp_path,
+        raw_audio_path=str(raw_path),
+        vocals_audio_path=str(explicit_vocals),
+        auto_vocals_path_from_raw=True,
+    )
+    exit_code, report = diagnostic.run_diagnostic(
+        args,
+        engine_builder=engine_builder_for(
+            {
+                "raw.mp3": word_segments([("raw", 0.0, 0.4)]),
+                "explicit_vocals.wav": word_segments([("explicit", 0.0, 0.4)]),
+                "vocals.wav": word_segments([("auto", 0.0, 0.4)]),
+            }
+        ),
+    )
+
+    assert exit_code == 0
+    assert "explicit vocals path provided; auto vocals lookup skipped" in report
+    assert "explicit_vocals.wav" in report
 
 
 def test_unknown_profile_returns_friendly_error(tmp_path: Path) -> None:
