@@ -40,6 +40,7 @@ from ai_lyric_system.alignment.external_lyrics_alignment import (
     ExternalLyricsAlignmentRequest,
     ExternalLyricsAlignmentService,
 )
+from ai_lyric_system.config.settings import load_settings
 from ai_lyric_system.core.paths import resolve_service_path
 from ai_lyric_system.database.hasher import generate_audio_hash, generate_config_hash
 from ai_lyric_system.database.hasher import generate_audio_sha256, generate_stable_config_hash
@@ -162,7 +163,7 @@ def get_lyrics_progress_emitter() -> Any | None:
 
 
 def get_lyrics_async_enabled() -> bool:
-    return False
+    return load_settings().enable_lyrics_async
 
 
 def get_lyrics_celery_task() -> Any:

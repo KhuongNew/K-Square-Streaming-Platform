@@ -72,6 +72,7 @@ class ServiceSettings:
     enable_audio_fingerprint: bool
     enable_lrclib: bool
     enable_genius: bool
+    enable_lyrics_async: bool
     lrclib_timeout_seconds: float
     genius_access_token: str | None
     subtitle_max_words_per_line: int
@@ -108,6 +109,7 @@ def load_settings() -> ServiceSettings:
         enable_audio_fingerprint=_env_bool("ENABLE_AUDIO_FINGERPRINT", False),
         enable_lrclib=_env_bool("ENABLE_LRCLIB", True),
         enable_genius=_env_bool("ENABLE_GENIUS", False),
+        enable_lyrics_async=_env_bool("ENABLE_LYRICS_ASYNC", False),
         lrclib_timeout_seconds=_env_float("LRCLIB_TIMEOUT_SECONDS", 10.0),
         genius_access_token=os.getenv("GENIUS_ACCESS_TOKEN") or None,
         subtitle_max_words_per_line=_env_int("SUBTITLE_MAX_WORDS_PER_LINE", 9),

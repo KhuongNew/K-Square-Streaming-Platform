@@ -24,6 +24,7 @@ from ai_lyric_system.api_server.main_api import (  # noqa: E402
     get_lyrics_planning_service,
     get_output_storage,
 )
+from ai_lyric_system.config.settings import load_settings  # noqa: E402
 from ai_lyric_system.database.job_metadata import LyricsJobMetadataStore  # noqa: E402
 from ai_lyric_system.lyrics.route_decision import RouteType  # noqa: E402
 from ai_lyric_system.orchestration.lyrics_planner import (  # noqa: E402
@@ -120,6 +121,20 @@ def clear_overrides() -> None:
     app.dependency_overrides.clear()
 
 
+def test_lyrics_async_config_defaults_disabled(monkeypatch) -> None:
+    monkeypatch.delenv("ENABLE_LYRICS_ASYNC", raising=False)
+
+    assert load_settings().enable_lyrics_async is False
+    assert get_lyrics_async_enabled() is False
+
+
+def test_lyrics_async_config_enabled_from_env(monkeypatch) -> None:
+    monkeypatch.setenv("ENABLE_LYRICS_ASYNC", "true")
+
+    assert load_settings().enable_lyrics_async is True
+    assert get_lyrics_async_enabled() is True
+
+
 def test_async_enqueue_path_returns_task_id_without_running_planner(monkeypatch, tmp_path: Path) -> None:
     upload_dir = tmp_path / "uploads"
     upload_dir.mkdir()
@@ -154,6 +169,35 @@ def test_async_enqueue_path_returns_task_id_without_running_planner(monkeypatch,
     assert task_payload["task_id"] == payload["task_id"]
     assert task_payload["cleanup_audio"] is True
     assert metadata_store.get(payload["task_id"]) is not None
+
+
+def test_enabled_config_makes_endpoint_enqueue_with_fake_task(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("ENABLE_LYRICS_ASYNC", "true")
+    upload_dir = tmp_path / "uploads"
+    upload_dir.mkdir()
+    monkeypatch.setattr(main_api, "INPUT_DIR", upload_dir)
+    fake_planner = FakePlanner()
+    fake_task = FakeCeleryTask()
+    app.dependency_overrides[get_lyrics_planning_service] = lambda: fake_planner
+    app.dependency_overrides[get_lyrics_job_store] = lambda: InMemoryLyricsJobStore()
+    app.dependency_overrides[get_output_storage] = lambda: OutputStorage(tmp_path / "outputs")
+    app.dependency_overrides[get_job_metadata_store] = lambda: LyricsJobMetadataStore(tmp_path / "jobs.db")
+    app.dependency_overrides[get_lyrics_celery_task] = lambda: fake_task
+
+    try:
+        client = TestClient(app)
+        response = client.post(
+            "/api/ai-media/lyrics/jobs",
+            files={"file": ("song.mp3", b"same audio", "audio/mpeg")},
+            data={"title": "Song", "requested_outputs": "lrc"},
+        )
+    finally:
+        clear_overrides()
+
+    assert response.status_code == 202
+    assert response.json()["status"] == "PROCESSING"
+    assert fake_planner.requests == []
+    assert len(fake_task.calls) == 1
 
 
 def test_async_dependency_can_enable_enqueue_without_form_flag(monkeypatch, tmp_path: Path) -> None:
@@ -312,6 +356,7 @@ def test_status_result_and_download_work_from_sqlite_after_worker_completion(tmp
 
 
 def test_sync_fallback_still_works(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("ENABLE_LYRICS_ASYNC", "false")
     upload_dir = tmp_path / "uploads"
     upload_dir.mkdir()
     monkeypatch.setattr(main_api, "INPUT_DIR", upload_dir)
