@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 
 from ai_lyric_system.alignment.whisper_result_adapter import WhisperWordTimeline
 from ai_lyric_system.alignment.whisper_normalizer import NormalizedWhisperWord
+from ai_lyric_system.orchestration.whisper_quality_filter import WhisperQualityFilterService
 from ai_lyric_system.subtitles.formatter import (
     DEFAULT_GAP_THRESHOLD,
     DEFAULT_MAX_CHARS_PER_LINE,
@@ -45,10 +46,12 @@ class AIOnlyTranscriptionService:
         max_chars: int = DEFAULT_MAX_CHARS_PER_LINE,
         max_words: int = DEFAULT_MAX_WORDS_PER_LINE,
         gap_threshold: float = 0.75,
+        quality_filter: WhisperQualityFilterService | None = None,
     ) -> None:
         self.max_chars = max_chars
         self.max_words = max_words
         self.gap_threshold = max(gap_threshold, DEFAULT_GAP_THRESHOLD)
+        self.quality_filter = quality_filter or WhisperQualityFilterService()
 
     def build_outputs(self, request: AIOnlyTranscriptionRequest) -> AIOnlyTranscriptionResult:
         warnings = list(request.whisper_timeline.warnings)
@@ -79,6 +82,35 @@ class AIOnlyTranscriptionService:
         )
         if not lines:
             warnings.append("AI_ONLY post-processing removed all subtitle lines")
+            return AIOnlyTranscriptionResult(
+                lines=[],
+                outputs={},
+                low_confidence=True,
+                warnings=warnings,
+            )
+
+        filter_result = self.quality_filter.filter_lines(lines)
+        warnings.extend(filter_result.warnings)
+        if filter_result.low_confidence:
+            low_confidence = True
+        if not filter_result.lines:
+            warnings.append("AI_ONLY quality filtering removed all subtitle lines")
+            return AIOnlyTranscriptionResult(
+                lines=[],
+                outputs={},
+                low_confidence=True,
+                warnings=warnings,
+            )
+
+        lines = post_process_lines(
+            filter_result.lines,
+            max_chars=self.max_chars,
+            max_words=self.max_words,
+            gap_threshold=self.gap_threshold,
+            audio_duration=request.audio_duration,
+        )
+        if not lines:
+            warnings.append("AI_ONLY post-filter post-processing removed all subtitle lines")
             return AIOnlyTranscriptionResult(
                 lines=[],
                 outputs={},

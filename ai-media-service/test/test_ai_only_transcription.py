@@ -40,6 +40,27 @@ def timeline(
     )
 
 
+def timeline_with_confidence(
+    words: list[tuple[str, float, float, float]],
+    *,
+    has_word_timestamps: bool = True,
+) -> WhisperWordTimeline:
+    return WhisperWordTimeline(
+        words=[
+            NormalizedWhisperWord(
+                index=index,
+                word_original=word,
+                word_normalized=word.casefold(),
+                start=start,
+                end=end,
+                probability=probability,
+            )
+            for index, (word, start, end, probability) in enumerate(words)
+        ],
+        has_word_timestamps=has_word_timestamps,
+    )
+
+
 def test_ai_only_word_timestamps_create_all_outputs() -> None:
     service = AIOnlyTranscriptionService()
     result = service.build_outputs(
@@ -159,3 +180,76 @@ def test_ai_only_invalid_words_are_ignored() -> None:
 
     assert result.outputs == {}
     assert result.low_confidence is True
+
+
+def test_ai_only_filters_trailing_hallucinated_outro_from_all_outputs() -> None:
+    service = AIOnlyTranscriptionService()
+    result = service.build_outputs(
+        AIOnlyTranscriptionRequest(
+            whisper_timeline=timeline_with_confidence(
+                [
+                    ("real", 0.0, 0.3, 0.9),
+                    ("lyric", 0.3, 0.7, 0.9),
+                    ("line", 0.7, 1.0, 0.9),
+                    ("Thanks", 40.0, 40.3, 0.0019),
+                    ("for", 40.3, 40.5, 0.0019),
+                    ("watching.", 40.5, 41.0, 0.0019),
+                    ("Thank", 41.0, 41.3, 0.0019),
+                    ("you", 41.3, 41.5, 0.0019),
+                    ("very", 41.5, 41.8, 0.0019),
+                    ("much.", 41.8, 42.0, 0.0019),
+                ]
+            ),
+            requested_outputs=["srt", "vtt", "lrc", "json"],
+        )
+    )
+
+    assert result.low_confidence is True
+    assert set(result.outputs) == {"srt", "vtt", "lrc", "json"}
+    for value in result.outputs.values():
+        assert "Thanks for watching" not in value
+        assert "Thank you very much" not in value
+    assert "real lyric line" in result.outputs["srt"]
+    assert "hallucination phrase" in " ".join(result.warnings)
+
+
+def test_ai_only_all_filtered_returns_no_outputs() -> None:
+    service = AIOnlyTranscriptionService()
+    result = service.build_outputs(
+        AIOnlyTranscriptionRequest(
+            whisper_timeline=timeline_with_confidence(
+                [
+                    ("Like", 0.0, 0.2, 0.8),
+                    ("and", 0.2, 0.4, 0.8),
+                    ("subscribe", 0.4, 0.8, 0.8),
+                ]
+            ),
+            requested_outputs=["srt"],
+        )
+    )
+
+    assert result.low_confidence is True
+    assert result.outputs == {}
+    assert result.lines == []
+    assert "quality filtering removed all subtitle lines" in " ".join(result.warnings)
+
+
+def test_ai_only_does_not_filter_low_confidence_normal_lyric() -> None:
+    service = AIOnlyTranscriptionService()
+    result = service.build_outputs(
+        AIOnlyTranscriptionRequest(
+            whisper_timeline=timeline_with_confidence(
+                [
+                    ("and", 0.0, 0.2, 0.01),
+                    ("I", 0.2, 0.4, 0.01),
+                    ("will", 0.4, 0.7, 0.01),
+                    ("stay", 0.7, 1.0, 0.01),
+                ]
+            ),
+            requested_outputs=["json"],
+        )
+    )
+
+    assert result.outputs["json"]
+    assert result.low_confidence is False
+    assert "and I will stay" in result.outputs["json"]
