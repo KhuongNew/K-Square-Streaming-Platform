@@ -67,6 +67,10 @@ from ai_lyric_system.orchestration.lyrics_runtime_services import (
     UnavailableWhisperTimelineProvider,
     WhisperTimelineProvider,
 )
+from ai_lyric_system.orchestration.whisper_runtime_selection import (
+    WhisperRuntimeSelectionService,
+    WhisperTimelineCandidate,
+)
 from ai_lyric_system.storage.output_storage import OutputStorage
 
 
@@ -78,6 +82,7 @@ output_storage = OutputStorage()
 job_metadata_store = LyricsJobMetadataStore()
 whisper_timeline_provider = UnavailableWhisperTimelineProvider()
 external_alignment_service = ExternalLyricsAlignmentService()
+whisper_runtime_selection_service = WhisperRuntimeSelectionService()
 
 app.add_middleware(
     CORSMiddleware,
@@ -129,6 +134,14 @@ def get_whisper_timeline_provider() -> WhisperTimelineProvider:
 
 def get_external_lyrics_alignment_service() -> ExternalLyricsAlignmentService:
     return external_alignment_service
+
+
+def get_whisper_runtime_selection_service() -> WhisperRuntimeSelectionService:
+    return whisper_runtime_selection_service
+
+
+def get_whisper_timeline_candidates() -> list[WhisperTimelineCandidate]:
+    return []
 
 
 def _parse_requested_outputs(value: str | None) -> list[str] | None:
@@ -393,6 +406,8 @@ def _apply_external_alignment_if_available(
     artist: str | None,
     timeline_provider: WhisperTimelineProvider,
     alignment_service: ExternalLyricsAlignmentService,
+    runtime_selection_service: WhisperRuntimeSelectionService | None = None,
+    timeline_candidates: list[WhisperTimelineCandidate] | None = None,
 ) -> LyricsPlanResult:
     if result.selected_route != RouteType.ALIGN_EXTERNAL_LYRICS:
         return result
@@ -410,27 +425,52 @@ def _apply_external_alignment_if_available(
             low_confidence=True,
         )
 
-    context = TimelineProviderContext(
-        requested_outputs=_parse_requested_outputs(requested_outputs),
-        profile=profile,
-        title=title,
-        artist=artist,
-        warnings=[],
-    )
-    timeline = timeline_provider.get_timeline(
-        audio_path,
-        task_id=task_id,
-        context=context,
-    )
-    warnings.extend(context.warnings)
-    alignment_warnings.extend(context.warnings)
-    if timeline is None:
-        return replace(
-            result,
-            warnings=warnings,
-            alignment_warnings=alignment_warnings,
-            low_confidence=True,
+    if timeline_candidates:
+        selection_service = runtime_selection_service or WhisperRuntimeSelectionService(
+            alignment_service=alignment_service
         )
+        selection = selection_service.select(
+            timeline_candidates,
+            lyrics_text=result.selected_lyrics_text,
+        )
+        warnings.extend(selection.warnings)
+        selection_warning = (
+            "Whisper runtime selection "
+            f"{selection.recommendation}: {selection.reason}"
+        )
+        warnings.append(selection_warning)
+        alignment_warnings.extend(selection.warnings)
+        alignment_warnings.append(selection_warning)
+        if selection.selected_timeline is None:
+            return replace(
+                result,
+                warnings=warnings,
+                alignment_warnings=alignment_warnings,
+                low_confidence=True,
+            )
+        timeline = selection.selected_timeline
+    else:
+        context = TimelineProviderContext(
+            requested_outputs=_parse_requested_outputs(requested_outputs),
+            profile=profile,
+            title=title,
+            artist=artist,
+            warnings=[],
+        )
+        timeline = timeline_provider.get_timeline(
+            audio_path,
+            task_id=task_id,
+            context=context,
+        )
+        warnings.extend(context.warnings)
+        alignment_warnings.extend(context.warnings)
+        if timeline is None:
+            return replace(
+                result,
+                warnings=warnings,
+                alignment_warnings=alignment_warnings,
+                low_confidence=True,
+            )
 
     alignment_result = alignment_service.align(
         ExternalLyricsAlignmentRequest(
@@ -580,6 +620,8 @@ async def create_lyrics_job(
     metadata_store: LyricsJobMetadataStore = Depends(get_job_metadata_store),
     timeline_provider: WhisperTimelineProvider = Depends(get_whisper_timeline_provider),
     alignment_service: ExternalLyricsAlignmentService = Depends(get_external_lyrics_alignment_service),
+    runtime_selection_service: WhisperRuntimeSelectionService = Depends(get_whisper_runtime_selection_service),
+    timeline_candidates: list[WhisperTimelineCandidate] = Depends(get_whisper_timeline_candidates),
 ) -> JSONResponse:
     temp_file_path: Path | None = None
     record = job_store.create_processing()
@@ -656,6 +698,8 @@ async def create_lyrics_job(
             artist=query_decision.artist,
             timeline_provider=timeline_provider,
             alignment_service=alignment_service,
+            runtime_selection_service=runtime_selection_service,
+            timeline_candidates=timeline_candidates,
         )
         stored_outputs = None
         if result.outputs:
