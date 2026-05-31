@@ -23,7 +23,7 @@ from fastapi import (
     status,
 )
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 import redis.asyncio as aioredis
 
 from ai_lyric_system.ai_worker.celery_app import celery_app
@@ -603,6 +603,49 @@ def _job_not_found(task_id: str) -> HTTPException:
     )
 
 
+SUPPORTED_OUTPUT_DOWNLOADS = {
+    "srt": "application/x-subrip",
+    "vtt": "text/vtt",
+    "lrc": "text/plain; charset=utf-8",
+    "json": "application/json",
+}
+
+
+def _output_files_for_task(
+    *,
+    task_id: str,
+    job_store: InMemoryLyricsJobStore,
+    metadata_store: LyricsJobMetadataStore,
+) -> dict[str, str] | None:
+    record = job_store.get(task_id)
+    if record is not None:
+        return record.output_files
+
+    metadata = metadata_store.get(task_id)
+    if metadata is not None:
+        return metadata.output_files
+    return None
+
+
+def _resolve_safe_output_file(
+    *,
+    stored_path: str,
+    storage: OutputStorage,
+) -> Path | None:
+    try:
+        path = Path(stored_path)
+        if path.is_absolute():
+            return None
+        base_output_dir = storage.base_output_dir.resolve()
+        candidate = (base_output_dir.parent / path).resolve()
+        candidate.relative_to(base_output_dir)
+    except (OSError, ValueError):
+        return None
+    if not candidate.is_file():
+        return None
+    return candidate
+
+
 @app.post("/api/ai-media/lyrics/jobs")
 async def create_lyrics_job(
     file: UploadFile | None = File(default=None),
@@ -809,6 +852,50 @@ async def get_lyrics_job_result(
         "cache_hit": record.cache_hit,
         "source_task_id": record.source_task_id,
     }
+
+
+@app.get("/api/ai-media/lyrics/jobs/{task_id}/outputs/{output_format}")
+async def get_lyrics_job_output_file(
+    task_id: str,
+    output_format: str,
+    job_store: InMemoryLyricsJobStore = Depends(get_lyrics_job_store),
+    metadata_store: LyricsJobMetadataStore = Depends(get_job_metadata_store),
+    storage: OutputStorage = Depends(get_output_storage),
+) -> FileResponse:
+    normalized_format = output_format.strip().lower()
+    if normalized_format not in SUPPORTED_OUTPUT_DOWNLOADS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Unsupported output format",
+        )
+
+    output_files = _output_files_for_task(
+        task_id=task_id,
+        job_store=job_store,
+        metadata_store=metadata_store,
+    )
+    if output_files is None:
+        raise _job_not_found(task_id)
+
+    stored_path = output_files.get(normalized_format)
+    if not stored_path:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Output file not found",
+        )
+
+    output_path = _resolve_safe_output_file(stored_path=stored_path, storage=storage)
+    if output_path is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Output file not found",
+        )
+
+    return FileResponse(
+        path=output_path,
+        media_type=SUPPORTED_OUTPUT_DOWNLOADS[normalized_format],
+        filename=output_path.name,
+    )
 
 
 def get_transcribe_config(
