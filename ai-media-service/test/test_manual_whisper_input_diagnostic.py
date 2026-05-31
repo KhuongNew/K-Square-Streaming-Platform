@@ -234,6 +234,13 @@ def test_report_format_is_stable(tmp_path: Path) -> None:
     report = diagnostic.DiagnosticReport(
         candidates=[candidate],
         recommendation="use_raw:lyrics_vad_off",
+        decision=diagnostic.WhisperInputSelectionDecision(
+            selected_input_source="raw",
+            selected_profile="lyrics_vad_off",
+            recommendation="use_raw",
+            confidence="high",
+            reason="better alignment score",
+        ),
         used_alignment=True,
         notes=["diagnostic only, not a production decision"],
     )
@@ -245,6 +252,10 @@ def test_report_format_is_stable(tmp_path: Path) -> None:
         "diagnostic_only: true",
         "used_alignment: True",
         "recommendation: use_raw:lyrics_vad_off",
+        "decision_confidence: high",
+    ]
+    assert formatted.splitlines()[5:7] == [
+        "decision_reason: better alignment score",
         "notes: diagnostic only, not a production decision",
     ]
 

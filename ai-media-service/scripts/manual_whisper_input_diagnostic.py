@@ -21,6 +21,15 @@ from ai_lyric_system.alignment.external_lyrics_alignment import (  # noqa: E402
 )
 from ai_lyric_system.alignment.whisper_result_adapter import WhisperWordTimeline  # noqa: E402
 from ai_lyric_system.orchestration.lyrics_runtime_services import TimelineProviderContext  # noqa: E402
+from ai_lyric_system.orchestration.whisper_input_selection import (  # noqa: E402
+    RECOMMEND_INCONCLUSIVE,
+    RECOMMEND_UNAVAILABLE,
+    RECOMMEND_USE_DEMUCS_VOCALS,
+    RECOMMEND_USE_RAW,
+    WhisperCandidateProfileMetrics,
+    WhisperInputSelectionDecision,
+    WhisperInputSelectionPolicy,
+)
 from ai_lyric_system.orchestration.whisper_profiles import (  # noqa: E402
     DEFAULT_WHISPER_PROFILE,
     WhisperProfile,
@@ -32,9 +41,6 @@ from ai_lyric_system.orchestration.whisper_timeline_provider import (  # noqa: E
 from manual_whisper_timeline_smoke import build_faster_whisper_engine  # noqa: E402
 
 
-RECOMMEND_USE_RAW = "use_raw"
-RECOMMEND_USE_DEMUCS_VOCALS = "use_demucs_vocals"
-RECOMMEND_INCONCLUSIVE = "inconclusive_manual_review"
 ALIGNMENT_WIN_MARGIN = 0.08
 HEURISTIC_WIN_MARGIN = 0.18
 LONG_GAP_SECONDS = 2.5
@@ -65,6 +71,7 @@ class CandidateDiagnostic:
 class DiagnosticReport:
     candidates: list[CandidateDiagnostic]
     recommendation: str
+    decision: WhisperInputSelectionDecision
     used_alignment: bool
     notes: list[str]
 
@@ -186,10 +193,14 @@ def build_diagnostic_report(
     notes = ["diagnostic only, not a production decision"]
     if len(results) == 1:
         notes.append("no comparison candidate was available")
-    recommendation = recommend(results, used_alignment=bool(lyrics_text))
+    decision = WhisperInputSelectionPolicy().select(
+        [_to_policy_metrics(candidate) for candidate in results],
+        used_alignment=bool(lyrics_text),
+    )
     return DiagnosticReport(
         candidates=results,
-        recommendation=recommendation,
+        recommendation=format_recommendation(decision),
+        decision=decision,
         used_alignment=bool(lyrics_text),
         notes=notes,
     )
@@ -294,45 +305,28 @@ def repeated_token_ratio(timeline: WhisperWordTimeline) -> float:
     return round(repeated / max(1, timeline.word_count - 1), 4)
 
 
-def recommend(candidates: list[CandidateDiagnostic], *, used_alignment: bool) -> str:
-    available = [candidate for candidate in candidates if candidate.available]
-    if not available:
-        return RECOMMEND_INCONCLUSIVE
-    if len(available) == 1:
-        only = available[0]
-        return (
-            f"{RECOMMEND_USE_RAW}:{only.profile_name}"
-            if only.candidate_name == "raw"
-            else RECOMMEND_INCONCLUSIVE
-        )
-
-    scored = [
-        (
-            _candidate_score(candidate, used_alignment=used_alignment),
-            candidate,
-        )
-        for candidate in available
-    ]
-    scored.sort(key=lambda item: item[0], reverse=True)
-    best_score, best = scored[0]
-    second_score = scored[1][0] if len(scored) > 1 else None
-    if second_score is None:
-        return RECOMMEND_INCONCLUSIVE
-
-    margin = ALIGNMENT_WIN_MARGIN if used_alignment else HEURISTIC_WIN_MARGIN
-    if best_score - second_score < margin:
-        return RECOMMEND_INCONCLUSIVE
-    if best.candidate_name == "raw":
-        return f"{RECOMMEND_USE_RAW}:{best.profile_name}"
-    if best.candidate_name == "demucs_vocals":
-        return f"{RECOMMEND_USE_DEMUCS_VOCALS}:{best.profile_name}"
-    return RECOMMEND_INCONCLUSIVE
+def format_recommendation(decision: WhisperInputSelectionDecision) -> str:
+    if decision.recommendation in {RECOMMEND_INCONCLUSIVE, RECOMMEND_UNAVAILABLE}:
+        return decision.recommendation
+    if decision.selected_profile:
+        return f"{decision.recommendation}:{decision.selected_profile}"
+    return decision.recommendation
 
 
-def _candidate_score(candidate: CandidateDiagnostic, *, used_alignment: bool) -> float:
-    if used_alignment and candidate.alignment_score is not None:
-        return candidate.alignment_score
-    return candidate.heuristic_score
+def _to_policy_metrics(candidate: CandidateDiagnostic) -> WhisperCandidateProfileMetrics:
+    return WhisperCandidateProfileMetrics(
+        candidate_name=candidate.candidate_name,
+        profile_name=candidate.profile_name,
+        available=candidate.available,
+        has_word_timestamps=candidate.has_word_timestamps,
+        word_count=candidate.word_count,
+        invalid_timing_warning_count=candidate.invalid_timing_warning_count,
+        long_gap_count=candidate.long_gap_count,
+        repeated_token_ratio=candidate.repeated_token_ratio,
+        heuristic_score=candidate.heuristic_score,
+        alignment_score=candidate.alignment_score,
+        low_confidence=candidate.low_confidence,
+    )
 
 
 def format_report(report: DiagnosticReport, *, preview_words: int = 20) -> str:
@@ -341,6 +335,8 @@ def format_report(report: DiagnosticReport, *, preview_words: int = 20) -> str:
         "diagnostic_only: true",
         f"used_alignment: {report.used_alignment}",
         f"recommendation: {report.recommendation}",
+        f"decision_confidence: {report.decision.confidence}",
+        f"decision_reason: {report.decision.reason}",
         f"notes: {'; '.join(report.notes)}",
         "candidates:",
     ]
