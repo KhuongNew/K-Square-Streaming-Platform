@@ -447,6 +447,55 @@ def test_align_external_uses_injected_runtime_selection_candidate(
     assert created["route"] == "ALIGN_EXTERNAL_LYRICS"
     assert created["low_confidence"] is False
     assert "Whisper runtime selection use_raw: no comparison candidate" in created["alignment_warnings"]
+    assert created["selected_input_source"] == "raw"
+    assert created["selected_profile"] == "lyrics_vad_off"
+    assert created["selection_confidence"] == "medium"
+    assert created["selection_reason"] == "no comparison candidate"
+    assert result["selected_input_source"] == "raw"
+    assert result["selected_profile"] == "lyrics_vad_off"
+    assert result["output_files"] == {"srt": f"outputs/{created['task_id']}/result.srt"}
+
+
+def test_align_external_runtime_selection_chooses_better_demucs_alignment(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    planner = FakePlanner(make_align_result(selected_lyrics_text="hello world"))
+    provider = FakeTimelineProvider(None)
+    client = setup_client(
+        monkeypatch,
+        tmp_path,
+        planner,
+        provider,
+        timeline_candidates=[
+            WhisperTimelineCandidate(
+                input_source="raw",
+                profile_name="lyrics_vad_off",
+                timeline=timeline([("noise", 0.0, 0.4), ("words", 0.4, 0.8)]),
+            ),
+            WhisperTimelineCandidate(
+                input_source="demucs_vocals",
+                profile_name="lyrics_vad_soft",
+                timeline=timeline([("hello", 0.0, 0.4), ("world", 0.4, 0.8)]),
+            ),
+        ],
+    )
+    try:
+        created = client.post(
+            "/api/ai-media/lyrics/jobs",
+            files={"file": ("song.mp3", b"fake audio", "audio/mpeg")},
+            data={"title": "Song", "requested_outputs": "srt"},
+        ).json()
+        result = client.get(f"/api/ai-media/lyrics/jobs/{created['task_id']}/result").json()
+    finally:
+        clear_overrides()
+
+    assert provider.calls == []
+    assert created["low_confidence"] is False
+    assert created["selected_input_source"] == "demucs_vocals"
+    assert created["selected_profile"] == "lyrics_vad_soft"
+    assert created["selection_reason"] == "better alignment score"
+    assert result["selected_input_source"] == "demucs_vocals"
     assert result["output_files"] == {"srt": f"outputs/{created['task_id']}/result.srt"}
 
 
@@ -489,7 +538,88 @@ def test_align_external_inconclusive_runtime_selection_does_not_persist_outputs(
     assert created["output_files"] == {}
     assert result["outputs"] == {}
     assert result["output_files"] == {}
+    assert result["selected_input_source"] == "none"
+    assert result["selected_profile"] is None
+    assert result["selection_reason"] == "close scores"
     assert "inconclusive_manual_review: close scores" in " ".join(result["alignment_warnings"])
+
+
+def test_ai_only_uses_runtime_selection_candidate_when_available(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    planner = FakePlanner(make_ai_only_result())
+    provider = FakeTimelineProvider(None)
+    client = setup_client(
+        monkeypatch,
+        tmp_path,
+        planner,
+        provider,
+        timeline_candidates=[
+            WhisperTimelineCandidate(
+                input_source="raw",
+                profile_name="lyrics_vad_off",
+                timeline=timeline([("hello", 0.0, 0.4), ("world", 0.4, 0.8)]),
+            )
+        ],
+    )
+    try:
+        created = client.post(
+            "/api/ai-media/lyrics/jobs",
+            files={"file": ("song.mp3", b"fake audio", "audio/mpeg")},
+            data={"title": "Song", "requested_outputs": "srt"},
+        ).json()
+        result = client.get(f"/api/ai-media/lyrics/jobs/{created['task_id']}/result").json()
+    finally:
+        clear_overrides()
+
+    assert provider.calls == []
+    assert created["route"] == "AI_ONLY"
+    assert created["selected_input_source"] == "raw"
+    assert created["selected_profile"] == "lyrics_vad_off"
+    assert result["output_files"] == {"srt": f"outputs/{created['task_id']}/result.srt"}
+
+
+def test_ai_only_inconclusive_runtime_selection_does_not_persist_outputs(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    planner = FakePlanner(make_ai_only_result())
+    provider = FakeTimelineProvider(None)
+    client = setup_client(
+        monkeypatch,
+        tmp_path,
+        planner,
+        provider,
+        timeline_candidates=[
+            WhisperTimelineCandidate(
+                input_source="raw",
+                profile_name="lyrics_vad_off",
+                timeline=timeline([("hello", 0.0, 0.4), ("world", 0.4, 0.8)]),
+            ),
+            WhisperTimelineCandidate(
+                input_source="demucs_vocals",
+                profile_name="lyrics_vad_soft",
+                timeline=timeline([("hello", 0.0, 0.4), ("world", 0.4, 0.8)]),
+            ),
+        ],
+    )
+    try:
+        created = client.post(
+            "/api/ai-media/lyrics/jobs",
+            files={"file": ("song.mp3", b"fake audio", "audio/mpeg")},
+            data={"title": "Song", "requested_outputs": "srt"},
+        ).json()
+        result = client.get(f"/api/ai-media/lyrics/jobs/{created['task_id']}/result").json()
+    finally:
+        clear_overrides()
+
+    assert provider.calls == []
+    assert created["low_confidence"] is True
+    assert created["output_files"] == {}
+    assert result["outputs"] == {}
+    assert result["output_files"] == {}
+    assert result["selection_reason"] == "close scores"
 
 
 def test_transcribe_route_still_exists() -> None:

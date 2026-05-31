@@ -80,6 +80,10 @@ class LyricsPlanResult:
     selected_lyrics_text: str | None = None
     low_confidence: bool = False
     alignment_warnings: list[str] | None = None
+    selected_input_source: str | None = None
+    selected_profile: str | None = None
+    selection_confidence: str | None = None
+    selection_reason: str | None = None
 
 
 class LyricsPlanningService:

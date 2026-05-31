@@ -21,6 +21,7 @@ from ai_lyric_system.api_server.main_api import (  # noqa: E402
     get_lyrics_planning_service,
     get_lyrics_progress_emitter,
     get_output_storage,
+    get_whisper_timeline_candidates,
     get_whisper_timeline_provider,
 )
 from ai_lyric_system.database.job_metadata import LyricsJobMetadataStore  # noqa: E402
@@ -29,6 +30,7 @@ from ai_lyric_system.orchestration.lyrics_planner import (  # noqa: E402
     LyricsCandidateReport,
     LyricsPlanResult,
 )
+from ai_lyric_system.orchestration.whisper_runtime_selection import WhisperTimelineCandidate  # noqa: E402
 from ai_lyric_system.storage.output_storage import OutputStorage  # noqa: E402
 
 
@@ -114,6 +116,7 @@ def setup_client(
     *,
     emitter: FakeEmitter | None = None,
     provider: FakeTimelineProvider | None = None,
+    timeline_candidates: list[WhisperTimelineCandidate] | None = None,
 ) -> tuple[TestClient, LyricsJobMetadataStore]:
     upload_dir = tmp_path / "uploads"
     upload_dir.mkdir(exist_ok=True)
@@ -129,6 +132,8 @@ def setup_client(
         app.dependency_overrides[get_lyrics_progress_emitter] = lambda: emitter
     if provider is not None:
         app.dependency_overrides[get_whisper_timeline_provider] = lambda: provider
+    if timeline_candidates is not None:
+        app.dependency_overrides[get_whisper_timeline_candidates] = lambda: timeline_candidates
     return TestClient(app), metadata_store
 
 
@@ -226,6 +231,35 @@ def test_align_external_emits_alignment_events(monkeypatch, tmp_path: Path) -> N
     assert "alignment_started" in stages(emitter)
     assert "alignment_done" in stages(emitter)
     assert stages(emitter).index("alignment_started") < stages(emitter).index("alignment_done")
+
+
+def test_runtime_selection_emits_source_selection_events(monkeypatch, tmp_path: Path) -> None:
+    emitter = FakeEmitter()
+    client, _ = setup_client(
+        monkeypatch,
+        tmp_path,
+        FakePlanner(make_result(RouteType.ALIGN_EXTERNAL_LYRICS)),
+        emitter=emitter,
+        provider=FakeTimelineProvider(None),
+        timeline_candidates=[
+            WhisperTimelineCandidate(
+                input_source="raw",
+                profile_name="lyrics_vad_off",
+                timeline=timeline([("hello", 0.0, 0.4), ("world", 0.4, 0.8)]),
+            )
+        ],
+    )
+    try:
+        created = create_job(client)
+    finally:
+        clear_overrides()
+
+    assert created["selected_input_source"] == "raw"
+    assert "source_selection_started" in stages(emitter)
+    assert "source_selection_done" in stages(emitter)
+    done_event = next(event for event in emitter.events if event["stage"] == "source_selection_done")
+    assert done_event["data"]["selected_input_source"] == "raw"
+    assert done_event["data"]["selected_profile"] == "lyrics_vad_off"
 
 
 def test_ai_only_emits_formatting_and_subtitle_events(monkeypatch, tmp_path: Path) -> None:

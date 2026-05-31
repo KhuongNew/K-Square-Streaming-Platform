@@ -164,7 +164,7 @@ def _emit_progress(
     emitter: Any | None,
     *,
     task_id: str,
-    stage: ProgressStage,
+    stage: ProgressStage | str,
     progress: int = 0,
     message: str | None = None,
     data: dict[str, Any] | None = None,
@@ -193,6 +193,9 @@ def _small_progress_data(
     low_confidence: bool | None = None,
     warning_count: int | None = None,
     selected_format_count: int | None = None,
+    selected_input_source: str | None = None,
+    selected_profile: str | None = None,
+    selection_confidence: str | None = None,
 ) -> dict[str, Any]:
     data: dict[str, Any] = {}
     if route is not None:
@@ -207,6 +210,12 @@ def _small_progress_data(
         data["warning_count"] = warning_count
     if selected_format_count is not None:
         data["selected_format_count"] = selected_format_count
+    if selected_input_source is not None:
+        data["selected_input_source"] = selected_input_source
+    if selected_profile is not None:
+        data["selected_profile"] = selected_profile
+    if selection_confidence is not None:
+        data["selection_confidence"] = selection_confidence
     return data
 
 
@@ -301,6 +310,10 @@ def _plan_result_to_dict(result: LyricsPlanResult) -> dict[str, Any]:
         "warnings": result.warnings,
         "low_confidence": result.low_confidence,
         "alignment_warnings": result.alignment_warnings or [],
+        "selected_input_source": result.selected_input_source,
+        "selected_profile": result.selected_profile,
+        "selection_confidence": result.selection_confidence,
+        "selection_reason": result.selection_reason,
     }
 
 
@@ -406,6 +419,10 @@ def _status_payload_from_metadata(metadata: LyricsJobMetadata) -> dict[str, Any]
         "source_task_id": metadata.source_task_id,
         "low_confidence": False,
         "alignment_warnings": [],
+        "selected_input_source": None,
+        "selected_profile": None,
+        "selection_confidence": None,
+        "selection_reason": None,
         "error": metadata.error,
         "created_at": metadata.created_at,
         "updated_at": metadata.updated_at,
@@ -430,6 +447,10 @@ def _result_payload_from_metadata(metadata: LyricsJobMetadata) -> dict[str, Any]
         "source_task_id": metadata.source_task_id,
         "low_confidence": False,
         "alignment_warnings": [],
+        "selected_input_source": None,
+        "selected_profile": None,
+        "selection_confidence": None,
+        "selection_reason": None,
     }
 
 
@@ -474,6 +495,7 @@ def _apply_external_alignment_if_available(
     alignment_service: ExternalLyricsAlignmentService,
     runtime_selection_service: WhisperRuntimeSelectionService | None = None,
     timeline_candidates: list[WhisperTimelineCandidate] | None = None,
+    progress_emitter: Any | None = None,
 ) -> LyricsPlanResult:
     if result.selected_route != RouteType.ALIGN_EXTERNAL_LYRICS:
         return result
@@ -492,6 +514,14 @@ def _apply_external_alignment_if_available(
         )
 
     if timeline_candidates:
+        _emit_progress(
+            progress_emitter,
+            task_id=task_id,
+            stage="source_selection_started",
+            progress=57,
+            message="Selecting Whisper input source",
+            data=_small_progress_data(route=result.selected_route.value),
+        )
         selection_service = runtime_selection_service or WhisperRuntimeSelectionService(
             alignment_service=alignment_service
         )
@@ -508,13 +538,49 @@ def _apply_external_alignment_if_available(
         alignment_warnings.extend(selection.warnings)
         alignment_warnings.append(selection_warning)
         if selection.selected_timeline is None:
+            _emit_progress(
+                progress_emitter,
+                task_id=task_id,
+                stage="source_selection_inconclusive",
+                progress=60,
+                message="Whisper input source selection did not select a timeline",
+                data=_small_progress_data(
+                    route=result.selected_route.value,
+                    selected_input_source=selection.selected_input_source,
+                    selected_profile=selection.selected_profile,
+                    selection_confidence=selection.confidence,
+                ),
+            )
             return replace(
                 result,
                 warnings=warnings,
                 alignment_warnings=alignment_warnings,
                 low_confidence=True,
+                selected_input_source=selection.selected_input_source,
+                selected_profile=selection.selected_profile,
+                selection_confidence=selection.confidence,
+                selection_reason=selection.reason,
             )
+        _emit_progress(
+            progress_emitter,
+            task_id=task_id,
+            stage="source_selection_done",
+            progress=60,
+            message="Whisper input source selected",
+            data=_small_progress_data(
+                route=result.selected_route.value,
+                selected_input_source=selection.selected_input_source,
+                selected_profile=selection.selected_profile,
+                selection_confidence=selection.confidence,
+            ),
+        )
         timeline = selection.selected_timeline
+        selection_metadata = {
+            "selected_input_source": selection.selected_input_source,
+            "selected_profile": selection.selected_profile,
+            "selection_confidence": selection.confidence,
+            "selection_reason": selection.reason,
+        }
     else:
         context = TimelineProviderContext(
             requested_outputs=_parse_requested_outputs(requested_outputs),
@@ -537,6 +603,7 @@ def _apply_external_alignment_if_available(
                 alignment_warnings=alignment_warnings,
                 low_confidence=True,
             )
+        selection_metadata = {}
 
     alignment_result = alignment_service.align(
         ExternalLyricsAlignmentRequest(
@@ -554,6 +621,7 @@ def _apply_external_alignment_if_available(
         warnings=warnings,
         alignment_warnings=alignment_warnings,
         low_confidence=alignment_result.low_confidence,
+        **selection_metadata,
     )
 
 
@@ -568,37 +636,102 @@ def _apply_ai_only_transcription_if_available(
     artist: str | None,
     timeline_provider: WhisperTimelineProvider,
     ai_only_service: AIOnlyTranscriptionService,
+    runtime_selection_service: WhisperRuntimeSelectionService | None = None,
+    timeline_candidates: list[WhisperTimelineCandidate] | None = None,
+    progress_emitter: Any | None = None,
 ) -> LyricsPlanResult:
     if result.selected_route != RouteType.AI_ONLY:
         return result
 
     warnings = list(result.warnings)
     alignment_warnings = list(result.alignment_warnings or [])
-    context = TimelineProviderContext(
-        requested_outputs=_parse_requested_outputs(requested_outputs),
-        profile=profile,
-        title=title,
-        artist=artist,
-        warnings=[],
-    )
-    try:
-        timeline = timeline_provider.get_timeline(
-            audio_path,
+    selection_metadata: dict[str, str | None] = {}
+    if timeline_candidates:
+        _emit_progress(
+            progress_emitter,
             task_id=task_id,
-            context=context,
+            stage="source_selection_started",
+            progress=57,
+            message="Selecting Whisper input source",
+            data=_small_progress_data(route=result.selected_route.value),
         )
-    except Exception as exc:
-        context.warnings.append(f"AI_ONLY timeline provider failed: {exc}")
-        timeline = None
-    warnings.extend(context.warnings)
-    alignment_warnings.extend(context.warnings)
-    if timeline is None:
-        return replace(
-            result,
-            warnings=warnings,
-            alignment_warnings=alignment_warnings,
-            low_confidence=True,
+        selection_service = runtime_selection_service or WhisperRuntimeSelectionService()
+        selection = selection_service.select(timeline_candidates, lyrics_text=None)
+        warnings.extend(selection.warnings)
+        selection_warning = (
+            "Whisper runtime selection "
+            f"{selection.recommendation}: {selection.reason}"
         )
+        warnings.append(selection_warning)
+        alignment_warnings.extend(selection.warnings)
+        alignment_warnings.append(selection_warning)
+        selection_metadata = {
+            "selected_input_source": selection.selected_input_source,
+            "selected_profile": selection.selected_profile,
+            "selection_confidence": selection.confidence,
+            "selection_reason": selection.reason,
+        }
+        if selection.selected_timeline is None:
+            _emit_progress(
+                progress_emitter,
+                task_id=task_id,
+                stage="source_selection_inconclusive",
+                progress=60,
+                message="Whisper input source selection did not select a timeline",
+                data=_small_progress_data(
+                    route=result.selected_route.value,
+                    selected_input_source=selection.selected_input_source,
+                    selected_profile=selection.selected_profile,
+                    selection_confidence=selection.confidence,
+                ),
+            )
+            return replace(
+                result,
+                warnings=warnings,
+                alignment_warnings=alignment_warnings,
+                low_confidence=True,
+                **selection_metadata,
+            )
+        _emit_progress(
+            progress_emitter,
+            task_id=task_id,
+            stage="source_selection_done",
+            progress=60,
+            message="Whisper input source selected",
+            data=_small_progress_data(
+                route=result.selected_route.value,
+                selected_input_source=selection.selected_input_source,
+                selected_profile=selection.selected_profile,
+                selection_confidence=selection.confidence,
+            ),
+        )
+        timeline = selection.selected_timeline
+    else:
+        context = TimelineProviderContext(
+            requested_outputs=_parse_requested_outputs(requested_outputs),
+            profile=profile,
+            title=title,
+            artist=artist,
+            warnings=[],
+        )
+        try:
+            timeline = timeline_provider.get_timeline(
+                audio_path,
+                task_id=task_id,
+                context=context,
+            )
+        except Exception as exc:
+            context.warnings.append(f"AI_ONLY timeline provider failed: {exc}")
+            timeline = None
+        warnings.extend(context.warnings)
+        alignment_warnings.extend(context.warnings)
+        if timeline is None:
+            return replace(
+                result,
+                warnings=warnings,
+                alignment_warnings=alignment_warnings,
+                low_confidence=True,
+            )
 
     ai_result = ai_only_service.build_outputs(
         AIOnlyTranscriptionRequest(
@@ -615,6 +748,7 @@ def _apply_ai_only_transcription_if_available(
         warnings=warnings,
         alignment_warnings=alignment_warnings,
         low_confidence=ai_result.low_confidence,
+        **selection_metadata,
     )
 
 
@@ -963,6 +1097,7 @@ async def create_lyrics_job(
             alignment_service=alignment_service,
             runtime_selection_service=runtime_selection_service,
             timeline_candidates=timeline_candidates,
+            progress_emitter=progress_emitter,
         )
         if result.selected_route == RouteType.ALIGN_EXTERNAL_LYRICS:
             _emit_progress(
@@ -988,6 +1123,9 @@ async def create_lyrics_job(
             artist=query_decision.artist,
             timeline_provider=timeline_provider,
             ai_only_service=ai_only_service,
+            runtime_selection_service=runtime_selection_service,
+            timeline_candidates=timeline_candidates,
+            progress_emitter=progress_emitter,
         )
         if result.low_confidence:
             _emit_progress(
