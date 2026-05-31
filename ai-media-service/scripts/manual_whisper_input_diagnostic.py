@@ -21,6 +21,11 @@ from ai_lyric_system.alignment.external_lyrics_alignment import (  # noqa: E402
 )
 from ai_lyric_system.alignment.whisper_result_adapter import WhisperWordTimeline  # noqa: E402
 from ai_lyric_system.orchestration.lyrics_runtime_services import TimelineProviderContext  # noqa: E402
+from ai_lyric_system.orchestration.whisper_profiles import (  # noqa: E402
+    DEFAULT_WHISPER_PROFILE,
+    WhisperProfile,
+    expand_profile_names,
+)
 from ai_lyric_system.orchestration.whisper_timeline_provider import (  # noqa: E402
     EngineWhisperTimelineProvider,
 )
@@ -38,6 +43,7 @@ LONG_GAP_SECONDS = 2.5
 @dataclass(frozen=True)
 class CandidateDiagnostic:
     candidate_name: str
+    profile_name: str
     audio_path: Path
     available: bool
     has_word_timestamps: bool = False
@@ -80,6 +86,15 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--device", default="auto")
     parser.add_argument("--compute-type", default=None)
     parser.add_argument("--preview-words", type=int, default=20)
+    parser.add_argument(
+        "--profile",
+        action="append",
+        default=None,
+        help=(
+            "Whisper diagnostic profile. Can be repeated or comma-separated. "
+            f"Use 'all' to compare all profiles. Default: {DEFAULT_WHISPER_PROFILE}."
+        ),
+    )
     return parser
 
 
@@ -113,6 +128,11 @@ def run_diagnostic(
     )
 
     try:
+        profiles = expand_profile_names(args.profile)
+    except ValueError as exc:
+        return 2, f"Error: {exc}"
+
+    try:
         engine = engine_builder(
             model=args.model,
             language=args.language,
@@ -135,6 +155,7 @@ def run_diagnostic(
     service = alignment_service or ExternalLyricsAlignmentService()
     report = build_diagnostic_report(
         candidates=candidates,
+        profiles=profiles,
         provider=provider,
         lyrics_text=lyrics_text,
         alignment_service=service,
@@ -145,6 +166,7 @@ def run_diagnostic(
 def build_diagnostic_report(
     *,
     candidates: list[tuple[str, Path]],
+    profiles: list[WhisperProfile],
     provider: EngineWhisperTimelineProvider,
     lyrics_text: str | None,
     alignment_service: ExternalLyricsAlignmentService,
@@ -152,12 +174,14 @@ def build_diagnostic_report(
     results = [
         diagnose_candidate(
             candidate_name=name,
+            profile=profile,
             audio_path=audio_path,
             provider=provider,
             lyrics_text=lyrics_text,
             alignment_service=alignment_service,
         )
         for name, audio_path in candidates
+        for profile in profiles
     ]
     notes = ["diagnostic only, not a production decision"]
     if len(results) == 1:
@@ -174,20 +198,25 @@ def build_diagnostic_report(
 def diagnose_candidate(
     *,
     candidate_name: str,
+    profile: WhisperProfile,
     audio_path: Path,
     provider: EngineWhisperTimelineProvider,
     lyrics_text: str | None,
     alignment_service: ExternalLyricsAlignmentService,
 ) -> CandidateDiagnostic:
-    context = TimelineProviderContext(profile="manual-input-diagnostic")
+    context = TimelineProviderContext(
+        profile=profile.name,
+        profile_config=profile.to_dict(),
+    )
     timeline = provider.get_timeline(
         audio_path,
-        task_id=f"manual-diagnostic-{candidate_name}",
+        task_id=f"manual-diagnostic-{candidate_name}-{profile.name}",
         context=context,
     )
     if timeline is None:
         return CandidateDiagnostic(
             candidate_name=candidate_name,
+            profile_name=profile.name,
             audio_path=audio_path,
             available=False,
             warning_count=len(context.warnings),
@@ -215,6 +244,7 @@ def diagnose_candidate(
     heuristic_score = score_timeline(timeline, warnings)
     return CandidateDiagnostic(
         candidate_name=candidate_name,
+        profile_name=profile.name,
         audio_path=audio_path,
         available=True,
         has_word_timestamps=timeline.has_word_timestamps,
@@ -269,30 +299,40 @@ def recommend(candidates: list[CandidateDiagnostic], *, used_alignment: bool) ->
     if not available:
         return RECOMMEND_INCONCLUSIVE
     if len(available) == 1:
-        return RECOMMEND_USE_RAW if available[0].candidate_name == "raw" else RECOMMEND_INCONCLUSIVE
+        only = available[0]
+        return (
+            f"{RECOMMEND_USE_RAW}:{only.profile_name}"
+            if only.candidate_name == "raw"
+            else RECOMMEND_INCONCLUSIVE
+        )
 
-    raw = next((candidate for candidate in available if candidate.candidate_name == "raw"), None)
-    vocals = next(
-        (candidate for candidate in available if candidate.candidate_name == "demucs_vocals"),
-        None,
-    )
-    if raw is None or vocals is None:
+    scored = [
+        (
+            _candidate_score(candidate, used_alignment=used_alignment),
+            candidate,
+        )
+        for candidate in available
+    ]
+    scored.sort(key=lambda item: item[0], reverse=True)
+    best_score, best = scored[0]
+    second_score = scored[1][0] if len(scored) > 1 else None
+    if second_score is None:
         return RECOMMEND_INCONCLUSIVE
 
-    if used_alignment and raw.alignment_score is not None and vocals.alignment_score is not None:
-        raw_score = raw.alignment_score
-        vocals_score = vocals.alignment_score
-        margin = ALIGNMENT_WIN_MARGIN
-    else:
-        raw_score = raw.heuristic_score
-        vocals_score = vocals.heuristic_score
-        margin = HEURISTIC_WIN_MARGIN
-
-    if raw_score - vocals_score >= margin:
-        return RECOMMEND_USE_RAW
-    if vocals_score - raw_score >= margin:
-        return RECOMMEND_USE_DEMUCS_VOCALS
+    margin = ALIGNMENT_WIN_MARGIN if used_alignment else HEURISTIC_WIN_MARGIN
+    if best_score - second_score < margin:
+        return RECOMMEND_INCONCLUSIVE
+    if best.candidate_name == "raw":
+        return f"{RECOMMEND_USE_RAW}:{best.profile_name}"
+    if best.candidate_name == "demucs_vocals":
+        return f"{RECOMMEND_USE_DEMUCS_VOCALS}:{best.profile_name}"
     return RECOMMEND_INCONCLUSIVE
+
+
+def _candidate_score(candidate: CandidateDiagnostic, *, used_alignment: bool) -> float:
+    if used_alignment and candidate.alignment_score is not None:
+        return candidate.alignment_score
+    return candidate.heuristic_score
 
 
 def format_report(report: DiagnosticReport, *, preview_words: int = 20) -> str:
@@ -312,6 +352,7 @@ def format_report(report: DiagnosticReport, *, preview_words: int = 20) -> str:
 def format_candidate(candidate: CandidateDiagnostic) -> list[str]:
     return [
         f"- candidate_name: {candidate.candidate_name}",
+        f"  profile_name: {candidate.profile_name}",
         f"  audio_path: {candidate.audio_path}",
         f"  available: {candidate.available}",
         f"  has_word_timestamps: {candidate.has_word_timestamps}",

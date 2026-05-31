@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from ai_lyric_system.alignment.whisper_result_adapter import WhisperWordTimeline
 
@@ -12,6 +13,7 @@ class TimelineProviderContext:
     profile: str = "quality"
     title: str | None = None
     artist: str | None = None
+    profile_config: dict[str, Any] | None = None
     warnings: list[str] = field(default_factory=list)
 
 

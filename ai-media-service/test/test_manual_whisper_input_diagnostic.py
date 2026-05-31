@@ -34,6 +34,7 @@ def make_args(tmp_path: Path, **overrides) -> argparse.Namespace:
         "device": "cpu",
         "compute_type": None,
         "preview_words": 20,
+        "profile": None,
     }
     values.update(overrides)
     return argparse.Namespace(**values)
@@ -42,7 +43,9 @@ def make_args(tmp_path: Path, **overrides) -> argparse.Namespace:
 def engine_builder_for(outputs_by_name: dict[str, list[dict] | Exception]):
     def build_engine(**kwargs):
         def engine(audio_path: Path, context):
-            value = outputs_by_name.get(audio_path.name)
+            value = outputs_by_name.get(f"{audio_path.name}:{context.profile}")
+            if value is None:
+                value = outputs_by_name.get(audio_path.name)
             if isinstance(value, Exception):
                 raise value
             return value or []
@@ -91,7 +94,7 @@ def test_fake_raw_better_than_vocals_recommends_raw_with_lyrics(tmp_path: Path) 
 
     assert exit_code == 0
     assert "used_alignment: True" in report
-    assert "recommendation: use_raw" in report
+    assert "recommendation: use_raw:lyrics_vad_off" in report
 
 
 def test_fake_vocals_better_than_raw_recommends_demucs_vocals_with_lyrics(
@@ -121,7 +124,7 @@ def test_fake_vocals_better_than_raw_recommends_demucs_vocals_with_lyrics(
     )
 
     assert exit_code == 0
-    assert "recommendation: use_demucs_vocals" in report
+    assert "recommendation: use_demucs_vocals:lyrics_vad_off" in report
 
 
 def test_missing_vocals_path_runs_raw_only(tmp_path: Path) -> None:
@@ -134,7 +137,7 @@ def test_missing_vocals_path_runs_raw_only(tmp_path: Path) -> None:
     )
 
     assert exit_code == 0
-    assert "recommendation: use_raw" in report
+    assert "recommendation: use_raw:lyrics_vad_off" in report
     assert "no comparison candidate was available" in report
     assert "candidate_name: demucs_vocals" not in report
 
@@ -216,6 +219,7 @@ def test_lyrics_file_is_loaded_for_alignment(tmp_path: Path) -> None:
 def test_report_format_is_stable(tmp_path: Path) -> None:
     candidate = diagnostic.CandidateDiagnostic(
         candidate_name="raw",
+        profile_name="lyrics_vad_off",
         audio_path=tmp_path / "raw.mp3",
         available=True,
         has_word_timestamps=True,
@@ -229,7 +233,7 @@ def test_report_format_is_stable(tmp_path: Path) -> None:
     )
     report = diagnostic.DiagnosticReport(
         candidates=[candidate],
-        recommendation=diagnostic.RECOMMEND_USE_RAW,
+        recommendation="use_raw:lyrics_vad_off",
         used_alignment=True,
         notes=["diagnostic only, not a production decision"],
     )
@@ -240,7 +244,7 @@ def test_report_format_is_stable(tmp_path: Path) -> None:
         "Whisper input diagnostic",
         "diagnostic_only: true",
         "used_alignment: True",
-        "recommendation: use_raw",
+        "recommendation: use_raw:lyrics_vad_off",
         "notes: diagnostic only, not a production decision",
     ]
 
@@ -250,3 +254,64 @@ def test_help_text_mentions_diagnostic_only_and_short_audio() -> None:
 
     assert "Diagnostic only" in help_text
     assert "10-30 seconds" in help_text
+    assert "--profile" in help_text
+
+
+def test_diagnostic_passes_selected_profile_config_to_fake_engine(tmp_path: Path) -> None:
+    seen_profiles = []
+    seen_configs = []
+
+    def build_engine(**kwargs):
+        def engine(audio_path: Path, context):
+            seen_profiles.append(context.profile)
+            seen_configs.append(context.profile_config)
+            return word_segments([("hello", 0.0, 0.4), ("world", 0.4, 0.8)])
+
+        return engine
+
+    args = make_args(tmp_path, profile=["lyrics_vad_soft"])
+    exit_code, report = diagnostic.run_diagnostic(args, engine_builder=build_engine)
+
+    assert exit_code == 0
+    assert seen_profiles == ["lyrics_vad_soft"]
+    assert seen_configs[0]["vad_filter"] is True
+    assert "profile_name: lyrics_vad_soft" in report
+
+
+def test_profile_all_compares_profiles_and_better_alignment_profile_wins(tmp_path: Path) -> None:
+    args = make_args(tmp_path, lyrics_text="hello world", profile=["all"])
+
+    exit_code, report = diagnostic.run_diagnostic(
+        args,
+        engine_builder=engine_builder_for(
+            {
+                "raw.mp3:lyrics_vad_off": word_segments(
+                    [("noise", 0.0, 0.4), ("words", 0.4, 0.8)]
+                ),
+                "raw.mp3:lyrics_vad_soft": word_segments(
+                    [("hello", 0.0, 0.4), ("world", 0.4, 0.8)]
+                ),
+                "raw.mp3:lyrics_context": word_segments(
+                    [("noise", 0.0, 0.4), ("words", 0.4, 0.8)]
+                ),
+            }
+        ),
+    )
+
+    assert exit_code == 0
+    assert "profile_name: lyrics_vad_off" in report
+    assert "profile_name: lyrics_vad_soft" in report
+    assert "profile_name: lyrics_context" in report
+    assert "recommendation: use_raw:lyrics_vad_soft" in report
+
+
+def test_unknown_profile_returns_friendly_error(tmp_path: Path) -> None:
+    args = make_args(tmp_path, profile=["missing"])
+
+    exit_code, report = diagnostic.run_diagnostic(
+        args,
+        engine_builder=engine_builder_for({}),
+    )
+
+    assert exit_code == 2
+    assert report.startswith("Error: Unknown Whisper profile")
