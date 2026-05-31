@@ -13,6 +13,10 @@ if str(SERVICE_ROOT) not in sys.path:
 
 from ai_lyric_system.orchestration.lyrics_runtime_services import (  # noqa: E402
     TimelineProviderContext,
+    UnavailableWhisperTimelineProvider,
+)
+from ai_lyric_system.orchestration.whisper_runtime_factory import (  # noqa: E402
+    build_whisper_timeline_provider,
 )
 from ai_lyric_system.orchestration.whisper_timeline_provider import (  # noqa: E402
     EngineWhisperTimelineProvider,
@@ -28,6 +32,30 @@ def make_audio(tmp_path: Path) -> Path:
 def test_provider_requires_transcribe_func() -> None:
     with pytest.raises(ValueError, match="transcribe_func is required"):
         EngineWhisperTimelineProvider(None)  # type: ignore[arg-type]
+
+
+def test_factory_without_transcribe_func_returns_unavailable_provider() -> None:
+    provider = build_whisper_timeline_provider()
+
+    assert isinstance(provider, UnavailableWhisperTimelineProvider)
+
+
+def test_factory_with_transcribe_func_returns_engine_provider(tmp_path: Path) -> None:
+    audio_path = make_audio(tmp_path)
+
+    def fake_engine(path: Path, context: TimelineProviderContext):
+        return [{"words": [{"word": "Factory", "start": 0.0, "end": 0.5}]}]
+
+    provider = build_whisper_timeline_provider(fake_engine)
+    timeline = provider.get_timeline(
+        audio_path,
+        task_id="task-1",
+        context=TimelineProviderContext(),
+    )
+
+    assert isinstance(provider, EngineWhisperTimelineProvider)
+    assert timeline is not None
+    assert [word.word_normalized for word in timeline.words] == ["factory"]
 
 
 def test_fake_engine_word_timestamps_return_timeline(tmp_path: Path) -> None:

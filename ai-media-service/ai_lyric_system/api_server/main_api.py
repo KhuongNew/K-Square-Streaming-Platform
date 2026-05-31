@@ -64,8 +64,10 @@ from ai_lyric_system.orchestration.lyrics_planner import (
 from ai_lyric_system.lyrics.route_decision import RouteType
 from ai_lyric_system.orchestration.lyrics_runtime_services import (
     TimelineProviderContext,
-    UnavailableWhisperTimelineProvider,
     WhisperTimelineProvider,
+)
+from ai_lyric_system.orchestration.whisper_runtime_factory import (
+    build_whisper_timeline_provider,
 )
 from ai_lyric_system.orchestration.whisper_runtime_selection import (
     WhisperRuntimeSelectionService,
@@ -80,7 +82,7 @@ lyrics_job_store = InMemoryLyricsJobStore()
 filename_query_policy = FilenameQueryPolicy()
 output_storage = OutputStorage()
 job_metadata_store = LyricsJobMetadataStore()
-whisper_timeline_provider = UnavailableWhisperTimelineProvider()
+whisper_timeline_provider = build_whisper_timeline_provider()
 external_alignment_service = ExternalLyricsAlignmentService()
 whisper_runtime_selection_service = WhisperRuntimeSelectionService()
 
