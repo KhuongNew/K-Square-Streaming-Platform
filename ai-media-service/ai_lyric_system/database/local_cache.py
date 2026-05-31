@@ -8,7 +8,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from ai_lyric_system.core.paths import resolve_service_path
+from ai_lyric_system.core.paths import get_database_path as resolve_database_path
+from ai_lyric_system.database.cache_models import CacheIdentity
 
 
 DB_FILENAME = "local_transcripts.db"
@@ -67,7 +68,7 @@ def _migrate_legacy_schema(connection: sqlite3.Connection) -> None:
 
 
 def get_database_path() -> Path:
-    return resolve_service_path(DB_FILENAME)
+    return resolve_database_path()
 
 
 def _get_connection() -> sqlite3.Connection:
@@ -97,6 +98,17 @@ def get_cached_lyrics(cache_key: str) -> dict[str, Any] | None:
         return None
 
 
+def build_future_cache_key(audio_sha256: str, config_hash: str) -> str:
+    return CacheIdentity(audio_sha256=audio_sha256, config_hash=config_hash).cache_key
+
+
+def get_cached_lyrics_by_hashes(
+    audio_sha256: str,
+    config_hash: str,
+) -> dict[str, Any] | None:
+    return get_cached_lyrics(build_future_cache_key(audio_sha256, config_hash))
+
+
 def save_to_cache(
     cache_key: str,
     audio_hash: str,
@@ -123,3 +135,36 @@ def save_to_cache(
             connection.commit()
     except sqlite3.Error as exc:
         logger.warning("Khong the ghi SQLite cache, tiep tuc khong cache: %s", exc)
+
+
+def save_to_cache_by_hashes(
+    audio_sha256: str,
+    config_hash: str,
+    json_payload: dict[str, Any],
+) -> None:
+    cache_key = build_future_cache_key(audio_sha256, config_hash)
+    save_to_cache(cache_key, audio_sha256, config_hash, json_payload)
+
+
+def get_cache_schema_info() -> dict[str, Any]:
+    try:
+        with closing(_get_connection()) as connection:
+            columns = [
+                {"name": row[1], "type": row[2]}
+                for row in connection.execute("PRAGMA table_info(LyricsCache)").fetchall()
+            ]
+            row_count = connection.execute("SELECT COUNT(*) FROM LyricsCache").fetchone()[0]
+            return {
+                "database_path": str(get_database_path()),
+                "table": "LyricsCache",
+                "columns": columns,
+                "row_count": row_count,
+            }
+    except sqlite3.Error as exc:
+        logger.warning("Khong the doc schema SQLite cache: %s", exc)
+        return {
+            "database_path": str(get_database_path()),
+            "table": "LyricsCache",
+            "columns": [],
+            "row_count": None,
+        }
