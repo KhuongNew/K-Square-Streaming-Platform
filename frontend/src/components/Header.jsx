@@ -31,6 +31,8 @@ function Header() {
         <nav className="primary-nav" aria-label="Primary navigation">
           <NavLink to="/" end>Home</NavLink>
           <NavLink to="/media">Media</NavLink>
+          <NavLink to="/plans">Plans</NavLink>
+          <NavLink to="/subscription">Subscription</NavLink>
         </nav>
 
         <div className="account-actions">

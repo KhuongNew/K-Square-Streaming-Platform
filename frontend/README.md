@@ -1,8 +1,8 @@
 # K-Square Frontend
 
-React/Vite frontend for K-Square account, media catalog, and AI media metadata workflows.
-All backend requests go through `api-gateway`; the browser does not call downstream
-services directly.
+React/Vite frontend for K-Square account, media catalog, AI media metadata, and
+mock payment workflows. All backend requests go through `api-gateway`; the
+browser does not call downstream services directly.
 
 ## Responsibilities
 
@@ -10,12 +10,14 @@ services directly.
 - Browse and filter public media records.
 - View media details, AI processing jobs, lyrics metadata, and subtitle metadata.
 - Start and synchronize development AI lyrics jobs using a filesystem `audioPath`.
+- Browse plans, create mock payment orders, and inspect active subscriptions.
 - Keep an initial player state store for later playback work.
 
-Payment, search, media upload, streaming playback, route protection, and the final player UI
-are not implemented in this batch. Access tokens and refresh tokens are stored in
-`localStorage` for the current foundation; automatic refresh and stronger browser token
-storage should be addressed in a later auth hardening batch.
+Real VNPay/MoMo checkout, search, media upload, streaming playback, route
+protection, and the final player UI are not implemented. Access tokens and
+refresh tokens are stored in `localStorage` for the current foundation;
+automatic refresh and stronger browser token storage should be addressed in a
+later auth hardening batch.
 
 ## Setup
 
@@ -34,8 +36,8 @@ The app is available at `http://localhost:5173`.
 VITE_API_BASE_URL=http://localhost:4000
 ```
 
-`VITE_API_BASE_URL` must point to `api-gateway`, not to `auth-service` or
-`media-core-service`.
+`VITE_API_BASE_URL` must point to `api-gateway`, not directly to any downstream
+service.
 
 ## Required services
 
@@ -48,6 +50,11 @@ npm run dev
 
 ```powershell
 cd media-core-service
+npm run dev
+```
+
+```powershell
+cd payment-service
 npm run dev
 ```
 
@@ -67,6 +74,16 @@ Open `http://localhost:5173`, register or log in, browse `/media`, and open a me
 The AI form is development-only. Its `audioPath` must be a filesystem path visible to
 `ai-media-service`; HTTP upload and download are not implemented.
 
+For the mock payment flow:
+
+1. Open `http://localhost:5173/plans`.
+2. Select a plan and create a mock order.
+3. Choose `Mock success`.
+4. Open `http://localhost:5173/subscription`.
+
+Authenticated users use their auth user ID. Without a login, both payment pages
+show a clearly labeled development fallback user ID, defaulting to `1`.
+
 ## Routes
 
 | Route | Purpose |
@@ -76,6 +93,11 @@ The AI form is development-only. Its `audioPath` must be a filesystem path visib
 | `/register` | Account registration |
 | `/media` | Public media catalog |
 | `/media/:id` | Media and AI metadata detail |
+| `/plans` | Plans and mock payment order flow |
+| `/subscription` | Current active subscription |
+
+The payment UI is a development foundation only. It always creates `MOCK`
+orders and does not redirect to or sign requests for VNPay or MoMo.
 
 ## Build
 

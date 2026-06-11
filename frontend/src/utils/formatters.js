@@ -31,6 +31,18 @@ export function formatDate(value) {
   }).format(date);
 }
 
+export function formatMoney(amount, currency = 'VND') {
+  const value = Number(amount);
+  if (!Number.isFinite(value)) {
+    return 'Price unavailable';
+  }
+  return new Intl.NumberFormat(undefined, {
+    style: 'currency',
+    currency,
+    maximumFractionDigits: currency === 'VND' ? 0 : 2
+  }).format(value);
+}
+
 export function labelFromEnum(value) {
   if (!value) {
     return 'Unknown';

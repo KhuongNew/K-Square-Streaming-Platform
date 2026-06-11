@@ -1,0 +1,31 @@
+import apiClient from './apiClient';
+
+export async function getPlans() {
+  const response = await apiClient.get('/api/payment/plans');
+  return response.data.data.plans;
+}
+
+export async function createPaymentOrder(payload) {
+  const response = await apiClient.post('/api/payment/orders', payload);
+  return response.data.data;
+}
+
+export async function getPaymentOrder(id) {
+  const response = await apiClient.get(`/api/payment/orders/${id}`);
+  return response.data.data.order;
+}
+
+export async function completeMockPayment(id) {
+  const response = await apiClient.post(`/api/payment/orders/${id}/mock-success`);
+  return response.data.data;
+}
+
+export async function failMockPayment(id) {
+  const response = await apiClient.post(`/api/payment/orders/${id}/mock-fail`);
+  return response.data.data;
+}
+
+export async function getUserSubscription(userId) {
+  const response = await apiClient.get(`/api/payment/users/${userId}/subscription`);
+  return response.data.data.subscription;
+}
