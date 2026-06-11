@@ -34,6 +34,7 @@ from ai_lyric_system.api_server.lyrics_jobs import (
     JOB_STATUS_PROCESSING,
     LyricsJobRecord,
     job_status_payload,
+    output_contract_payload,
 )
 from ai_lyric_system.api_server.schemas import TaskResponse, TranscribeConfig
 from ai_lyric_system.alignment.external_lyrics_alignment import (
@@ -428,6 +429,12 @@ def _status_payload_from_metadata(metadata: LyricsJobMetadata) -> dict[str, Any]
         "confidence_score": confidence_score,
         "warnings": metadata.warnings,
         "output_files": metadata.output_files,
+        **output_contract_payload(
+            status=metadata.status,
+            output_files=metadata.output_files,
+            warnings=metadata.warnings,
+            error=metadata.error,
+        ),
         "quality_report_path": metadata.quality_report_path,
         "cache_hit": metadata.cache_hit,
         "source_task_id": metadata.source_task_id,
@@ -456,6 +463,12 @@ def _result_payload_from_metadata(metadata: LyricsJobMetadata) -> dict[str, Any]
         "outputs": {},
         "warnings": metadata.warnings,
         "output_files": metadata.output_files,
+        **output_contract_payload(
+            status=metadata.status,
+            output_files=metadata.output_files,
+            warnings=metadata.warnings,
+            error=metadata.error,
+        ),
         "quality_report_path": metadata.quality_report_path,
         "cache_hit": metadata.cache_hit,
         "source_task_id": metadata.source_task_id,
@@ -1590,6 +1603,15 @@ async def get_lyrics_job_result(
         "status": record.status,
         **_plan_result_to_dict(record.result),
         "output_files": record.output_files,
+        **output_contract_payload(
+            status=record.status,
+            output_files=record.output_files,
+            warnings=[
+                *record.result.warnings,
+                *(record.result.alignment_warnings or []),
+            ],
+            error=record.error,
+        ),
         "quality_report_path": record.quality_report_path,
         "cache_hit": record.cache_hit,
         "source_task_id": record.source_task_id,

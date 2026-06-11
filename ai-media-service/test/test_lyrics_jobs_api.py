@@ -255,6 +255,10 @@ def test_ai_only_job_status_and_result(monkeypatch, tmp_path: Path) -> None:
     assert result_response.json()["selected_route"] == "AI_ONLY"
     assert result_response.json()["outputs"] == {}
     assert result_response.json()["output_files"] == {}
+    assert status_response.json()["artifacts_available"] is False
+    assert status_response.json()["output_status"] == "NOT_GENERATED"
+    assert result_response.json()["artifacts_available"] is False
+    assert result_response.json()["output_status"] == "NOT_GENERATED"
     assert not any((tmp_path / "outputs").glob("**/*")) if (tmp_path / "outputs").exists() else True
 
 
@@ -294,6 +298,9 @@ def test_ai_only_job_with_fake_timeline_creates_outputs_and_metadata(
     assert created["route"] == "AI_ONLY"
     assert created["low_confidence"] is False
     assert set(created["output_files"]) == {"srt", "vtt", "lrc", "json"}
+    assert created["artifacts_available"] is True
+    assert created["output_status"] == "AVAILABLE"
+    assert created["output_warning"] is None
     assert set(result["outputs"]) == {"srt", "vtt", "lrc", "json"}
     assert result["output_files"] == created["output_files"]
     assert download.status_code == 200
@@ -328,6 +335,9 @@ def test_ai_only_job_unavailable_provider_returns_controlled_warning(
     assert created["route"] == "AI_ONLY"
     assert created["low_confidence"] is True
     assert created["output_files"] == {}
+    assert created["artifacts_available"] is False
+    assert created["output_status"] == "NOT_GENERATED"
+    assert "provider is not configured" in created["output_warning"]
     assert result["outputs"] == {}
     assert "provider is not configured" in " ".join(result["alignment_warnings"])
 

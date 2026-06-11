@@ -31,7 +31,7 @@ class WhisperTimelineProvider:
 class UnavailableWhisperTimelineProvider(WhisperTimelineProvider):
     warning = (
         "Whisper timeline provider is not configured; "
-        "ALIGN_EXTERNAL_LYRICS dry-run cannot run alignment"
+        "AI_ONLY and ALIGN_EXTERNAL_LYRICS cannot generate timed outputs"
     )
 
     def get_timeline(

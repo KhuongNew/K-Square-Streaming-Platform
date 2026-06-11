@@ -14,6 +14,37 @@ JOB_STATUS_COMPLETED = "COMPLETED"
 JOB_STATUS_FAILED = "FAILED"
 
 
+def output_contract_payload(
+    *,
+    status: str,
+    output_files: dict[str, str],
+    warnings: list[str] | None = None,
+    error: str | None = None,
+) -> dict[str, Any]:
+    artifacts_available = bool(output_files)
+    output_warning = None
+
+    if artifacts_available:
+        output_status = "AVAILABLE"
+    elif status == JOB_STATUS_FAILED:
+        output_status = "FAILED"
+        output_warning = error or "Lyrics job failed before output artifacts were created"
+    elif status == "COMPLETED":
+        output_status = "NOT_GENERATED"
+        if warnings:
+            output_warning = warnings[-1]
+        else:
+            output_warning = "Lyrics job completed without generated output artifacts"
+    else:
+        output_status = "PENDING"
+
+    return {
+        "artifacts_available": artifacts_available,
+        "output_status": output_status,
+        "output_warning": output_warning,
+    }
+
+
 @dataclass
 class LyricsJobRecord:
     task_id: str
@@ -113,6 +144,9 @@ class InMemoryLyricsJobStore:
 
 def job_status_payload(record: LyricsJobRecord) -> dict[str, Any]:
     result = record.result
+    warnings = result.warnings if result is not None else []
+    alignment_warnings = (result.alignment_warnings or []) if result is not None else []
+    output_warnings = [*warnings, *alignment_warnings]
     selected_candidate = result.selected_candidate if result is not None else None
     confidence_score = (
         selected_candidate.confidence_score
@@ -126,13 +160,19 @@ def job_status_payload(record: LyricsJobRecord) -> dict[str, Any]:
         "current_stage": record.current_stage,
         "route": record.route,
         "confidence_score": confidence_score,
-        "warnings": result.warnings if result is not None else [],
+        "warnings": warnings,
         "output_files": record.output_files,
+        **output_contract_payload(
+            status=record.status,
+            output_files=record.output_files,
+            warnings=output_warnings,
+            error=record.error,
+        ),
         "quality_report_path": record.quality_report_path,
         "cache_hit": record.cache_hit,
         "source_task_id": record.source_task_id,
         "low_confidence": result.low_confidence if result is not None else False,
-        "alignment_warnings": result.alignment_warnings if result is not None else [],
+        "alignment_warnings": alignment_warnings,
         "selected_input_source": result.selected_input_source if result is not None else None,
         "selected_profile": result.selected_profile if result is not None else None,
         "selection_confidence": result.selection_confidence if result is not None else None,

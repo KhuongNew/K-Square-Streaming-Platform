@@ -118,6 +118,24 @@ The handoff and sync flow is:
    `GET /api/ai-media/lyrics/jobs/{task_id}/result`.
 6. Output paths are idempotently mapped into media-core track metadata.
 
+The AI status and result contract includes:
+
+```json
+{
+  "output_files": {
+    "lrc": "outputs/<task_id>/result.lrc"
+  },
+  "artifacts_available": true,
+  "output_status": "AVAILABLE",
+  "output_warning": null
+}
+```
+
+When AI orchestration completes without artifacts, `output_status` is
+`NOT_GENERATED`. Media core stores `output_warning` in the local job's
+`error_summary` but preserves the AI job status. No track metadata is created
+until `output_files` contains actual paths.
+
 The default AI API assumption comes from the existing AI service contract:
 
 ```env
@@ -221,6 +239,11 @@ The `audioPath` must resolve to a file visible from the AI service's working
 directory or filesystem. HTTP upload/download and automatic file transfer
 between the services are not implemented.
 
+For the current repository layout, place local smoke audio under
+`ai-media-service/input/` and pass a path that resolves from the AI service,
+for example `input/short_test.mp3`. Successful API artifacts are expected under
+`ai-media-service/outputs/<task_id>/`.
+
 ### Read and Sync a Job
 
 The generate response contains the local job ID under `data.job.id`.
@@ -234,6 +257,12 @@ Repeated sync is idempotent for output metadata. LRC paths map to
 `lyrics_tracks`; SRT, VTT, and JSON paths map to `subtitle_tracks`. Records
 store only metadata and paths with source `AI`, never full lyrics or subtitle
 content.
+
+The default AI runtime may return `COMPLETED` with
+`output_status=NOT_GENERATED` for `AI_ONLY` because real Whisper is disabled
+and no timeline provider is configured. To verify real artifact generation
+before the API runtime is fully wired, use the documented
+`manual_lyrics_job_whisper_smoke.py` command in `ai-media-service`.
 
 The current AI contract does not expose a cache-bypass option, so
 `forceRegenerate: true` returns `409` rather than claiming regeneration.

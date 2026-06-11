@@ -58,6 +58,34 @@ The endpoint validates the requested format and resolves stored paths safely
 under the configured output directory. It does not expose arbitrary filesystem
 paths and does not read subtitle contents from SQLite.
 
+### Output Contract
+
+Job creation, status, and result payloads expose the same artifact summary:
+
+```json
+{
+  "output_files": {
+    "lrc": "outputs/<task_id>/result.lrc",
+    "srt": "outputs/<task_id>/result.srt",
+    "vtt": "outputs/<task_id>/result.vtt",
+    "json": "outputs/<task_id>/result.json"
+  },
+  "artifacts_available": true,
+  "output_status": "AVAILABLE",
+  "output_warning": null
+}
+```
+
+`output_files` contains only formats that were requested and successfully
+written. `output_status` is `AVAILABLE`, `NOT_GENERATED`, `PENDING`, or
+`FAILED`.
+
+A job can be `COMPLETED` with `output_status=NOT_GENERATED`. This means
+orchestration finished but no timed artifact could be produced. With the
+default safe configuration, `AI_ONLY` needs a configured Whisper timeline
+provider; otherwise the response includes an `output_warning` and no task
+output directory is created. The service does not create fake output files.
+
 ### Legacy `POST /api/transcribe`
 
 This endpoint is the existing legacy transcription flow. The lyrics/subtitle
@@ -213,6 +241,20 @@ This does not call LRCLib and does not run Demucs.
 ```powershell
 .\ai-media-service\.venv\Scripts\python.exe .\ai-media-service\scripts\manual_lyrics_job_whisper_smoke.py --audio-path "input\short_test.mp3" --mode ai_only --model medium --requested-outputs srt,vtt,lrc,json
 ```
+
+This is the deterministic local path for verifying real output persistence.
+On success it writes:
+
+```text
+outputs/manual-<task_id>/result.srt
+outputs/manual-<task_id>/result.vtt
+outputs/manual-<task_id>/result.lrc
+outputs/manual-<task_id>/result.json
+```
+
+The normal API remains conservative: `ENABLE_REAL_WHISPER=false` by default,
+and enabling the flag only permits runtime configuration; the required engine
+wiring and model dependencies must also be available.
 
 ### Manual Lyrics Job Whisper Smoke: ALIGN_EXTERNAL_LYRICS
 

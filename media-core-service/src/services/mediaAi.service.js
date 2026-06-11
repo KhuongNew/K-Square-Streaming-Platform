@@ -163,7 +163,7 @@ async function generateLyrics(id, payload) {
       status,
       progressPercent: progress,
       ...outputPaths(response),
-      errorSummary: response.error || null
+      errorSummary: response.error || response.output_warning || null
     });
     await persistTracks(mediaId, response);
 
@@ -173,7 +173,11 @@ async function generateLyrics(id, payload) {
         taskId: response.task_id || null,
         status,
         route: response.route || null,
-        progress
+        progress,
+        outputFiles: response.output_files || {},
+        artifactsAvailable: response.artifacts_available === true,
+        outputStatus: response.output_status || null,
+        outputWarning: response.output_warning || null
       }
     };
   } catch (error) {
@@ -211,7 +215,9 @@ function normalizedAiMetadata(response) {
     routeType: AI_ROUTES.has(responseRoute) ? responseRoute : 'PENDING_ROUTE',
     progress: normalizeProgress(response.progress),
     outputFiles: response.output_files || {},
-    error: response.error || null
+    error: response.error || response.output_warning || null,
+    artifactsAvailable: response.artifacts_available === true,
+    outputStatus: response.output_status || null
   };
 }
 
@@ -261,7 +267,10 @@ async function syncJob(id, localJobId) {
       status: metadata.status,
       route: metadata.routeType === 'PENDING_ROUTE' ? null : metadata.routeType,
       progress: metadata.progress,
-      outputFiles: metadata.outputFiles
+      outputFiles: metadata.outputFiles,
+      artifactsAvailable: metadata.artifactsAvailable,
+      outputStatus: metadata.outputStatus,
+      outputWarning: latestResponse.output_warning || null
     }
   };
 }
