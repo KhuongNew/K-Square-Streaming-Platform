@@ -14,6 +14,11 @@ GET  /api/auth/me
 POST /api/auth/logout
 ```
 
+Auth responses expose safe user fields and roles only. They must never expose
+`password_hash`, stored refresh-token hashes, or password-reset-token hashes.
+`payment-service` remains the source of truth for subscriptions even if auth
+tokens temporarily carry a `PREMIUM` role during the MVP.
+
 ### Media
 
 ```txt
@@ -57,6 +62,9 @@ GET /api/search/media?q=
 GET /api/search/playlists?q=
 GET /api/search/lyrics?q=
 ```
+
+Search responses are projections of source data. Search indexes do not own
+media, playlist, user, payment, lyrics, or subtitle records.
 
 ## Internal AI Media API Currently Available
 
