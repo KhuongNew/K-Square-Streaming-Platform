@@ -4,8 +4,10 @@
 
 ```txt
 P1.0 Root skeleton + architecture docs
-P2 Auth service
-P3 Media core service
+P2.0 Auth service foundation
+P2.1 Platform DB blueprint + Auth DB verification
+P3.0 Media Core DB schema
+P3.1 Media Core Service foundation
 P4 Media core -> AI media integration
 P5 API gateway
 P6 Frontend core integration
