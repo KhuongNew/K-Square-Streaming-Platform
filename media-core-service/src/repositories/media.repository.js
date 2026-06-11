@@ -1,0 +1,135 @@
+const pool = require('../config/db');
+
+const mediaColumns = `
+  id, title, slug, description, media_type, album_id, cover_url,
+  duration_seconds, release_date, visibility, status, access_tier,
+  created_by_user_id, created_at, updated_at
+`;
+
+async function list({ type, q, limit, offset }) {
+  const conditions = ["status = 'ACTIVE'", "visibility = 'PUBLIC'"];
+  const parameters = [];
+
+  if (type) {
+    conditions.push('media_type = ?');
+    parameters.push(type);
+  }
+
+  if (q) {
+    conditions.push('(title LIKE ? OR description LIKE ?)');
+    const pattern = `%${q}%`;
+    parameters.push(pattern, pattern);
+  }
+
+  const [rows] = await pool.execute(
+    `SELECT ${mediaColumns}
+     FROM media_items
+     WHERE ${conditions.join(' AND ')}
+     ORDER BY created_at DESC
+     LIMIT ${limit} OFFSET ${offset}`,
+    parameters
+  );
+  return rows;
+}
+
+async function findById(id) {
+  const [rows] = await pool.execute(
+    `SELECT ${mediaColumns} FROM media_items WHERE id = ? LIMIT 1`,
+    [id]
+  );
+  return rows[0] || null;
+}
+
+async function findPublicById(id) {
+  const [rows] = await pool.execute(
+    `SELECT ${mediaColumns}
+     FROM media_items
+     WHERE id = ? AND status = 'ACTIVE' AND visibility = 'PUBLIC'
+     LIMIT 1`,
+    [id]
+  );
+  return rows[0] || null;
+}
+
+async function findBySlug(slug) {
+  const [rows] = await pool.execute(
+    `SELECT ${mediaColumns} FROM media_items WHERE slug = ? LIMIT 1`,
+    [slug]
+  );
+  return rows[0] || null;
+}
+
+async function create(media) {
+  const [result] = await pool.execute(
+    `INSERT INTO media_items (
+       title, slug, description, media_type, album_id, cover_url,
+       duration_seconds, release_date, visibility, status, access_tier,
+       created_by_user_id
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      media.title,
+      media.slug,
+      media.description,
+      media.mediaType,
+      media.albumId,
+      media.coverUrl,
+      media.durationSeconds,
+      media.releaseDate,
+      media.visibility,
+      media.status,
+      media.accessTier,
+      media.createdByUserId
+    ]
+  );
+  return findById(result.insertId);
+}
+
+async function update(id, values) {
+  const columnMap = {
+    title: 'title',
+    slug: 'slug',
+    description: 'description',
+    mediaType: 'media_type',
+    albumId: 'album_id',
+    coverUrl: 'cover_url',
+    durationSeconds: 'duration_seconds',
+    releaseDate: 'release_date',
+    visibility: 'visibility',
+    status: 'status',
+    accessTier: 'access_tier'
+  };
+  const assignments = [];
+  const parameters = [];
+
+  Object.entries(values).forEach(([key, value]) => {
+    if (columnMap[key]) {
+      assignments.push(`${columnMap[key]} = ?`);
+      parameters.push(value);
+    }
+  });
+
+  parameters.push(id);
+  await pool.execute(
+    `UPDATE media_items SET ${assignments.join(', ')} WHERE id = ?`,
+    parameters
+  );
+}
+
+async function softDelete(id) {
+  await pool.execute(
+    `UPDATE media_items
+     SET status = 'DELETED', visibility = 'PRIVATE'
+     WHERE id = ?`,
+    [id]
+  );
+}
+
+module.exports = {
+  list,
+  findById,
+  findPublicById,
+  findBySlug,
+  create,
+  update,
+  softDelete
+};

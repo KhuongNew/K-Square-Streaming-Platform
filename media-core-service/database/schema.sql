@@ -1,0 +1,260 @@
+CREATE DATABASE IF NOT EXISTS media_core_db
+  CHARACTER SET utf8mb4
+  COLLATE utf8mb4_unicode_ci;
+
+USE media_core_db;
+
+CREATE TABLE IF NOT EXISTS artists (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  name VARCHAR(255) NOT NULL,
+  slug VARCHAR(180) NOT NULL,
+  biography TEXT NULL,
+  image_url VARCHAR(2048) NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_artists_slug (slug),
+  KEY idx_artists_name (name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS albums (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  title VARCHAR(255) NOT NULL,
+  slug VARCHAR(180) NOT NULL,
+  primary_artist_id BIGINT UNSIGNED NULL,
+  description TEXT NULL,
+  cover_url VARCHAR(2048) NULL,
+  release_date DATE NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_albums_slug (slug),
+  KEY idx_albums_title (title),
+  KEY idx_albums_primary_artist (primary_artist_id),
+  CONSTRAINT fk_albums_primary_artist
+    FOREIGN KEY (primary_artist_id) REFERENCES artists (id)
+    ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS genres (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  name VARCHAR(100) NOT NULL,
+  slug VARCHAR(100) NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_genres_name (name),
+  UNIQUE KEY uq_genres_slug (slug)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS media_items (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  title VARCHAR(255) NOT NULL,
+  slug VARCHAR(180) NOT NULL,
+  description TEXT NULL,
+  media_type ENUM('AUDIO', 'VIDEO', 'PODCAST') NOT NULL,
+  album_id BIGINT UNSIGNED NULL,
+  cover_url VARCHAR(2048) NULL,
+  duration_seconds DECIMAL(12,3) NULL,
+  release_date DATE NULL,
+  visibility ENUM('PUBLIC', 'PRIVATE', 'UNLISTED') NOT NULL DEFAULT 'PUBLIC',
+  status ENUM('DRAFT', 'PROCESSING', 'ACTIVE', 'DISABLED', 'DELETED') NOT NULL DEFAULT 'ACTIVE',
+  access_tier ENUM('FREE', 'PREMIUM') NOT NULL DEFAULT 'FREE',
+  created_by_user_id BIGINT UNSIGNED NULL COMMENT 'Logical auth-service user ID; no cross-database foreign key',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_media_items_slug (slug),
+  KEY idx_media_items_public_list (status, visibility, media_type, created_at),
+  KEY idx_media_items_title (title),
+  KEY idx_media_items_album (album_id),
+  KEY idx_media_items_creator (created_by_user_id),
+  CONSTRAINT fk_media_items_album
+    FOREIGN KEY (album_id) REFERENCES albums (id)
+    ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS media_files (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  media_item_id BIGINT UNSIGNED NOT NULL,
+  quality ENUM('LOW_96', 'NORMAL_128', 'HIGH_320', 'ORIGINAL') NOT NULL,
+  bitrate INT UNSIGNED NULL,
+  codec VARCHAR(50) NULL,
+  mime_type VARCHAR(100) NOT NULL,
+  storage_type ENUM('LOCAL', 'OBJECT_STORAGE', 'EXTERNAL') NOT NULL DEFAULT 'LOCAL',
+  storage_url VARCHAR(2048) NOT NULL,
+  file_size BIGINT UNSIGNED NULL,
+  duration_seconds DECIMAL(12,3) NULL,
+  checksum VARCHAR(128) NULL,
+  is_default BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_media_files_variant (media_item_id, quality),
+  KEY idx_media_files_default (media_item_id, is_default),
+  CONSTRAINT fk_media_files_media
+    FOREIGN KEY (media_item_id) REFERENCES media_items (id)
+    ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS media_artists (
+  media_item_id BIGINT UNSIGNED NOT NULL,
+  artist_id BIGINT UNSIGNED NOT NULL,
+  credit_role VARCHAR(50) NOT NULL DEFAULT 'PRIMARY',
+  display_order SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  PRIMARY KEY (media_item_id, artist_id, credit_role),
+  KEY idx_media_artists_artist (artist_id),
+  CONSTRAINT fk_media_artists_media
+    FOREIGN KEY (media_item_id) REFERENCES media_items (id)
+    ON DELETE CASCADE,
+  CONSTRAINT fk_media_artists_artist
+    FOREIGN KEY (artist_id) REFERENCES artists (id)
+    ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS media_genres (
+  media_item_id BIGINT UNSIGNED NOT NULL,
+  genre_id BIGINT UNSIGNED NOT NULL,
+  PRIMARY KEY (media_item_id, genre_id),
+  KEY idx_media_genres_genre (genre_id),
+  CONSTRAINT fk_media_genres_media
+    FOREIGN KEY (media_item_id) REFERENCES media_items (id)
+    ON DELETE CASCADE,
+  CONSTRAINT fk_media_genres_genre
+    FOREIGN KEY (genre_id) REFERENCES genres (id)
+    ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS playlists (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  owner_user_id BIGINT UNSIGNED NOT NULL COMMENT 'Logical auth-service user ID; no cross-database foreign key',
+  name VARCHAR(255) NOT NULL,
+  description TEXT NULL,
+  visibility ENUM('PUBLIC', 'PRIVATE') NOT NULL DEFAULT 'PRIVATE',
+  cover_url VARCHAR(2048) NULL,
+  status ENUM('ACTIVE', 'DELETED') NOT NULL DEFAULT 'ACTIVE',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_playlists_owner (owner_user_id, status),
+  KEY idx_playlists_public (visibility, status, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS playlist_items (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  playlist_id BIGINT UNSIGNED NOT NULL,
+  media_item_id BIGINT UNSIGNED NOT NULL,
+  position INT UNSIGNED NOT NULL,
+  added_by_user_id BIGINT UNSIGNED NULL COMMENT 'Logical auth-service user ID; no cross-database foreign key',
+  added_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_playlist_items_position (playlist_id, position),
+  KEY idx_playlist_items_media (media_item_id),
+  CONSTRAINT fk_playlist_items_playlist
+    FOREIGN KEY (playlist_id) REFERENCES playlists (id)
+    ON DELETE CASCADE,
+  CONSTRAINT fk_playlist_items_media
+    FOREIGN KEY (media_item_id) REFERENCES media_items (id)
+    ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS favorites (
+  user_id BIGINT UNSIGNED NOT NULL COMMENT 'Logical auth-service user ID; no cross-database foreign key',
+  media_item_id BIGINT UNSIGNED NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, media_item_id),
+  KEY idx_favorites_media (media_item_id),
+  CONSTRAINT fk_favorites_media
+    FOREIGN KEY (media_item_id) REFERENCES media_items (id)
+    ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS play_history (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id BIGINT UNSIGNED NOT NULL COMMENT 'Logical auth-service user ID; no cross-database foreign key',
+  media_item_id BIGINT UNSIGNED NOT NULL,
+  played_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  progress_seconds DECIMAL(12,3) NULL,
+  duration_seconds DECIMAL(12,3) NULL,
+  completed BOOLEAN NOT NULL DEFAULT FALSE,
+  device_info VARCHAR(255) NULL,
+  session_id VARCHAR(100) NULL,
+  PRIMARY KEY (id),
+  KEY idx_play_history_user_time (user_id, played_at),
+  KEY idx_play_history_media (media_item_id),
+  CONSTRAINT fk_play_history_media
+    FOREIGN KEY (media_item_id) REFERENCES media_items (id)
+    ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS user_saved_playlists (
+  user_id BIGINT UNSIGNED NOT NULL COMMENT 'Logical auth-service user ID; no cross-database foreign key',
+  playlist_id BIGINT UNSIGNED NOT NULL,
+  saved_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, playlist_id),
+  KEY idx_saved_playlists_playlist (playlist_id),
+  CONSTRAINT fk_saved_playlists_playlist
+    FOREIGN KEY (playlist_id) REFERENCES playlists (id)
+    ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS lyrics_tracks (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  media_item_id BIGINT UNSIGNED NOT NULL,
+  language_code VARCHAR(16) NOT NULL,
+  format ENUM('LRC', 'SRT', 'VTT', 'JSON') NOT NULL,
+  source ENUM('MANUAL', 'EXTERNAL', 'AI') NOT NULL DEFAULT 'MANUAL',
+  storage_url VARCHAR(2048) NOT NULL COMMENT 'Path or object URL; full lyrics content is stored outside MySQL',
+  version INT UNSIGNED NOT NULL DEFAULT 1,
+  status ENUM('DRAFT', 'ACTIVE', 'DISABLED') NOT NULL DEFAULT 'ACTIVE',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_lyrics_media (media_item_id, status),
+  CONSTRAINT fk_lyrics_media
+    FOREIGN KEY (media_item_id) REFERENCES media_items (id)
+    ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS subtitle_tracks (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  media_item_id BIGINT UNSIGNED NOT NULL,
+  language_code VARCHAR(16) NOT NULL,
+  format ENUM('SRT', 'VTT', 'JSON') NOT NULL,
+  source ENUM('MANUAL', 'EXTERNAL', 'AI') NOT NULL DEFAULT 'MANUAL',
+  storage_url VARCHAR(2048) NOT NULL COMMENT 'Path or object URL; full subtitle content is stored outside MySQL',
+  version INT UNSIGNED NOT NULL DEFAULT 1,
+  status ENUM('DRAFT', 'ACTIVE', 'DISABLED') NOT NULL DEFAULT 'ACTIVE',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_subtitles_media (media_item_id, status),
+  CONSTRAINT fk_subtitles_media
+    FOREIGN KEY (media_item_id) REFERENCES media_items (id)
+    ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS ai_processing_jobs (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  media_item_id BIGINT UNSIGNED NOT NULL,
+  ai_task_id VARCHAR(100) NULL COMMENT 'Logical ai-media-service task ID; no cross-database foreign key',
+  route_type ENUM('DIRECT_LRC', 'ALIGN_EXTERNAL_LYRICS', 'AI_ONLY') NOT NULL,
+  status ENUM('PENDING', 'QUEUED', 'PROCESSING', 'COMPLETED', 'FAILED', 'CANCELLED') NOT NULL DEFAULT 'PENDING',
+  progress_percent DECIMAL(5,2) NOT NULL DEFAULT 0,
+  requested_by_user_id BIGINT UNSIGNED NULL COMMENT 'Logical auth-service user ID; no cross-database foreign key',
+  input_storage_url VARCHAR(2048) NULL,
+  output_lrc_url VARCHAR(2048) NULL,
+  output_srt_url VARCHAR(2048) NULL,
+  output_vtt_url VARCHAR(2048) NULL,
+  output_json_url VARCHAR(2048) NULL,
+  error_summary VARCHAR(1000) NULL,
+  started_at DATETIME NULL,
+  completed_at DATETIME NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_ai_processing_jobs_task (ai_task_id),
+  KEY idx_ai_jobs_media_status (media_item_id, status),
+  CONSTRAINT fk_ai_jobs_media
+    FOREIGN KEY (media_item_id) REFERENCES media_items (id)
+    ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

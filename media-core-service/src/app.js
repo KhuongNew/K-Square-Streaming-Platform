@@ -1,0 +1,31 @@
+require('dotenv').config();
+
+const express = require('express');
+const cors = require('cors');
+const helmet = require('helmet');
+const morgan = require('morgan');
+
+const mediaRoutes = require('./routes/media.routes');
+const { errorHandler, notFoundHandler } = require('./middlewares/error.middleware');
+
+const app = express();
+
+app.use(helmet());
+app.use(cors());
+app.use(express.json({ limit: '1mb' }));
+app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
+
+app.get('/health', (req, res) => {
+  res.json({
+    status: 'ok',
+    service: 'media-core-service',
+    timestamp: new Date().toISOString()
+  });
+});
+
+app.use('/api/media', mediaRoutes);
+
+app.use(notFoundHandler);
+app.use(errorHandler);
+
+module.exports = app;
