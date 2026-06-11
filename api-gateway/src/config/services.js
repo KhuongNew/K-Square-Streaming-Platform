@@ -12,5 +12,8 @@ module.exports = {
   mediaCoreServiceUrl: normalizeUrl(
     process.env.MEDIA_CORE_SERVICE_URL || 'http://localhost:4002'
   ),
+  paymentServiceUrl: normalizeUrl(
+    process.env.PAYMENT_SERVICE_URL || 'http://localhost:4003'
+  ),
   proxyTimeoutMs: positiveInteger(process.env.PROXY_TIMEOUT_MS, 30000)
 };
