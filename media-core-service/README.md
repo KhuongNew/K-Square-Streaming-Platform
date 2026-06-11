@@ -83,6 +83,19 @@ statement. This migration is intended to run once after P3. Running it again
 results in the same column definition, but migration history should still treat
 it as a one-time upgrade.
 
+Then run the P4.2 migration once to store the requested output formats with
+each local AI job:
+
+```powershell
+Get-Content -Raw media-core-service/database/migrations/002-add-requested-outputs-to-ai-processing-jobs.sql |
+  docker compose exec -T mysql mysql -uroot -pksquare_dev_root
+```
+
+```bash
+docker compose exec -T mysql mysql -uroot -pksquare_dev_root \
+  < media-core-service/database/migrations/002-add-requested-outputs-to-ai-processing-jobs.sql
+```
+
 Do not reset the MySQL volume merely to apply this migration. Resetting the
 volume deletes local media and auth data; only reset when that data can be
 discarded.
@@ -93,6 +106,17 @@ discarded.
 It creates platform job metadata, stores the external AI task ID, route, status,
 progress, and output paths, and creates lyrics/subtitle track metadata when the
 AI response already contains completed output files.
+
+The handoff and sync flow is:
+
+1. Media core creates a local `PENDING` job with requested output formats.
+2. It submits form fields `audio_path`, `title`, `requested_outputs`, and
+   `profile` to `POST /api/ai-media/lyrics/jobs`.
+3. It stores the returned `task_id`, status, route, progress, and output paths.
+4. A sync request reads `GET /api/ai-media/lyrics/jobs/{task_id}`.
+5. When completed, sync also reads
+   `GET /api/ai-media/lyrics/jobs/{task_id}/result`.
+6. Output paths are idempotently mapped into media-core track metadata.
 
 The default AI API assumption comes from the existing AI service contract:
 
@@ -123,6 +147,8 @@ upload, and path sharing between containers are not implemented yet.
 | `DELETE` | `/api/media/:id` | Soft-delete media metadata |
 | `POST` | `/api/media/:id/lyrics/generate` | Start an AI lyrics/subtitle job |
 | `GET` | `/api/media/:id/ai-jobs` | List platform AI job metadata |
+| `GET` | `/api/media/:id/ai-jobs/:jobId` | Read local job metadata without calling AI |
+| `GET` | `/api/media/:id/ai-jobs/:jobId/sync` | Fetch AI status/result and update local metadata |
 | `GET` | `/api/media/:id/lyrics` | List active lyrics metadata |
 | `GET` | `/api/media/:id/subtitles` | List active subtitle metadata |
 
@@ -176,6 +202,39 @@ curl -X POST http://localhost:4002/api/media/1/lyrics/generate \
 
 `audioPath` is translated to the existing AI service form field `audio_path`.
 
+### Run Both Services Locally
+
+Start `ai-media-service` from its directory:
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn ai_lyric_system.api_server.main_api:app --reload --port 8000
+```
+
+In another terminal, start media core:
+
+```powershell
+cd media-core-service
+npm start
+```
+
+The `audioPath` must resolve to a file visible from the AI service's working
+directory or filesystem. HTTP upload/download and automatic file transfer
+between the services are not implemented.
+
+### Read and Sync a Job
+
+The generate response contains the local job ID under `data.job.id`.
+
+```bash
+curl http://localhost:4002/api/media/1/ai-jobs/1
+curl http://localhost:4002/api/media/1/ai-jobs/1/sync
+```
+
+Repeated sync is idempotent for output metadata. LRC paths map to
+`lyrics_tracks`; SRT, VTT, and JSON paths map to `subtitle_tracks`. Records
+store only metadata and paths with source `AI`, never full lyrics or subtitle
+content.
+
 The current AI contract does not expose a cache-bypass option, so
 `forceRegenerate: true` returns `409` rather than claiming regeneration.
 
@@ -185,5 +244,5 @@ public deployment.
 
 This foundation submits jobs through the existing
 `POST /api/ai-media/lyrics/jobs` contract. Upload, remote audio fetching,
-streaming, authentication, background status synchronization, and full
-artifact lifecycle management remain out of scope.
+streaming, authentication, automatic polling, and full artifact lifecycle
+management remain out of scope.

@@ -15,6 +15,14 @@ function validateMediaId(value) {
   return id;
 }
 
+function validateJobId(value) {
+  const id = Number(value);
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    throw createValidationError('Job id must be a positive integer');
+  }
+  return id;
+}
+
 function optionalString(value, field, maxLength) {
   if (value === undefined || value === null || value === '') {
     return null;
@@ -78,5 +86,6 @@ function validateGenerateLyricsPayload(payload) {
 
 module.exports = {
   validateMediaId,
+  validateJobId,
   validateGenerateLyricsPayload
 };

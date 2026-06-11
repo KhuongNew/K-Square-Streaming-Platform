@@ -96,6 +96,16 @@ async function createLyricsJob(payload) {
   });
 }
 
+async function getLyricsJobStatus(taskId) {
+  return request(`/api/ai-media/lyrics/jobs/${encodeURIComponent(taskId)}`);
+}
+
+async function getLyricsJobResult(taskId) {
+  return request(`/api/ai-media/lyrics/jobs/${encodeURIComponent(taskId)}/result`);
+}
+
 module.exports = {
-  createLyricsJob
+  createLyricsJob,
+  getLyricsJobStatus,
+  getLyricsJobResult
 };

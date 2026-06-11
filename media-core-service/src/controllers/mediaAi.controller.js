@@ -18,6 +18,24 @@ async function listJobs(req, res, next) {
   }
 }
 
+async function getJob(req, res, next) {
+  try {
+    const job = await mediaAiService.getJob(req.params.id, req.params.jobId);
+    res.json({ data: { job } });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function syncJob(req, res, next) {
+  try {
+    const result = await mediaAiService.syncJob(req.params.id, req.params.jobId);
+    res.json({ data: result });
+  } catch (error) {
+    next(error);
+  }
+}
+
 async function listLyrics(req, res, next) {
   try {
     const lyrics = await mediaAiService.listLyrics(req.params.id);
@@ -39,6 +57,8 @@ async function listSubtitles(req, res, next) {
 module.exports = {
   generateLyrics,
   listJobs,
+  getJob,
+  syncJob,
   listLyrics,
   listSubtitles
 };

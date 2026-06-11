@@ -3,6 +3,7 @@ const mediaRepository = require('../repositories/media.repository');
 const mediaAiRepository = require('../repositories/mediaAi.repository');
 const {
   validateMediaId,
+  validateJobId,
   validateGenerateLyricsPayload
 } = require('../validators/mediaAi.validator');
 
@@ -103,16 +104,16 @@ async function persistTracks(mediaId, response) {
   }
 
   if (response.output_files.lrc) {
-    await mediaAiRepository.createLyricsTrack({
+    await mediaAiRepository.upsertLyricsTrack({
       mediaId,
       format: 'LRC',
       storageUrl: response.output_files.lrc
     });
   }
 
-  for (const format of ['srt', 'vtt']) {
+  for (const format of ['srt', 'vtt', 'json']) {
     if (response.output_files[format]) {
-      await mediaAiRepository.createSubtitleTrack({
+      await mediaAiRepository.upsertSubtitleTrack({
         mediaId,
         format: format.toUpperCase(),
         storageUrl: response.output_files[format]
@@ -137,7 +138,8 @@ async function generateLyrics(id, payload) {
   const audioPath = await resolveAudioInput(mediaId, value);
   const localJobId = await mediaAiRepository.createPendingJob({
     mediaId,
-    inputStorageUrl: audioPath
+    inputStorageUrl: audioPath,
+    requestedOutputs: value.outputFormats
   });
 
   try {
@@ -186,6 +188,84 @@ async function listJobs(id) {
   return mediaAiRepository.listJobsByMediaId(mediaId);
 }
 
+async function requireLocalJob(mediaId, jobId) {
+  const job = await mediaAiRepository.findJobById(jobId);
+  if (!job || Number(job.media_item_id) !== mediaId) {
+    throw createHttpError(404, 'AI processing job not found for this media item', 'AI_JOB_NOT_FOUND');
+  }
+  return job;
+}
+
+async function getJob(id, localJobId) {
+  const mediaId = validateMediaId(id);
+  const jobId = validateJobId(localJobId);
+  await requireMediaItem(mediaId);
+  return requireLocalJob(mediaId, jobId);
+}
+
+function normalizedAiMetadata(response) {
+  const status = AI_STATUSES.has(response.status) ? response.status : 'PROCESSING';
+  const responseRoute = response.route || response.selected_route;
+  return {
+    status,
+    routeType: AI_ROUTES.has(responseRoute) ? responseRoute : 'PENDING_ROUTE',
+    progress: normalizeProgress(response.progress),
+    outputFiles: response.output_files || {},
+    error: response.error || null
+  };
+}
+
+async function syncJob(id, localJobId) {
+  const mediaId = validateMediaId(id);
+  const jobId = validateJobId(localJobId);
+  await requireMediaItem(mediaId);
+  const job = await requireLocalJob(mediaId, jobId);
+
+  if (!job.ai_task_id) {
+    throw createHttpError(
+      409,
+      'Local AI job does not have an external task id',
+      'AI_TASK_ID_MISSING'
+    );
+  }
+
+  const statusResponse = await aiMediaClient.getLyricsJobStatus(job.ai_task_id);
+  let latestResponse = statusResponse;
+  if (statusResponse.status === 'COMPLETED') {
+    const resultResponse = await aiMediaClient.getLyricsJobResult(job.ai_task_id);
+    latestResponse = {
+      ...statusResponse,
+      ...resultResponse,
+      output_files: resultResponse.output_files || statusResponse.output_files || {}
+    };
+  }
+
+  const metadata = normalizedAiMetadata(latestResponse);
+  await mediaAiRepository.updateJob(jobId, {
+    aiTaskId: job.ai_task_id,
+    routeType: metadata.routeType,
+    status: metadata.status,
+    progressPercent: metadata.progress,
+    ...outputPaths(latestResponse),
+    errorSummary: metadata.error
+  });
+  await persistTracks(mediaId, {
+    status: metadata.status,
+    output_files: metadata.outputFiles
+  });
+
+  return {
+    job: await mediaAiRepository.findJobById(jobId),
+    aiResponse: {
+      taskId: job.ai_task_id,
+      status: metadata.status,
+      route: metadata.routeType === 'PENDING_ROUTE' ? null : metadata.routeType,
+      progress: metadata.progress,
+      outputFiles: metadata.outputFiles
+    }
+  };
+}
+
 async function listLyrics(id) {
   const mediaId = validateMediaId(id);
   await requireMediaItem(mediaId);
@@ -201,6 +281,8 @@ async function listSubtitles(id) {
 module.exports = {
   generateLyrics,
   listJobs,
+  getJob,
+  syncJob,
   listLyrics,
   listSubtitles
 };

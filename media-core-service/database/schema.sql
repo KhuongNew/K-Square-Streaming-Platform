@@ -240,6 +240,7 @@ CREATE TABLE IF NOT EXISTS ai_processing_jobs (
   route_type ENUM('PENDING_ROUTE', 'DIRECT_LRC', 'ALIGN_EXTERNAL_LYRICS', 'AI_ONLY') NOT NULL DEFAULT 'PENDING_ROUTE',
   status ENUM('PENDING', 'QUEUED', 'PROCESSING', 'COMPLETED', 'FAILED', 'CANCELLED') NOT NULL DEFAULT 'PENDING',
   progress_percent DECIMAL(5,2) NOT NULL DEFAULT 0,
+  requested_outputs JSON NULL,
   requested_by_user_id BIGINT UNSIGNED NULL COMMENT 'Logical auth-service user ID; no cross-database foreign key',
   input_storage_url VARCHAR(2048) NULL,
   output_lrc_url VARCHAR(2048) NULL,

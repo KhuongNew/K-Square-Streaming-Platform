@@ -6,6 +6,8 @@ const router = express.Router();
 
 router.post('/:id/lyrics/generate', mediaAiController.generateLyrics);
 router.get('/:id/ai-jobs', mediaAiController.listJobs);
+router.get('/:id/ai-jobs/:jobId/sync', mediaAiController.syncJob);
+router.get('/:id/ai-jobs/:jobId', mediaAiController.getJob);
 router.get('/:id/lyrics', mediaAiController.listLyrics);
 router.get('/:id/subtitles', mediaAiController.listSubtitles);
 
