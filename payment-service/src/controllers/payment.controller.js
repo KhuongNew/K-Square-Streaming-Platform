@@ -1,0 +1,64 @@
+const paymentService = require('../services/payment.service');
+
+async function listPlans(req, res, next) {
+  try {
+    const plans = await paymentService.listPlans();
+    res.json({ data: { plans } });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function createOrder(req, res, next) {
+  try {
+    const result = await paymentService.createOrder(req.body);
+    res.status(201).json({ data: result });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function getOrder(req, res, next) {
+  try {
+    const order = await paymentService.getOrder(req.params.id);
+    res.json({ data: { order } });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function mockSuccess(req, res, next) {
+  try {
+    const result = await paymentService.completeMockOrder(req.params.id);
+    res.json({ data: result });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function mockFail(req, res, next) {
+  try {
+    const result = await paymentService.failMockOrder(req.params.id);
+    res.json({ data: result });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function getUserSubscription(req, res, next) {
+  try {
+    const subscription = await paymentService.getActiveSubscription(req.params.userId);
+    res.json({ data: { subscription } });
+  } catch (error) {
+    next(error);
+  }
+}
+
+module.exports = {
+  listPlans,
+  createOrder,
+  getOrder,
+  mockSuccess,
+  mockFail,
+  getUserSubscription
+};
