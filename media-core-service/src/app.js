@@ -6,6 +6,7 @@ const helmet = require('helmet');
 const morgan = require('morgan');
 
 const mediaRoutes = require('./routes/media.routes');
+const mediaAiRoutes = require('./routes/mediaAi.routes');
 const { errorHandler, notFoundHandler } = require('./middlewares/error.middleware');
 
 const app = express();
@@ -24,6 +25,7 @@ app.get('/health', (req, res) => {
 });
 
 app.use('/api/media', mediaRoutes);
+app.use('/api/media', mediaAiRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

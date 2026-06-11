@@ -1,0 +1,174 @@
+const pool = require('../config/db');
+
+async function findMediaFileById(mediaId, mediaFileId) {
+  const [rows] = await pool.execute(
+    `SELECT id, media_item_id, storage_type, storage_url, is_default
+     FROM media_files
+     WHERE id = ? AND media_item_id = ?
+     LIMIT 1`,
+    [mediaFileId, mediaId]
+  );
+  return rows[0] || null;
+}
+
+async function findDefaultMediaFile(mediaId) {
+  const [rows] = await pool.execute(
+    `SELECT id, media_item_id, storage_type, storage_url, is_default
+     FROM media_files
+     WHERE media_item_id = ?
+     ORDER BY is_default DESC, quality = 'ORIGINAL' DESC, id ASC
+     LIMIT 1`,
+    [mediaId]
+  );
+  return rows[0] || null;
+}
+
+async function createPendingJob({ mediaId, inputStorageUrl }) {
+  const [result] = await pool.execute(
+    `INSERT INTO ai_processing_jobs (
+       media_item_id, route_type, status, progress_percent, input_storage_url
+     ) VALUES (?, 'PENDING_ROUTE', 'PENDING', 0, ?)`,
+    [mediaId, inputStorageUrl]
+  );
+  return result.insertId;
+}
+
+async function updateJob(id, values) {
+  await pool.execute(
+    `UPDATE ai_processing_jobs
+     SET ai_task_id = ?,
+         route_type = ?,
+         status = ?,
+         progress_percent = ?,
+         output_lrc_url = ?,
+         output_srt_url = ?,
+         output_vtt_url = ?,
+         output_json_url = ?,
+         error_summary = ?,
+         started_at = COALESCE(started_at, CURRENT_TIMESTAMP),
+         completed_at = CASE WHEN ? IN ('COMPLETED', 'FAILED', 'CANCELLED')
+           THEN CURRENT_TIMESTAMP ELSE completed_at END
+     WHERE id = ?`,
+    [
+      values.aiTaskId,
+      values.routeType,
+      values.status,
+      values.progressPercent,
+      values.outputLrcUrl,
+      values.outputSrtUrl,
+      values.outputVttUrl,
+      values.outputJsonUrl,
+      values.errorSummary,
+      values.status,
+      id
+    ]
+  );
+}
+
+async function markJobFailed(id, errorSummary) {
+  await pool.execute(
+    `UPDATE ai_processing_jobs
+     SET status = 'FAILED',
+         progress_percent = 100,
+         error_summary = ?,
+         completed_at = CURRENT_TIMESTAMP
+     WHERE id = ?`,
+    [String(errorSummary || 'AI request failed').slice(0, 1000), id]
+  );
+}
+
+async function findJobById(id) {
+  const [rows] = await pool.execute(
+    `SELECT id, media_item_id, ai_task_id, route_type, status, progress_percent,
+            input_storage_url, output_lrc_url, output_srt_url, output_vtt_url,
+            output_json_url, error_summary, started_at, completed_at,
+            created_at, updated_at
+     FROM ai_processing_jobs
+     WHERE id = ?
+     LIMIT 1`,
+    [id]
+  );
+  return rows[0] || null;
+}
+
+async function listJobsByMediaId(mediaId) {
+  const [rows] = await pool.execute(
+    `SELECT id, media_item_id, ai_task_id, route_type, status, progress_percent,
+            input_storage_url, output_lrc_url, output_srt_url, output_vtt_url,
+            output_json_url, error_summary, started_at, completed_at,
+            created_at, updated_at
+     FROM ai_processing_jobs
+     WHERE media_item_id = ?
+     ORDER BY created_at DESC`,
+    [mediaId]
+  );
+  return rows;
+}
+
+async function nextTrackVersion(table, mediaId, format) {
+  const [rows] = await pool.execute(
+    `SELECT COALESCE(MAX(version), 0) + 1 AS next_version
+     FROM ${table}
+     WHERE media_item_id = ? AND format = ?`,
+    [mediaId, format]
+  );
+  return rows[0].next_version;
+}
+
+async function createLyricsTrack({ mediaId, format, storageUrl }) {
+  const version = await nextTrackVersion('lyrics_tracks', mediaId, format);
+  await pool.execute(
+    `INSERT INTO lyrics_tracks (
+       media_item_id, language_code, format, source, storage_url, version, status
+     ) VALUES (?, 'und', ?, 'AI', ?, ?, 'ACTIVE')`,
+    [mediaId, format, storageUrl, version]
+  );
+}
+
+async function createSubtitleTrack({ mediaId, format, storageUrl }) {
+  const version = await nextTrackVersion('subtitle_tracks', mediaId, format);
+  await pool.execute(
+    `INSERT INTO subtitle_tracks (
+       media_item_id, language_code, format, source, storage_url, version, status
+     ) VALUES (?, 'und', ?, 'AI', ?, ?, 'ACTIVE')`,
+    [mediaId, format, storageUrl, version]
+  );
+}
+
+async function listLyricsByMediaId(mediaId) {
+  const [rows] = await pool.execute(
+    `SELECT id, media_item_id, language_code, format, source, storage_url,
+            version, status, created_at, updated_at
+     FROM lyrics_tracks
+     WHERE media_item_id = ? AND status = 'ACTIVE'
+     ORDER BY language_code, version DESC`,
+    [mediaId]
+  );
+  return rows;
+}
+
+async function listSubtitlesByMediaId(mediaId) {
+  const [rows] = await pool.execute(
+    `SELECT id, media_item_id, language_code, format, source, storage_url,
+            version, status, created_at, updated_at
+     FROM subtitle_tracks
+     WHERE media_item_id = ? AND status = 'ACTIVE'
+     ORDER BY language_code, version DESC`,
+    [mediaId]
+  );
+  return rows;
+}
+
+module.exports = {
+  findMediaFileById,
+  findDefaultMediaFile,
+  createPendingJob,
+  updateJob,
+  markJobFailed,
+  findJobById,
+  listJobsByMediaId,
+  createLyricsTrack,
+  createSubtitleTrack,
+  listLyricsByMediaId,
+  listSubtitlesByMediaId
+};

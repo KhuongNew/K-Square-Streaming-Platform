@@ -1,0 +1,101 @@
+function isIntegrationEnabled() {
+  return String(process.env.AI_MEDIA_INTEGRATION_ENABLED || 'true').toLowerCase() === 'true';
+}
+
+function createClientError(statusCode, message, code, details) {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  error.code = code;
+  if (details !== undefined) {
+    error.details = details;
+  }
+  return error;
+}
+
+function getConfig() {
+  const baseUrl = (process.env.AI_MEDIA_SERVICE_URL || 'http://localhost:8000').replace(/\/+$/, '');
+  const timeoutMs = Number(process.env.AI_MEDIA_SERVICE_TIMEOUT_MS || 30000);
+
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+    throw createClientError(
+      500,
+      'AI media service timeout configuration is invalid',
+      'AI_MEDIA_CONFIG_ERROR'
+    );
+  }
+
+  return { baseUrl, timeoutMs };
+}
+
+async function request(path, options = {}) {
+  if (!isIntegrationEnabled()) {
+    throw createClientError(
+      503,
+      'AI media integration is disabled',
+      'AI_MEDIA_INTEGRATION_DISABLED'
+    );
+  }
+
+  const { baseUrl, timeoutMs } = getConfig();
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const response = await fetch(`${baseUrl}${path}`, {
+      ...options,
+      signal: controller.signal
+    });
+    const contentType = response.headers.get('content-type') || '';
+    const body = contentType.includes('application/json')
+      ? await response.json()
+      : await response.text();
+
+    if (!response.ok) {
+      const details = body && typeof body === 'object' ? body.detail || body : body;
+      throw createClientError(
+        response.status >= 500 ? 502 : response.status,
+        'AI media service rejected the request',
+        'AI_MEDIA_REQUEST_FAILED',
+        details
+      );
+    }
+
+    return body;
+  } catch (error) {
+    if (error.code === 'AI_MEDIA_REQUEST_FAILED') {
+      throw error;
+    }
+    if (error.name === 'AbortError') {
+      throw createClientError(504, 'AI media service request timed out', 'AI_MEDIA_TIMEOUT');
+    }
+    throw createClientError(
+      502,
+      'AI media service is unavailable',
+      'AI_MEDIA_UNAVAILABLE',
+      error.message
+    );
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function createLyricsJob(payload) {
+  const form = new URLSearchParams();
+  form.set('audio_path', payload.audioPath);
+  form.set('title', payload.title);
+  form.set('requested_outputs', payload.outputFormats.join(','));
+  form.set('profile', payload.sourcePreference);
+  form.set('cache_hit', 'false');
+
+  return request('/api/ai-media/lyrics/jobs', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded'
+    },
+    body: form
+  });
+}
+
+module.exports = {
+  createLyricsJob
+};

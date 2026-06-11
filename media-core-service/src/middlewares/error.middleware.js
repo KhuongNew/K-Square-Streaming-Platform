@@ -31,6 +31,10 @@ function errorHandler(error, req, res, next) {
     }
   };
 
+  if (error.details !== undefined) {
+    response.error.details = error.details;
+  }
+
   if (process.env.NODE_ENV !== 'production' && error.stack) {
     response.error.stack = error.stack;
   }

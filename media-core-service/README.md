@@ -13,7 +13,7 @@ This service owns:
 - artists, albums, and genres
 - playlists, favorites, saved playlists, and play history
 - lyrics and subtitle metadata plus external storage paths
-- platform-side metadata for future AI processing jobs
+- platform-side metadata and orchestration references for AI processing jobs
 
 This service must not handle user credentials, JWT issuance, payment
 transactions, search indexes, or AI model execution. User IDs are logical
@@ -38,7 +38,9 @@ Start the root Docker MySQL service:
 docker compose up -d mysql
 ```
 
-Import the media-owned schema from the repository root.
+### Fresh Database
+
+Import the complete media-owned schema from the repository root:
 
 PowerShell:
 
@@ -57,6 +59,58 @@ docker compose exec -T mysql mysql -uroot -pksquare_dev_root \
 The schema stores lyrics/subtitle content outside MySQL and keeps only metadata
 and storage URLs.
 
+### Upgrade an Existing P3 Database
+
+Run the P4.1 migration once to extend `ai_processing_jobs.route_type` with
+`PENDING_ROUTE`.
+
+PowerShell:
+
+```powershell
+Get-Content -Raw media-core-service/database/migrations/001-add-pending-route-to-ai-processing-jobs.sql |
+  docker compose exec -T mysql mysql -uroot -pksquare_dev_root
+```
+
+Bash:
+
+```bash
+docker compose exec -T mysql mysql -uroot -pksquare_dev_root \
+  < media-core-service/database/migrations/001-add-pending-route-to-ai-processing-jobs.sql
+```
+
+MySQL enum alteration is not conditionally idempotent in a simple portable SQL
+statement. This migration is intended to run once after P3. Running it again
+results in the same column definition, but migration history should still treat
+it as a one-time upgrade.
+
+Do not reset the MySQL volume merely to apply this migration. Resetting the
+volume deletes local media and auth data; only reset when that data can be
+discarded.
+
+## AI Media Integration
+
+`media-core-service` calls `ai-media-service`; it does not execute AI models.
+It creates platform job metadata, stores the external AI task ID, route, status,
+progress, and output paths, and creates lyrics/subtitle track metadata when the
+AI response already contains completed output files.
+
+The default AI API assumption comes from the existing AI service contract:
+
+```env
+AI_MEDIA_SERVICE_URL=http://localhost:8000
+AI_MEDIA_SERVICE_TIMEOUT_MS=30000
+AI_MEDIA_INTEGRATION_ENABLED=true
+```
+
+The current AI endpoint accepts a filesystem `audio_path`, not a downloadable
+HTTP URL. The media-core request field is therefore `audioPath`, and its value
+must be visible to the `ai-media-service` process. `audioUrl` remains a
+backward-compatible alias only when its value is not an HTTP URL.
+
+An `audioUrl` beginning with `http://` or `https://` returns
+`409 HTTP_AUDIO_URL_NOT_SUPPORTED`. Object storage, remote URL download,
+upload, and path sharing between containers are not implemented yet.
+
 ## Endpoints
 
 | Method | Path | Description |
@@ -67,6 +121,10 @@ and storage URLs.
 | `POST` | `/api/media` | Create basic media metadata |
 | `PUT` | `/api/media/:id` | Update basic media metadata |
 | `DELETE` | `/api/media/:id` | Soft-delete media metadata |
+| `POST` | `/api/media/:id/lyrics/generate` | Start an AI lyrics/subtitle job |
+| `GET` | `/api/media/:id/ai-jobs` | List platform AI job metadata |
+| `GET` | `/api/media/:id/lyrics` | List active lyrics metadata |
+| `GET` | `/api/media/:id/subtitles` | List active subtitle metadata |
 
 List filters include `type`, `q`, `limit`, and `offset`.
 
@@ -98,10 +156,34 @@ curl -X PUT http://localhost:4002/api/media/1 \
 curl -X DELETE http://localhost:4002/api/media/1
 ```
 
+### Generate Lyrics Example
+
+Using a registered local media file:
+
+```bash
+curl -X POST http://localhost:4002/api/media/1/lyrics/generate \
+  -H "Content-Type: application/json" \
+  -d "{\"mediaFileId\":1,\"sourcePreference\":\"quality\",\"outputFormats\":[\"lrc\",\"srt\",\"vtt\",\"json\"]}"
+```
+
+Using a shared local path visible to `ai-media-service`:
+
+```bash
+curl -X POST http://localhost:4002/api/media/1/lyrics/generate \
+  -H "Content-Type: application/json" \
+  -d "{\"audioPath\":\"input/song.mp3\",\"outputFormats\":[\"lrc\",\"srt\"]}"
+```
+
+`audioPath` is translated to the existing AI service form field `audio_path`.
+
+The current AI contract does not expose a cache-bypass option, so
+`forceRegenerate: true` returns `409` rather than claiming regeneration.
+
 Authentication and administrator authorization are intentionally deferred to
 the gateway/auth integration. These write endpoints must be protected before
 public deployment.
 
-AI integration is not implemented in this batch. Batch P4 will add
-`media-core-service` orchestration calls to `ai-media-service`; the current
-`ai_processing_jobs` table is metadata foundation only.
+This foundation submits jobs through the existing
+`POST /api/ai-media/lyrics/jobs` contract. Upload, remote audio fetching,
+streaming, authentication, background status synchronization, and full
+artifact lifecycle management remain out of scope.

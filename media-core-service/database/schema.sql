@@ -237,7 +237,7 @@ CREATE TABLE IF NOT EXISTS ai_processing_jobs (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   media_item_id BIGINT UNSIGNED NOT NULL,
   ai_task_id VARCHAR(100) NULL COMMENT 'Logical ai-media-service task ID; no cross-database foreign key',
-  route_type ENUM('DIRECT_LRC', 'ALIGN_EXTERNAL_LYRICS', 'AI_ONLY') NOT NULL,
+  route_type ENUM('PENDING_ROUTE', 'DIRECT_LRC', 'ALIGN_EXTERNAL_LYRICS', 'AI_ONLY') NOT NULL DEFAULT 'PENDING_ROUTE',
   status ENUM('PENDING', 'QUEUED', 'PROCESSING', 'COMPLETED', 'FAILED', 'CANCELLED') NOT NULL DEFAULT 'PENDING',
   progress_percent DECIMAL(5,2) NOT NULL DEFAULT 0,
   requested_by_user_id BIGINT UNSIGNED NULL COMMENT 'Logical auth-service user ID; no cross-database foreign key',
