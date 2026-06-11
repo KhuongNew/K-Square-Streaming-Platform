@@ -43,6 +43,7 @@ ai-media-service/*.sqlite
 ai-media-service/.env
 ai-media-service/.env.*
 !.env.example
+!auth-service/.env.docker.example
 !ai-media-service/.env.example
 
 # Logs / temp

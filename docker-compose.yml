@@ -1,6 +1,26 @@
-version: '3.8'
-
 services:
+  mysql:
+    image: mysql:8.4
+    container_name: k_square_mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ksquare_dev_root
+      TZ: UTC
+    ports:
+      - "3307:3306"
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./infra/mysql/init:/docker-entrypoint-initdb.d:ro
+
   redis:
     image: redis:alpine
     container_name: ai_lyric_redis
@@ -17,4 +37,6 @@ services:
       - redis_data:/data
 
 volumes:
+  mysql_data:
+    name: k_square_mysql_data
   redis_data:
