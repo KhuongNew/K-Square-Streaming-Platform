@@ -10,16 +10,29 @@ The root Compose stack runs the K-Square core web platform:
 - api-gateway
 - frontend
 
-`ai-media-service` is intentionally excluded. Its Python, FFmpeg,
-Whisper/Demucs, model, and optional GPU requirements will be handled by a
-separate optional Docker profile later. The existing local/manual AI workflow
-is unchanged. The pre-existing Redis container is retained under the `ai`
-profile and is not started by the core-stack command.
+`ai-media-service` is excluded from the default core stack and available
+through the optional `ai` profile. The existing local/manual AI workflow is
+unchanged. Redis is in the same profile and is not started by the core-stack
+command.
 
-To start that Redis container separately:
+Start the AI API and Redis:
 
 ```powershell
-docker compose --profile ai up -d redis
+docker compose --profile ai up --build ai-media-service redis
+```
+
+Redis uses host port `6379` by default. If another local project already uses
+that port, select another host port without changing the internal AI URL:
+
+```powershell
+$env:REDIS_HOST_PORT = "6380"
+docker compose --profile ai up -d ai-media-service redis
+```
+
+Start the entire core stack plus the AI profile:
+
+```powershell
+docker compose --profile ai up --build
 ```
 
 ## Start The Core Stack
@@ -53,6 +66,7 @@ docker compose up -d mysql
 | Payment Service | `http://localhost:4003` |
 | Search Service | `http://localhost:4004` |
 | Frontend | `http://localhost:5173` |
+| AI Media Service | `http://localhost:8000` with profile `ai` |
 | MySQL | `localhost:3307` |
 
 Inside the Compose network, services use `mysql:3306` and gateway downstream
@@ -165,7 +179,52 @@ docker compose logs api-gateway
 
 ## AI Integration
 
-Compose sets `AI_MEDIA_INTEGRATION_ENABLED=false` for media-core-service.
-AI endpoints therefore return the existing disabled-service response. Run
-`ai-media-service` manually and use the host-based media-core workflow when
-testing AI integration until the optional AI Docker profile is implemented.
+The default core stack sets `AI_MEDIA_INTEGRATION_ENABLED=false`, so media-core
+does not require the optional AI container.
+
+To enable media-core to call the AI service inside Compose, set overrides
+before starting the profile:
+
+```powershell
+$env:AI_MEDIA_INTEGRATION_ENABLED = "true"
+$env:AI_MEDIA_SERVICE_URL = "http://ai-media-service:8000"
+docker compose --profile ai up -d --build
+```
+
+Clear the shell overrides when returning to the default core-only workflow:
+
+```powershell
+Remove-Item Env:AI_MEDIA_INTEGRATION_ENABLED
+Remove-Item Env:AI_MEDIA_SERVICE_URL
+```
+
+The AI health endpoint is:
+
+```txt
+http://localhost:8000/api/ai-media/health
+```
+
+Runtime data persists in named volumes:
+
+```txt
+k_square_ai_media_inputs
+k_square_ai_media_outputs
+k_square_ai_media_cache
+```
+
+The cache volume stores SQLite metadata and any models downloaded explicitly
+at runtime. The Docker build installs Python packages but does not download
+Whisper or Demucs model weights.
+
+The image can still be large because the existing AI requirements include
+PyTorch and Demucs dependencies even though real processing is disabled by
+default.
+
+Safe profile defaults keep real Whisper, Demucs, and Celery async processing
+disabled. The first profile is CPU-only and does not include NVIDIA runtime or
+GPU configuration. GPU support and a dedicated Celery worker container are
+deferred. The existing worker command remains available for later use:
+
+```txt
+celery -A ai_lyric_system.ai_worker.celery_app worker --loglevel=info --pool=solo
+```

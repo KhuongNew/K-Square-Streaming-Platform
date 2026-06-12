@@ -45,6 +45,7 @@ ai-media-service/.env.*
 !.env.example
 !auth-service/.env.docker.example
 !ai-media-service/.env.example
+!ai-media-service/.env.docker.example
 
 # Logs / temp
 *.log

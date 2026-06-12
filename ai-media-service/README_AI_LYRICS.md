@@ -182,6 +182,81 @@ Windows notes:
 
 Run commands from the repository root unless noted.
 
+## Docker Profile
+
+The local virtual-environment workflow below remains supported. Docker is an
+optional CPU-first runtime and is not started by the default core Compose
+command.
+
+Build and start the FastAPI service with Redis:
+
+```powershell
+docker compose --profile ai up --build ai-media-service redis
+```
+
+Run it in the background:
+
+```powershell
+docker compose --profile ai up -d --build ai-media-service redis
+```
+
+If host port `6379` is already occupied, override only the published port.
+Container-to-container traffic remains `redis:6379`:
+
+```powershell
+$env:REDIS_HOST_PORT = "6380"
+docker compose --profile ai up -d ai-media-service redis
+```
+
+Verify the actual service health route:
+
+```powershell
+Invoke-RestMethod http://localhost:8000/api/ai-media/health
+```
+
+Docker settings are documented in `.env.docker.example`. Compose uses:
+
+```env
+REDIS_URL=redis://redis:6379/0
+AI_MEDIA_INPUT_DIR=/app/input
+AI_MEDIA_OUTPUT_DIR=/app/outputs
+AI_MEDIA_MODELS_DIR=/app/cache/models
+AI_MEDIA_DATABASE_PATH=/app/cache/local_transcripts.db
+ENABLE_REAL_WHISPER=false
+ENABLE_DEMUCS=false
+ENABLE_LYRICS_ASYNC=false
+```
+
+Inputs, outputs, and cache/SQLite metadata persist in named Docker volumes.
+Whisper and Demucs model weights are not downloaded during image build. Any
+explicit runtime download is stored in the cache volume.
+
+The image can still be large because the existing requirements include
+PyTorch and Demucs dependencies even while those processing paths are
+disabled.
+
+This profile does not configure GPU access. Demucs and real Whisper remain
+disabled by default, matching the existing safety behavior. A separate Celery
+worker container is deferred because synchronous lightweight API jobs are the
+current default; the existing manual worker command remains documented below.
+
+To connect Docker media-core-service to this container:
+
+```powershell
+$env:AI_MEDIA_INTEGRATION_ENABLED = "true"
+$env:AI_MEDIA_SERVICE_URL = "http://ai-media-service:8000"
+docker compose --profile ai up -d --build
+```
+
+If import or audio-library errors occur, inspect:
+
+```powershell
+docker compose --profile ai logs ai-media-service
+```
+
+The image includes FFmpeg, `libsndfile`, and the existing Python
+`requirements.txt`. It intentionally does not pre-warm models.
+
 ### Start API
 
 ```powershell
