@@ -1025,6 +1025,80 @@ a.search-result:hover {
   min-height: 230px;
 }
 
+.media-files-section {
+  margin-top: 30px;
+}
+
+.media-upload-form {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 14px;
+  margin-bottom: 22px;
+  padding: 18px;
+  background: #e8eeeb;
+  border: 1px solid #d0dbd6;
+}
+
+.upload-file-input input {
+  padding: 7px;
+  background: #fff;
+}
+
+.upload-file-input input::file-selector-button {
+  margin-right: 10px;
+  padding: 7px 10px;
+  color: #17221e;
+  background: #f4f7f5;
+  border: 1px solid #aebbb6;
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.media-file-list {
+  display: grid;
+  gap: 10px;
+}
+
+.media-file-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px;
+  padding: 14px;
+  background: #f8faf9;
+  border: 1px solid #d5dfdb;
+  border-radius: 6px;
+}
+
+.media-file-main {
+  display: grid;
+  min-width: 0;
+  gap: 7px;
+}
+
+.media-file-main > strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.media-file-main > span {
+  color: #62706b;
+  font-size: 0.84rem;
+}
+
+.media-file-actions {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.media-files-empty {
+  min-height: 170px;
+}
+
 @media (max-width: 900px) {
   .media-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1036,6 +1110,14 @@ a.search-result:hover {
 
   .payment-facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .media-upload-form {
+    grid-template-columns: 160px minmax(0, 1fr);
+  }
+
+  .media-upload-form .button {
+    grid-column: 1 / -1;
   }
 
   .detail-columns {
@@ -1112,6 +1194,14 @@ a.search-result:hover {
     grid-template-columns: 1fr;
   }
 
+  .media-upload-form {
+    grid-template-columns: 1fr;
+  }
+
+  .media-upload-form .button {
+    grid-column: auto;
+  }
+
   .page-heading,
   .footer-inner {
     align-items: flex-start;
@@ -1148,6 +1238,15 @@ a.search-result:hover {
 
   .search-result-cover {
     width: 100px;
+  }
+
+  .media-file-row {
+    grid-template-columns: 1fr;
+  }
+
+  .media-file-actions {
+    align-items: stretch;
+    flex-direction: column;
   }
 
   .button-row {

@@ -9,13 +9,14 @@ media metadata, and mock payment workflows. All backend requests go through
 - Register, log in, inspect the current local session, and log out.
 - Browse and filter public media records.
 - View media details, AI processing jobs, lyrics metadata, and subtitle metadata.
+- Upload, list, download, and delete local media files from media detail.
 - Start and synchronize development AI lyrics jobs using a filesystem `audioPath`.
 - Browse plans, create mock payment orders, and inspect active subscriptions.
 - Search indexed media by title, artist, album, or genre.
 - Keep an initial player state store for later playback work.
 
-Real VNPay/MoMo checkout, advanced search/recommendations, media upload,
-streaming playback, route protection, and the final player UI are not
+Real VNPay/MoMo checkout, advanced search/recommendations, production object
+storage, streaming playback, route protection, and the final player UI are not
 implemented. Access tokens and refresh tokens are stored in `localStorage` for
 the current foundation; automatic refresh and stronger browser token storage
 should be addressed in a later auth hardening batch.
@@ -102,6 +103,33 @@ GET /api/search/suggestions
 These are gateway paths at `VITE_API_BASE_URL`; the browser does not call
 search-service on port `4004` directly. Search data is a derived index and may
 be empty until documents are indexed.
+
+## Media File Upload
+
+Open a media item at `/media/:id` to use the Media Files section. It supports:
+
+- local audio and cover image upload
+- file metadata listing
+- downloads through the API gateway
+- file deletion
+
+The frontend calls only these gateway routes:
+
+```txt
+POST   /api/media/:id/files
+GET    /api/media/:id/files
+GET    /api/media/files/:fileId/download
+DELETE /api/media/:id/files/:fileId
+```
+
+Run `media-core-service` on port `4002`, `api-gateway` on port `4000`, and the
+frontend on port `5173`. Uploads use multipart fields `file` and `fileType`.
+Use a real MP3/WAV/FLAC/AAC/OGG file or JPEG/PNG/WebP image. Renaming a text
+file to `.mp3` does not provide a valid MIME type and should be rejected.
+
+This is a local storage foundation, not a final upload workflow. S3,
+Cloudinary, MinIO, CDN delivery, transcoding, HLS, and playback UI are not
+implemented.
 
 ## Routes
 

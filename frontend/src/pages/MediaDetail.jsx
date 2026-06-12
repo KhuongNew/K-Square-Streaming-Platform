@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 
 import ErrorState from '../components/ErrorState';
 import LoadingState from '../components/LoadingState';
+import { getMediaFileDownloadUrl } from '../services/mediaFileApi';
 import {
   generateLyrics,
   getMedia,
@@ -11,7 +12,13 @@ import {
   getMediaSubtitles,
   syncAiJob
 } from '../services/mediaApi';
-import { formatDate, formatDuration, labelFromEnum } from '../utils/formatters';
+import useMediaFileStore from '../store/mediaFileStore';
+import {
+  formatDate,
+  formatDuration,
+  formatFileSize,
+  labelFromEnum
+} from '../utils/formatters';
 
 const OUTPUT_FORMATS = ['lrc', 'srt', 'vtt', 'json'];
 
@@ -38,6 +45,17 @@ function MediaDetail() {
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState(null);
+  const [uploadFile, setUploadFile] = useState(null);
+  const [uploadType, setUploadType] = useState('AUDIO');
+  const [fileOperation, setFileOperation] = useState(null);
+  const mediaFiles = useMediaFileStore((state) => state.files);
+  const filesLoading = useMediaFileStore((state) => state.isLoading);
+  const isUploading = useMediaFileStore((state) => state.isUploading);
+  const filesError = useMediaFileStore((state) => state.error);
+  const fetchFiles = useMediaFileStore((state) => state.fetchFiles);
+  const uploadMediaFile = useMediaFileStore((state) => state.uploadFile);
+  const deleteMediaFile = useMediaFileStore((state) => state.deleteFile);
+  const clearFiles = useMediaFileStore((state) => state.clearFiles);
 
   const selectedJob = useMemo(
     () => data.jobs.find((job) => String(job.id) === String(selectedJobId)) || data.jobs[0] || null,
@@ -66,6 +84,11 @@ function MediaDetail() {
   useEffect(() => {
     loadDetail();
   }, [loadDetail]);
+
+  useEffect(() => {
+    fetchFiles(id).catch(() => {});
+    return clearFiles;
+  }, [clearFiles, fetchFiles, id]);
 
   function toggleFormat(format) {
     setOutputFormats((current) => (
@@ -128,6 +151,57 @@ function MediaDetail() {
     }
   }
 
+  async function handleFileUpload(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (!uploadFile) {
+      setFileOperation({ type: 'error', message: 'Choose a file to upload.' });
+      return;
+    }
+
+    setFileOperation(null);
+    try {
+      const uploaded = await uploadMediaFile(id, uploadFile, uploadType);
+      setUploadFile(null);
+      form.reset();
+      setUploadType('AUDIO');
+      setFileOperation({
+        type: 'success',
+        message: `${uploaded.original_name || 'File'} uploaded successfully.`
+      });
+    } catch (requestError) {
+      setFileOperation({
+        type: 'error',
+        code: requestError.code,
+        message: requestError.message
+      });
+    }
+  }
+
+  async function handleFileDelete(file) {
+    const confirmed = window.confirm(
+      `Delete ${file.original_name || `file #${file.id}`}?`
+    );
+    if (!confirmed) {
+      return;
+    }
+
+    setFileOperation(null);
+    try {
+      await deleteMediaFile(id, file.id);
+      setFileOperation({
+        type: 'success',
+        message: `${file.original_name || `File #${file.id}`} deleted.`
+      });
+    } catch (requestError) {
+      setFileOperation({
+        type: 'error',
+        code: requestError.code,
+        message: requestError.message
+      });
+    }
+  }
+
   if (loading) {
     return <div className="page"><LoadingState label="Loading media details..." /></div>;
   }
@@ -162,6 +236,97 @@ function MediaDetail() {
             <div><dt>Status</dt><dd>{labelFromEnum(media.status)}</dd></div>
           </dl>
         </div>
+      </section>
+
+      <section className="content-section media-files-section" aria-labelledby="media-files-title">
+        <div className="section-heading section-heading-row">
+          <div>
+            <p className="eyebrow">Local storage foundation</p>
+            <h2 id="media-files-title">Media Files</h2>
+          </div>
+          <span>{mediaFiles.length}</span>
+        </div>
+
+        <form className="media-upload-form" onSubmit={handleFileUpload}>
+          <label>
+            File type
+            <select
+              value={uploadType}
+              onChange={(event) => setUploadType(event.target.value)}
+              disabled={isUploading}
+            >
+              <option value="AUDIO">Audio</option>
+              <option value="COVER_IMAGE">Cover image</option>
+            </select>
+          </label>
+          <label className="upload-file-input">
+            Local file
+            <input
+              type="file"
+              accept={uploadType === 'AUDIO'
+                ? 'audio/mpeg,audio/wav,audio/x-wav,audio/flac,audio/mp4,audio/aac,audio/ogg'
+                : 'image/jpeg,image/png,image/webp'}
+              onChange={(event) => setUploadFile(event.target.files?.[0] || null)}
+              disabled={isUploading}
+              required
+            />
+          </label>
+          <button className="button button-primary" type="submit" disabled={isUploading}>
+            {isUploading ? 'Uploading...' : 'Upload file'}
+          </button>
+        </form>
+
+        {fileOperation && (
+          <div className={`operation-result ${fileOperation.type}`} role="status">
+            <strong>{fileOperation.code || (fileOperation.type === 'success' ? 'File operation complete' : 'File operation failed')}</strong>
+            <p>{fileOperation.message}</p>
+          </div>
+        )}
+
+        {filesLoading && mediaFiles.length === 0 && <LoadingState label="Loading media files..." />}
+        {!filesLoading && filesError && mediaFiles.length === 0 && (
+          <ErrorState error={filesError} onRetry={() => fetchFiles(id).catch(() => {})} />
+        )}
+        {!filesLoading && !filesError && mediaFiles.length === 0 && (
+          <div className="empty-state media-files-empty">
+            <div>
+              <h2>No uploaded files</h2>
+              <p>Upload an audio file or cover image for this media item.</p>
+            </div>
+          </div>
+        )}
+        {mediaFiles.length > 0 && (
+          <div className="media-file-list">
+            {mediaFiles.map((file) => (
+              <article className="media-file-row" key={file.id}>
+                <div className="media-file-main">
+                  <div className="tag-row">
+                    <span className="tag">{labelFromEnum(file.file_type)}</span>
+                    <span className="tag tag-neutral">{labelFromEnum(file.status)}</span>
+                  </div>
+                  <strong title={file.original_name}>{file.original_name || `File #${file.id}`}</strong>
+                  <span>{file.mime_type} · {formatFileSize(file.size_bytes)}</span>
+                </div>
+                <div className="media-file-actions">
+                  <a
+                    className="button button-secondary button-small"
+                    href={getMediaFileDownloadUrl(file.id)}
+                  >
+                    Download
+                  </a>
+                  <button
+                    className="button button-danger button-small"
+                    type="button"
+                    disabled={filesLoading || isUploading}
+                    onClick={() => handleFileDelete(file)}
+                  >
+                    Delete
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
       </section>
 
       <div className="detail-columns">
