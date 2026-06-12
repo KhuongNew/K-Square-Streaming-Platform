@@ -179,6 +179,22 @@ docker compose exec -T mysql mysql -uroot -pksquare_dev_root auth_db `
 Log in again after changing roles because the JWT stores its role claims at
 issue time.
 
+The same ADMIN token can call the catalog management API through the gateway:
+
+```powershell
+$headers = @{ Authorization = "Bearer $adminAccessToken" }
+
+Invoke-RestMethod `
+  -Uri "http://localhost:4000/api/admin/media?status=ACTIVE" `
+  -Headers $headers |
+  ConvertTo-Json -Depth 10
+```
+
+Admin endpoints cover media, artists, albums, and genres under `/api/admin`.
+Media relation updates and taxonomy changes trigger best-effort synchronization
+to search-service. Public `/api/media` and `/api/search` reads remain
+unchanged.
+
 ## Uploaded Media
 
 Media uploads are stored in the named volume:

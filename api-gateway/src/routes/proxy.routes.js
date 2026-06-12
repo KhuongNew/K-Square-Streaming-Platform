@@ -131,6 +131,17 @@ router.post('/api/media/:id/files', ...requireAdmin);
 router.delete('/api/media/:id/files/:fileId', ...requireAdmin);
 router.post('/api/media/:id/lyrics/generate', ...requireAdmin);
 
+router.use('/api/admin', ...requireAdmin);
+
+router.use(
+  '/api/admin',
+  createServiceProxy({
+    target: mediaCoreServiceUrl,
+    serviceName: 'media-core-service',
+    pathRewrite: (path) => restoreApiPrefix('/api/admin', path)
+  })
+);
+
 router.use(
   '/api/media',
   createServiceProxy({

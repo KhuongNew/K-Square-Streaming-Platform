@@ -188,8 +188,72 @@ Create/update/delete responses include:
 
 Possible statuses are `SYNCED`, `SKIPPED`, and `FAILED`. Failures are logged
 by media-core-service and returned as a warning while the media operation
-still succeeds. Artist, album, and genre names are currently sent as empty
-metadata until richer catalog joins are added.
+still succeeds. Admin media updates include current artist, album, and genre
+names in the derived search document. Non-public or non-active media is
+removed from the search index.
+
+## Admin Content Management
+
+Admin routes are internal media-core APIs exposed through API Gateway. The
+gateway requires a valid JWT containing the `ADMIN` role.
+
+```txt
+GET    /api/admin/media
+POST   /api/admin/media
+GET    /api/admin/media/:id
+PUT    /api/admin/media/:id
+DELETE /api/admin/media/:id
+PATCH  /api/admin/media/:id/status
+PATCH  /api/admin/media/:id/visibility
+PATCH  /api/admin/media/:id/access-tier
+
+GET/POST             /api/admin/artists
+GET/PUT/DELETE       /api/admin/artists/:id
+GET/POST             /api/admin/albums
+GET/PUT/DELETE       /api/admin/albums/:id
+GET/POST             /api/admin/genres
+GET/PUT/DELETE       /api/admin/genres/:id
+```
+
+Media list filters are `q`, `status`, `visibility`, `mediaType`,
+`accessTier`, `limit`, and `offset`. Artist and genre lists support `q`,
+`limit`, and `offset`; album lists additionally support `artistId`.
+
+Media create/update accepts `albumId`, `artistIds`, and `genreIds`. Relation
+replacement is transactional. Artist credits use `PRIMARY` in this
+foundation. The schema status values are `DRAFT`, `PROCESSING`, `ACTIVE`,
+`DISABLED`, and `DELETED`; use `DISABLED` as the archive-like state.
+
+Artists, albums, and genres do not have status columns, so their DELETE
+operations use the schema's existing hard-delete behavior. Foreign keys
+remove junction rows or set media album references to null. Related media is
+then re-indexed.
+
+Example:
+
+```powershell
+$headers = @{ Authorization = "Bearer $adminAccessToken" }
+
+$artist = Invoke-RestMethod -Method Post `
+  -Uri http://localhost:4000/api/admin/artists `
+  -Headers $headers `
+  -ContentType application/json `
+  -Body '{"name":"Demo Artist","slug":"demo-artist"}'
+
+$genre = Invoke-RestMethod -Method Post `
+  -Uri http://localhost:4000/api/admin/genres `
+  -Headers $headers `
+  -ContentType application/json `
+  -Body '{"name":"Pop","slug":"pop"}'
+
+Invoke-RestMethod -Method Put `
+  -Uri http://localhost:4000/api/admin/media/1 `
+  -Headers $headers `
+  -ContentType application/json `
+  -Body "{`"artistIds`":[$($artist.data.artist.id)],`"genreIds`":[$($genre.data.genre.id)]}"
+```
+
+The existing `/api/media` public read routes are unchanged.
 
 ## AI Media Integration
 

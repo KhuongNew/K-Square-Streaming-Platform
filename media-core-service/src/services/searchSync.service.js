@@ -6,9 +6,13 @@ function buildMediaDocument(mediaItem) {
     title: mediaItem.title,
     slug: mediaItem.slug,
     description: mediaItem.description || null,
-    artistNames: [],
-    albumName: null,
-    genreNames: [],
+    artistNames: Array.isArray(mediaItem.artists)
+      ? mediaItem.artists.map((artist) => artist.name)
+      : [],
+    albumName: mediaItem.album_title || null,
+    genreNames: Array.isArray(mediaItem.genres)
+      ? mediaItem.genres.map((genre) => genre.name)
+      : [],
     mediaType: mediaItem.media_type,
     visibility: mediaItem.visibility,
     status: mediaItem.status,
@@ -38,6 +42,10 @@ function failedResult(operation, mediaId, error) {
 async function syncMedia(mediaItem) {
   if (!searchClient.isSyncEnabled()) {
     return skippedResult();
+  }
+
+  if (mediaItem.status !== 'ACTIVE' || mediaItem.visibility !== 'PUBLIC') {
+    return removeMedia(mediaItem.id);
   }
 
   try {

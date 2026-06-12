@@ -104,6 +104,19 @@ DELETE /api/media/:id/files/:fileId
 POST   /api/media/:id/lyrics/generate
 ```
 
+The admin catalog API is also proxied to media-core-service and requires
+`ADMIN` for every method:
+
+```txt
+/api/admin/media/**
+/api/admin/artists/**
+/api/admin/albums/**
+/api/admin/genres/**
+```
+
+These routes manage media metadata and artist/album/genre catalog records.
+They do not change the public access rules for `/api/media` reads.
+
 Protected payment routes:
 
 ```txt
