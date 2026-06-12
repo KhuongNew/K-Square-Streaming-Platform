@@ -1,0 +1,74 @@
+const searchClient = require('../clients/search.client');
+
+function buildMediaDocument(mediaItem) {
+  return {
+    mediaItemId: Number(mediaItem.id),
+    title: mediaItem.title,
+    slug: mediaItem.slug,
+    description: mediaItem.description || null,
+    artistNames: [],
+    albumName: null,
+    genreNames: [],
+    mediaType: mediaItem.media_type,
+    visibility: mediaItem.visibility,
+    status: mediaItem.status,
+    accessTier: mediaItem.access_tier,
+    coverUrl: mediaItem.cover_url || null,
+    popularityScore: 0
+  };
+}
+
+function skippedResult() {
+  return {
+    status: 'SKIPPED',
+    warning: 'Search synchronization is disabled'
+  };
+}
+
+function failedResult(operation, mediaId, error) {
+  const warning = `${operation} search sync failed for media ${mediaId}: ${error.message}`;
+  console.warn(`[search-sync] ${warning}`);
+  return {
+    status: 'FAILED',
+    warning,
+    code: error.code || 'SEARCH_SYNC_FAILED'
+  };
+}
+
+async function syncMedia(mediaItem) {
+  if (!searchClient.isSyncEnabled()) {
+    return skippedResult();
+  }
+
+  try {
+    await searchClient.indexMedia(buildMediaDocument(mediaItem));
+    return {
+      status: 'SYNCED',
+      warning: null
+    };
+  } catch (error) {
+    return failedResult('Index', mediaItem.id, error);
+  }
+}
+
+async function removeMedia(mediaId) {
+  if (!searchClient.isSyncEnabled()) {
+    return skippedResult();
+  }
+
+  try {
+    await searchClient.deleteMedia(mediaId);
+    return {
+      status: 'SYNCED',
+      warning: null
+    };
+  } catch (error) {
+    return failedResult('Delete', mediaId, error);
+  }
+}
+
+module.exports = {
+  buildMediaDocument,
+  syncMedia,
+  removeMedia
+};

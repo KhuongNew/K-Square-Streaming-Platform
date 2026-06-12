@@ -20,8 +20,8 @@ async function getById(req, res, next) {
 
 async function create(req, res, next) {
   try {
-    const mediaItem = await mediaService.createMedia(req.body);
-    res.status(201).json({ data: { mediaItem } });
+    const result = await mediaService.createMedia(req.body);
+    res.status(201).json({ data: result });
   } catch (error) {
     next(error);
   }
@@ -29,8 +29,8 @@ async function create(req, res, next) {
 
 async function update(req, res, next) {
   try {
-    const mediaItem = await mediaService.updateMedia(req.params.id, req.body);
-    res.json({ data: { mediaItem } });
+    const result = await mediaService.updateMedia(req.params.id, req.body);
+    res.json({ data: result });
   } catch (error) {
     next(error);
   }
@@ -38,10 +38,11 @@ async function update(req, res, next) {
 
 async function remove(req, res, next) {
   try {
-    await mediaService.deleteMedia(req.params.id);
+    const searchSync = await mediaService.deleteMedia(req.params.id);
     res.json({
       data: {
-        message: 'Media item deleted successfully'
+        message: 'Media item deleted successfully',
+        searchSync
       }
     });
   } catch (error) {

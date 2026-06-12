@@ -1,4 +1,5 @@
 const mediaRepository = require('../repositories/media.repository');
+const searchSyncService = require('./searchSync.service');
 const {
   validateId,
   validateListQuery,
@@ -66,10 +67,16 @@ async function createMedia(payload) {
   const value = validateCreatePayload(payload);
   const slug = await createUniqueSlug(value.title, value.slug);
 
-  return mediaRepository.create({
+  const mediaItem = await mediaRepository.create({
     ...value,
     slug
   });
+  const searchSync = await searchSyncService.syncMedia(mediaItem);
+
+  return {
+    mediaItem,
+    searchSync
+  };
 }
 
 async function updateMedia(id, payload) {
@@ -94,7 +101,13 @@ async function updateMedia(id, payload) {
   }
 
   await mediaRepository.update(mediaId, value);
-  return mediaRepository.findById(mediaId);
+  const mediaItem = await mediaRepository.findById(mediaId);
+  const searchSync = await searchSyncService.syncMedia(mediaItem);
+
+  return {
+    mediaItem,
+    searchSync
+  };
 }
 
 async function deleteMedia(id) {
@@ -106,6 +119,7 @@ async function deleteMedia(id) {
   }
 
   await mediaRepository.softDelete(mediaId);
+  return searchSyncService.removeMedia(mediaId);
 }
 
 module.exports = {

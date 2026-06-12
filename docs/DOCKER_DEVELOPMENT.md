@@ -60,6 +60,11 @@ URLs use Compose service names. The frontend bundle deliberately uses
 `http://localhost:4000` because API calls are made by the host browser, not by
 the frontend container.
 
+Media core also uses the internal URL
+`http://search-service:4004` for best-effort search synchronization. Compose
+waits for search-service health before starting media-core-service. Search
+sync failures do not roll back media metadata changes.
+
 ## Database Initialization
 
 The MySQL container mounts the service-owned schema files directly:

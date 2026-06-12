@@ -16,10 +16,15 @@ This service owns:
 - playlists, favorites, saved playlists, and play history
 - lyrics and subtitle metadata plus external storage paths
 - platform-side metadata and orchestration references for AI processing jobs
+- best-effort synchronization of media metadata to the derived search index
 
 This service must not handle user credentials, JWT issuance, payment
 transactions, search indexes, or AI model execution. User IDs are logical
 references to `auth-service`; there are no cross-database foreign keys.
+
+`search-service` owns only derived search documents. Media core remains the
+source of truth and publishes create, update, and delete changes over the
+search service's internal HTTP indexing API.
 
 ## Local Setup
 
@@ -146,6 +151,46 @@ PUBLIC_MEDIA_BASE_URL=http://localhost:4002
 Local storage is a development foundation. S3, Cloudinary, Firebase Storage,
 MinIO, CDN delivery, transcoding, and HLS are not implemented.
 
+## Search Synchronization
+
+Media create and update operations send the resulting media item to:
+
+```txt
+POST /api/search/index/media
+```
+
+Soft-delete sends:
+
+```txt
+DELETE /api/search/index/media/:mediaId
+```
+
+Configuration:
+
+```env
+SEARCH_SERVICE_URL=http://localhost:4004
+SEARCH_SYNC_ENABLED=true
+SEARCH_SYNC_TIMEOUT_MS=5000
+```
+
+Synchronization is best-effort. A successful media database write is not
+rolled back when search-service is disabled, unavailable, or times out.
+Create/update/delete responses include:
+
+```json
+{
+  "searchSync": {
+    "status": "SYNCED",
+    "warning": null
+  }
+}
+```
+
+Possible statuses are `SYNCED`, `SKIPPED`, and `FAILED`. Failures are logged
+by media-core-service and returned as a warning while the media operation
+still succeeds. Artist, album, and genre names are currently sent as empty
+metadata until richer catalog joins are added.
+
 ## AI Media Integration
 
 `media-core-service` calls `ai-media-service`; it does not execute AI models.
@@ -249,6 +294,42 @@ curl -X PUT http://localhost:4002/api/media/1 \
 ```bash
 curl -X DELETE http://localhost:4002/api/media/1
 ```
+
+### Search Sync Smoke Test
+
+Run MySQL, search-service, media-core-service, and api-gateway. Create media
+through the gateway:
+
+```powershell
+$stamp = Get-Date -Format "yyyyMMddHHmmss"
+$media = @{
+  title = "Search Sync Song $stamp"
+  slug = "search-sync-song-$stamp"
+  mediaType = "AUDIO"
+  description = "Created to test automatic search sync"
+  visibility = "PUBLIC"
+  status = "ACTIVE"
+  accessTier = "FREE"
+} | ConvertTo-Json
+
+$created = Invoke-RestMethod -Method Post `
+  -Uri http://localhost:4000/api/media `
+  -ContentType application/json `
+  -Body $media
+
+$mediaId = $created.data.mediaItem.id
+$created.data.searchSync
+```
+
+The item should be searchable without manually calling the indexing endpoint:
+
+```powershell
+Invoke-RestMethod "http://localhost:4000/api/search?q=Search%20Sync" |
+  ConvertTo-Json -Depth 10
+```
+
+Update the media item and search for its new title. Deleting the media item
+soft-deletes the source record and removes its derived search document.
 
 ### Generate Lyrics Example
 
