@@ -1,9 +1,9 @@
 # Local MySQL Development
 
-The root Compose file provides MySQL 8 for local backend development. The init
-script creates the platform databases only. Each service remains responsible
-for its own schema; `auth-service/database/schema.sql` is the source of truth
-for `auth_db`.
+The root Compose file provides MySQL 8 for local backend development. Each
+service remains responsible for its own schema. Compose mounts the current
+service `database/schema.sql` files into the MySQL init directory, so fresh
+volumes create both databases and tables without maintaining copied schemas.
 
 The credentials below are development-only and must not be reused in deployed
 environments.
@@ -31,8 +31,9 @@ Wait until the container reports `healthy`.
 | Auth database | `auth_db` |
 | Container | `k_square_mysql` |
 
-The init script also creates `media_core_db`, `payment_db`, and `search_db`.
-It runs only when Docker initializes a new, empty MySQL volume.
+The init process creates `media_core_db`, `payment_db`, and `search_db`, then
+loads all four service schemas. Init scripts run only when Docker initializes
+a new, empty MySQL volume.
 
 ## Import the Auth Schema
 
@@ -58,6 +59,12 @@ Confirm the tables:
 docker compose exec mysql mysql -uroot -pksquare_dev_root \
   -e "USE auth_db; SHOW TABLES;"
 ```
+
+For an existing pre-P12 MySQL volume, repeat the same import pattern with
+`media-core-service/database/schema.sql`,
+`payment-service/database/schema.sql`, and
+`search-service/database/schema.sql` as needed. Fresh volumes load all four
+schemas automatically.
 
 ## Configure Auth Service
 
@@ -92,5 +99,7 @@ docker compose up -d mysql
 ```
 
 Warning: `docker volume rm k_square_mysql_data` permanently deletes all local
-MySQL data, including `auth_db`. It does not remove the Redis volume. Re-import
-the auth schema after the new MySQL volume is healthy.
+MySQL data. It does not remove Redis or uploaded media volumes. The mounted
+service schemas are imported automatically when the new MySQL volume starts.
+
+See `docs/DOCKER_DEVELOPMENT.md` for the complete core stack.

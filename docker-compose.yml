@@ -19,11 +19,207 @@ services:
       start_period: 20s
     volumes:
       - mysql_data:/var/lib/mysql
-      - ./infra/mysql/init:/docker-entrypoint-initdb.d:ro
+      - ./infra/mysql/init/00-create-databases.sql:/docker-entrypoint-initdb.d/00-create-databases.sql:ro
+      - ./auth-service/database/schema.sql:/docker-entrypoint-initdb.d/01-auth-schema.sql:ro
+      - ./media-core-service/database/schema.sql:/docker-entrypoint-initdb.d/02-media-core-schema.sql:ro
+      - ./payment-service/database/schema.sql:/docker-entrypoint-initdb.d/03-payment-schema.sql:ro
+      - ./search-service/database/schema.sql:/docker-entrypoint-initdb.d/04-search-schema.sql:ro
+
+  auth-service:
+    build:
+      context: ./auth-service
+    restart: unless-stopped
+    environment:
+      PORT: 4001
+      NODE_ENV: development
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USER: root
+      DB_PASSWORD: ksquare_dev_root
+      DB_NAME: auth_db
+      JWT_SECRET: ksquare_access_secret_dev
+      JWT_EXPIRES_IN: 1h
+      BCRYPT_SALT_ROUNDS: 10
+      REFRESH_TOKEN_EXPIRES_DAYS: 30
+    ports:
+      - "4001:4001"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:4001/health').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  media-core-service:
+    build:
+      context: ./media-core-service
+    restart: unless-stopped
+    environment:
+      PORT: 4002
+      NODE_ENV: development
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USER: root
+      DB_PASSWORD: ksquare_dev_root
+      DB_NAME: media_core_db
+      LOCAL_STORAGE_ROOT: storage/uploads
+      MAX_AUDIO_UPLOAD_MB: 100
+      MAX_IMAGE_UPLOAD_MB: 10
+      PUBLIC_MEDIA_BASE_URL: http://localhost:4002
+      AI_MEDIA_SERVICE_URL: http://host.docker.internal:8000
+      AI_MEDIA_SERVICE_TIMEOUT_MS: 30000
+      AI_MEDIA_INTEGRATION_ENABLED: "false"
+    ports:
+      - "4002:4002"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:4002/health').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    volumes:
+      - media_core_uploads:/app/storage/uploads
+
+  payment-service:
+    build:
+      context: ./payment-service
+    restart: unless-stopped
+    environment:
+      PORT: 4003
+      NODE_ENV: development
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USER: root
+      DB_PASSWORD: ksquare_dev_root
+      DB_NAME: payment_db
+      AUTH_CONTEXT_HEADER_SECRET: dev_gateway_internal_secret
+      ALLOW_DEV_USER_ID_LOOKUP: "false"
+      VNPAY_ENABLED: "false"
+      VNPAY_RETURN_URL: http://localhost:4000/api/payment/vnpay/return
+      VNPAY_IPN_URL: http://localhost:4000/api/payment/vnpay/ipn
+      PUBLIC_FRONTEND_PAYMENT_RESULT_URL: http://localhost:5173/subscription
+    ports:
+      - "4003:4003"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:4003/health').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  search-service:
+    build:
+      context: ./search-service
+    restart: unless-stopped
+    environment:
+      PORT: 4004
+      NODE_ENV: development
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USER: root
+      DB_PASSWORD: ksquare_dev_root
+      DB_NAME: search_db
+    ports:
+      - "4004:4004"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:4004/health').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  api-gateway:
+    build:
+      context: ./api-gateway
+    restart: unless-stopped
+    environment:
+      PORT: 4000
+      NODE_ENV: development
+      FRONTEND_ORIGIN: http://localhost:5173
+      AUTH_SERVICE_URL: http://auth-service:4001
+      MEDIA_CORE_SERVICE_URL: http://media-core-service:4002
+      PAYMENT_SERVICE_URL: http://payment-service:4003
+      SEARCH_SERVICE_URL: http://search-service:4004
+      JWT_ACCESS_SECRET: ksquare_access_secret_dev
+      AUTH_CONTEXT_HEADER_SECRET: dev_gateway_internal_secret
+      PROXY_TIMEOUT_MS: 30000
+    ports:
+      - "4000:4000"
+    depends_on:
+      auth-service:
+        condition: service_healthy
+      media-core-service:
+        condition: service_healthy
+      payment-service:
+        condition: service_healthy
+      search-service:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:4000/health').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE_URL: http://localhost:4000
+    restart: unless-stopped
+    ports:
+      - "5173:5173"
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:5173').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
 
   redis:
     image: redis:alpine
     container_name: ai_lyric_redis
+    profiles:
+      - ai
     restart: always
     ports:
       - "6379:6379"
@@ -39,4 +235,6 @@ services:
 volumes:
   mysql_data:
     name: k_square_mysql_data
+  media_core_uploads:
+    name: k_square_media_core_uploads
   redis_data:
