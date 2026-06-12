@@ -122,6 +122,7 @@ router.post('/api/payment/orders/:id/mock-success', requireAuth);
 router.post('/api/payment/orders/:id/mock-fail', requireAuth);
 router.post('/api/payment/orders/:id/vnpay-url', requireAuth);
 router.get('/api/payment/users/me/subscription', requireAuth);
+router.get('/api/payment/users/me/entitlements', requireAuth);
 
 const requireAdmin = [requireAuth, requireRole('ADMIN')];
 

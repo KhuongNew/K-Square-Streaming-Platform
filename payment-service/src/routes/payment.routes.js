@@ -23,6 +23,11 @@ router.get(
   paymentController.getCurrentUserSubscription
 );
 router.get(
+  '/users/me/entitlements',
+  requireGatewayUser,
+  paymentController.getCurrentUserEntitlements
+);
+router.get(
   '/users/:userId/subscription',
   allowDevUserLookup,
   paymentController.getUserSubscription

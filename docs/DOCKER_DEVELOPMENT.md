@@ -211,9 +211,19 @@ curl.exe -D - -o NUL `
 The second request returns `206 Partial Content`. Playback metadata is
 available at `/api/media/:id/playback`.
 
-`FREE` media is public. `PREMIUM` media requires a verified JWT containing
-`PREMIUM` or `ADMIN`. The current foundation does not query payment-service
-during playback; subscription-to-JWT-role synchronization is a later step.
+`FREE` media is public. `PREMIUM` media accepts a verified JWT containing
+`PREMIUM`/`ADMIN`, or an active payment subscription for the authenticated
+user. Media-core checks payment-service over the Compose network:
+
+```env
+PAYMENT_SERVICE_URL=http://payment-service:4003
+ENTITLEMENT_CHECK_ENABLED=true
+ENTITLEMENT_CHECK_TIMEOUT_MS=3000
+```
+
+Payment-service remains the entitlement source of truth. It never writes
+directly to auth_db, and a USER JWT does not need to be refreshed after mock
+or verified VNPay payment activates the subscription.
 
 Existing MySQL volumes must apply:
 

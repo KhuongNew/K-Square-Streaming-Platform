@@ -74,6 +74,9 @@ services:
       MAX_IMAGE_UPLOAD_MB: 10
       PUBLIC_MEDIA_BASE_URL: http://localhost:4002
       AUTH_CONTEXT_HEADER_SECRET: dev_gateway_internal_secret
+      PAYMENT_SERVICE_URL: http://payment-service:4003
+      ENTITLEMENT_CHECK_ENABLED: "true"
+      ENTITLEMENT_CHECK_TIMEOUT_MS: 3000
       AI_MEDIA_SERVICE_URL: ${AI_MEDIA_SERVICE_URL:-http://host.docker.internal:8000}
       AI_MEDIA_SERVICE_TIMEOUT_MS: 30000
       AI_MEDIA_INTEGRATION_ENABLED: ${AI_MEDIA_INTEGRATION_ENABLED:-false}
@@ -86,6 +89,8 @@ services:
       mysql:
         condition: service_healthy
       search-service:
+        condition: service_healthy
+      payment-service:
         condition: service_healthy
     healthcheck:
       test:

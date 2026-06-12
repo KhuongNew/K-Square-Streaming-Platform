@@ -231,11 +231,27 @@ async function getActiveSubscription(userIdValue) {
   return paymentRepository.findActiveSubscriptionByUserId(userId);
 }
 
+async function getEntitlements(userIdValue) {
+  const subscription = await getActiveSubscription(userIdValue);
+  const premium = Boolean(
+    subscription
+    && ['PREMIUM_MONTHLY', 'PREMIUM_YEARLY'].includes(subscription.plan_code)
+  );
+
+  return {
+    premium,
+    planCode: premium ? subscription.plan_code : null,
+    subscriptionStatus: subscription ? subscription.status : null,
+    currentPeriodEnd: subscription ? subscription.current_period_end : null
+  };
+}
+
 module.exports = {
   listPlans,
   createOrder,
   getOrder,
   completeMockOrder,
   failMockOrder,
-  getActiveSubscription
+  getActiveSubscription,
+  getEntitlements
 };

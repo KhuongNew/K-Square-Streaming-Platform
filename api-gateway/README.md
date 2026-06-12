@@ -122,8 +122,8 @@ They do not change the public access rules for `/api/media` reads.
 
 Playback routes use optional authentication. Requests without a bearer token
 can stream `FREE` media. If a bearer token is present, the gateway verifies it
-and forwards trusted roles to media-core-service. `PREMIUM` media requires a
-`PREMIUM` or `ADMIN` role.
+and forwards trusted identity to media-core-service. `PREMIUM` media accepts
+an `ADMIN`/`PREMIUM` role shortcut or an active payment-service entitlement.
 
 The media proxy streams response bodies directly and preserves byte range
 request/response headers such as `Range`, `Accept-Ranges`, `Content-Range`,
@@ -137,6 +137,7 @@ POST /api/payment/orders/:id/mock-success
 POST /api/payment/orders/:id/mock-fail
 POST /api/payment/orders/:id/vnpay-url
 GET  /api/payment/users/me/subscription
+GET  /api/payment/users/me/entitlements
 ```
 
 Payment plans, payment health, and VNPay return/IPN remain public. Missing

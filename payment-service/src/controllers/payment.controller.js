@@ -63,6 +63,15 @@ async function getCurrentUserSubscription(req, res, next) {
   }
 }
 
+async function getCurrentUserEntitlements(req, res, next) {
+  try {
+    const entitlements = await paymentService.getEntitlements(req.user.id);
+    res.json({ data: { entitlements } });
+  } catch (error) {
+    next(error);
+  }
+}
+
 module.exports = {
   listPlans,
   createOrder,
@@ -70,5 +79,6 @@ module.exports = {
   mockSuccess,
   mockFail,
   getUserSubscription,
-  getCurrentUserSubscription
+  getCurrentUserSubscription,
+  getCurrentUserEntitlements
 };

@@ -113,6 +113,7 @@ browser locally.
 | `GET` | `/api/payment/vnpay/return` | Verify browser return and redirect to frontend |
 | `GET` | `/api/payment/vnpay/ipn` | Verify and process VNPay server notification |
 | `GET` | `/api/payment/users/me/subscription` | Authenticated user's active subscription or `null` |
+| `GET` | `/api/payment/users/me/entitlements` | Current user's premium entitlement |
 | `GET` | `/api/payment/users/:userId/subscription` | Optional local dev lookup |
 
 Order creation, MOCK transitions, VNPay URL generation, and current-user
@@ -123,6 +124,52 @@ return `403 FORBIDDEN` when the order belongs to another user.
 The old user-ID subscription route is disabled by default. It is available
 only outside production when `ALLOW_DEV_USER_ID_LOOKUP=true`. Normal frontend
 traffic must use `/users/me/subscription`.
+
+### Premium Entitlement
+
+`payment-service` is the source of truth for subscription entitlement:
+
+```txt
+GET /api/payment/users/me/entitlements
+```
+
+The route requires trusted gateway/internal user context and never accepts a
+user ID from the body or query. It returns:
+
+```json
+{
+  "data": {
+    "entitlements": {
+      "premium": true,
+      "planCode": "PREMIUM_MONTHLY",
+      "subscriptionStatus": "ACTIVE",
+      "currentPeriodEnd": "2026-07-13T00:00:00.000Z"
+    }
+  }
+}
+```
+
+Premium is true only for a non-expired `ACTIVE` subscription whose plan code
+is `PREMIUM_MONTHLY` or `PREMIUM_YEARLY`. No subscription returns stable null
+metadata with `premium: false`.
+
+Payment-service does not write into `auth_db`. Media playback queries this
+entitlement through the service API, so a successful payment can grant access
+without issuing a new JWT.
+
+Local check through API Gateway:
+
+```powershell
+$headers = @{ Authorization = "Bearer $accessToken" }
+
+Invoke-RestMethod `
+  -Uri http://localhost:4000/api/payment/users/me/entitlements `
+  -Headers $headers |
+  ConvertTo-Json -Depth 10
+```
+
+Call it before and after mock-success to observe `premium` change from false
+to true while continuing to use the same access token.
 
 ## VNPay Sandbox Flow
 

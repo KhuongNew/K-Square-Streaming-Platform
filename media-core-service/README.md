@@ -197,14 +197,31 @@ Playback access rules:
 - media must be `ACTIVE` and `PUBLIC`
 - `FREE` media is public
 - `PREMIUM` media requires trusted gateway user context with `PREMIUM` or
-  `ADMIN`
+  `ADMIN`, a `PREMIUM` role, or an active payment subscription
 - missing premium authentication returns `401`
 - an authenticated user without premium access receives `403`
 
 Media core validates `AUTH_CONTEXT_HEADER_SECRET` before trusting forwarded
-roles. It does not call payment-service. Subscription-to-role synchronization
-is deferred; a paid subscription alone does not grant playback until the JWT
-contains `PREMIUM`.
+identity. For a normal authenticated user, it calls payment-service's
+`/api/payment/users/me/entitlements` endpoint using the same trusted context.
+Payment-service remains the subscription source of truth.
+
+`ADMIN` and `PREMIUM` JWT roles are shortcuts and skip the network call. No
+cross-service database write or automatic auth role mutation occurs. The same
+USER token can gain playback immediately after its subscription becomes
+active.
+
+Configuration:
+
+```env
+PAYMENT_SERVICE_URL=http://localhost:4003
+AUTH_CONTEXT_HEADER_SECRET=dev_gateway_internal_secret
+ENTITLEMENT_CHECK_ENABLED=true
+ENTITLEMENT_CHECK_TIMEOUT_MS=3000
+```
+
+Entitlement checks fail closed with `503` if payment-service is unavailable
+or cannot be verified. FREE playback does not call payment-service.
 
 Play count increments best-effort when streaming begins at byte zero, including
 a full stream or a `bytes=0-...` request. Metadata requests and non-zero range

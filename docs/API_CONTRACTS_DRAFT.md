@@ -27,9 +27,17 @@ GET /api/media/:id/stream
 GET /api/media/files/:fileId/stream
 ```
 
-Stream endpoints support HTTP byte ranges. `FREE` media is public; `PREMIUM`
-media currently authorizes from verified JWT `PREMIUM` or `ADMIN` roles rather
-than querying payment-service for each request.
+Stream endpoints support HTTP byte ranges. `FREE` media is public. `PREMIUM`
+media accepts verified JWT `PREMIUM`/`ADMIN` roles or an active subscription
+entitlement from payment-service.
+
+```txt
+GET /api/payment/users/me/entitlements
+```
+
+The entitlement route uses authenticated current-user context and returns
+`premium`, `planCode`, `subscriptionStatus`, and `currentPeriodEnd`.
+Payment-service is the source of truth; it does not write roles into auth_db.
 
 ### Media
 

@@ -6,6 +6,7 @@ const mediaFileRepository = require('../repositories/mediaFile.repository');
 const { resolveStoragePath } = require('../config/storage');
 const { validateId } = require('../validators/media.validator');
 const { validateFileId } = require('../validators/mediaFile.validator');
+const entitlementClient = require('../clients/entitlement.client');
 
 function httpError(statusCode, message, code, details) {
   const error = new Error(message);
@@ -15,28 +16,45 @@ function httpError(statusCode, message, code, details) {
   return error;
 }
 
-function trustedRoles(headers) {
+function trustedUser(headers) {
   const expected = process.env.AUTH_CONTEXT_HEADER_SECRET || 'dev_gateway_internal_secret';
   const trusted = headers['x-gateway-auth'] === 'true'
     && headers['x-auth-context-secret'] === expected;
-  if (!trusted) return [];
-  return String(headers['x-user-roles'] || '')
-    .split(',')
-    .map((role) => role.trim().toUpperCase())
-    .filter(Boolean);
+  const id = Number(headers['x-user-id']);
+  if (!trusted || !Number.isSafeInteger(id) || id <= 0) return null;
+  return {
+    id,
+    email: String(headers['x-user-email'] || ''),
+    roles: String(headers['x-user-roles'] || '')
+      .split(',')
+      .map((role) => role.trim().toUpperCase())
+      .filter(Boolean)
+  };
 }
 
-function enforceAccess(mediaItem, headers) {
+async function enforceAccess(mediaItem, headers) {
   if (mediaItem.status !== 'ACTIVE' || mediaItem.visibility !== 'PUBLIC') {
     throw httpError(403, 'Media is not available for playback', 'MEDIA_NOT_PLAYABLE');
   }
   if (mediaItem.access_tier !== 'PREMIUM') return;
 
-  const roles = trustedRoles(headers);
-  if (!roles.length) {
+  const user = trustedUser(headers);
+  if (!user) {
     throw httpError(401, 'Authentication required for premium media', 'PREMIUM_AUTH_REQUIRED');
   }
-  if (!roles.includes('PREMIUM') && !roles.includes('ADMIN')) {
+  if (user.roles.includes('PREMIUM') || user.roles.includes('ADMIN')) return;
+
+  let entitlements;
+  try {
+    entitlements = await entitlementClient.getCurrentUserEntitlements(user);
+  } catch (error) {
+    throw httpError(
+      503,
+      'Premium entitlement could not be verified',
+      error.code || 'ENTITLEMENT_CHECK_FAILED'
+    );
+  }
+  if (!entitlements.premium) {
     throw httpError(403, 'Premium access required', 'PREMIUM_ACCESS_REQUIRED');
   }
 }
@@ -70,7 +88,7 @@ async function getMediaAndFile(mediaIdValue, fileIdValue, headers) {
   if (!mediaItem || mediaItem.status === 'DELETED') {
     throw httpError(404, 'Media item not found', 'MEDIA_NOT_FOUND');
   }
-  enforceAccess(mediaItem, headers);
+  await enforceAccess(mediaItem, headers);
 
   const file = fileIdValue === undefined
     ? await mediaFileRepository.findPrimaryPlayableByMediaId(mediaId)
