@@ -28,12 +28,16 @@ function Plans() {
   const selectedPlan = usePaymentStore((state) => state.selectedPlan);
   const currentOrder = usePaymentStore((state) => state.currentOrder);
   const checkout = usePaymentStore((state) => state.checkout);
+  const checkoutProvider = usePaymentStore((state) => state.checkoutProvider);
+  const checkoutError = usePaymentStore((state) => state.checkoutError);
+  const isCreatingCheckout = usePaymentStore((state) => state.isCreatingCheckout);
   const loading = usePaymentStore((state) => state.loading);
   const error = usePaymentStore((state) => state.error);
   const resultMessage = usePaymentStore((state) => state.resultMessage);
   const loadPlans = usePaymentStore((state) => state.loadPlans);
+  const setCheckoutProvider = usePaymentStore((state) => state.setCheckoutProvider);
   const selectPlan = usePaymentStore((state) => state.selectPlan);
-  const createOrder = usePaymentStore((state) => state.createOrder);
+  const createCheckout = usePaymentStore((state) => state.createCheckout);
   const mockSuccess = usePaymentStore((state) => state.mockSuccess);
   const mockFail = usePaymentStore((state) => state.mockFail);
   const clearFeedback = usePaymentStore((state) => state.clearFeedback);
@@ -54,14 +58,18 @@ function Plans() {
     if (!Number.isSafeInteger(effectiveUserId) || effectiveUserId <= 0) {
       return;
     }
-    await createOrder({ userId: effectiveUserId, planCode: plan.code }).catch(() => {});
+    await createCheckout({
+      userId: effectiveUserId,
+      planCode: plan.code,
+      provider: checkoutProvider
+    }).catch(() => {});
   }
 
   return (
     <div className="page">
       <div className="page-heading">
         <div>
-          <p className="eyebrow">Mock payment foundation</p>
+          <p className="eyebrow">Payment foundation</p>
           <h1>Plans</h1>
         </div>
         <Link className="text-link" to="/subscription">View subscription</Link>
@@ -83,6 +91,34 @@ function Plans() {
           </label>
         )}
       </div>
+
+      <fieldset className="provider-selector">
+        <legend>Checkout provider</legend>
+        <label>
+          <input
+            type="radio"
+            name="checkoutProvider"
+            value="MOCK"
+            checked={checkoutProvider === 'MOCK'}
+            onChange={() => setCheckoutProvider('MOCK')}
+          />
+          MOCK
+        </label>
+        <label>
+          <input
+            type="radio"
+            name="checkoutProvider"
+            value="VNPAY"
+            checked={checkoutProvider === 'VNPAY'}
+            onChange={() => setCheckoutProvider('VNPAY')}
+          />
+          VNPay Sandbox
+        </label>
+        <p>
+          VNPay Sandbox requires backend merchant credentials. If unavailable,
+          use MOCK for local development.
+        </p>
+      </fieldset>
 
       {loading && plans.length === 0 && <LoadingState label="Loading payment plans..." />}
       {!loading && error && plans.length === 0 && (
@@ -115,10 +151,14 @@ function Plans() {
                 <button
                   className="button button-primary button-full"
                   type="button"
-                  disabled={loading || !Number.isSafeInteger(effectiveUserId) || effectiveUserId <= 0}
+                  disabled={loading || isCreatingCheckout || !Number.isSafeInteger(effectiveUserId) || effectiveUserId <= 0}
                   onClick={() => handleCreateOrder(plan)}
                 >
-                  Create mock order
+                  {isCreatingCheckout && isSelected
+                    ? 'Starting checkout...'
+                    : checkoutProvider === 'VNPAY'
+                      ? 'Pay with VNPay Sandbox'
+                      : 'Create mock order'}
                 </button>
               </article>
             );
@@ -127,13 +167,19 @@ function Plans() {
       )}
 
       {error && plans.length > 0 && <ErrorState error={error} />}
+      {checkoutError && (
+        <div className="checkout-message checkout-error" role="alert">
+          <strong>{checkoutError.code || 'VNPAY_UNAVAILABLE'}</strong>
+          <p>{checkoutError.message}</p>
+        </div>
+      )}
       {resultMessage && <p className="form-status success" role="status">{resultMessage}</p>}
 
       {currentOrder && (
         <section className="order-panel" aria-labelledby="current-order-title">
           <div className="section-heading section-heading-row">
             <div>
-              <p className="eyebrow">Current mock order</p>
+              <p className="eyebrow">Current checkout order</p>
               <h2 id="current-order-title">Order #{currentOrder.id}</h2>
             </div>
             <span className="tag tag-neutral">{labelFromEnum(currentOrder.status)}</span>
@@ -147,7 +193,7 @@ function Plans() {
           {checkout && !checkout.available && (
             <p className="form-status error">{checkout.message}</p>
           )}
-          {currentOrder.status === 'PENDING' && checkout?.available && (
+          {currentOrder.provider === 'MOCK' && currentOrder.status === 'PENDING' && checkout?.available && (
             <div className="button-row">
               <button className="button button-primary" type="button" disabled={loading} onClick={() => mockSuccess().catch(() => {})}>
                 Mock success

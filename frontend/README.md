@@ -1,7 +1,7 @@
 # K-Square Frontend
 
 React/Vite frontend for K-Square account, media catalog, derived search, AI
-media metadata, and mock payment workflows. All backend requests go through
+media metadata, and payment workflows. All backend requests go through
 `api-gateway`; the browser does not call downstream services directly.
 
 ## Responsibilities
@@ -11,11 +11,11 @@ media metadata, and mock payment workflows. All backend requests go through
 - View media details, AI processing jobs, lyrics metadata, and subtitle metadata.
 - Upload, list, download, and delete local media files from media detail.
 - Start and synchronize development AI lyrics jobs using a filesystem `audioPath`.
-- Browse plans, create mock payment orders, and inspect active subscriptions.
+- Browse plans, use MOCK or VNPay Sandbox checkout, and inspect subscriptions.
 - Search indexed media by title, artist, album, or genre.
 - Keep an initial player state store for later playback work.
 
-Real VNPay/MoMo checkout, advanced search/recommendations, production object
+Production VNPay/MoMo checkout, advanced search/recommendations, production object
 storage, streaming playback, route protection, and the final player UI are not
 implemented. Access tokens and refresh tokens are stored in `localStorage` for
 the current foundation; automatic refresh and stronger browser token storage
@@ -91,6 +91,30 @@ For the mock payment flow:
 Authenticated users use their auth user ID. Without a login, both payment pages
 show a clearly labeled development fallback user ID, defaulting to `1`.
 
+For VNPay Sandbox checkout:
+
+1. Open `http://localhost:5173/plans`.
+2. Select `VNPay Sandbox`.
+3. Choose a paid plan.
+4. The frontend creates a `VNPAY` order through the gateway, requests its
+   payment URL, and redirects the browser when the URL is available.
+5. VNPay returns through the backend to `/subscription`, which displays the
+   `orderId`, `status`, and provider result.
+
+MOCK remains the default local provider. VNPay merchant credentials are not
+configured in the repository and `VNPAY_ENABLED=false` is the normal local
+default. In that state, the page displays a friendly configuration error and
+does not redirect. Run `payment-service` on port `4003`, `api-gateway` on port
+`4000`, and frontend on port `5173`. The browser calls only these gateway
+routes:
+
+```txt
+POST /api/payment/orders
+POST /api/payment/orders/:id/vnpay-url
+POST /api/payment/orders/:id/mock-success
+POST /api/payment/orders/:id/mock-fail
+```
+
 For search, index at least one public, active media document through
 `POST /api/search/index/media` on the gateway. Then open `/search`, enter a
 keyword, or navigate directly to `/search?q=demo`. The frontend uses:
@@ -140,12 +164,13 @@ implemented.
 | `/register` | Account registration |
 | `/media` | Public media catalog |
 | `/media/:id` | Media and AI metadata detail |
-| `/plans` | Plans and mock payment order flow |
-| `/subscription` | Current active subscription |
+| `/plans` | MOCK and VNPay Sandbox checkout foundation |
+| `/subscription` | Payment return result and active subscription |
 | `/search` | Derived media search and suggestions |
 
-The payment UI is a development foundation only. It always creates `MOCK`
-orders and does not redirect to or sign requests for VNPay or MoMo.
+The payment UI is a development foundation. MOCK remains available without
+external credentials. VNPay signing and callback verification are handled by
+`payment-service`; the frontend never receives merchant secrets.
 
 ## Build
 

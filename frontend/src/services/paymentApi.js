@@ -10,6 +10,13 @@ export async function createPaymentOrder(payload) {
   return response.data.data;
 }
 
+export async function createVnpayPaymentUrl(orderId) {
+  const response = await apiClient.post(
+    `/api/payment/orders/${orderId}/vnpay-url`
+  );
+  return response.data.data;
+}
+
 export async function getPaymentOrder(id) {
   const response = await apiClient.get(`/api/payment/orders/${id}`);
   return response.data.data.order;

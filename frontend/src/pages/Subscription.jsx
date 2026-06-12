@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 
 import ErrorState from '../components/ErrorState';
 import LoadingState from '../components/LoadingState';
@@ -8,6 +8,7 @@ import usePaymentStore from '../store/paymentStore';
 import { formatDate, labelFromEnum } from '../utils/formatters';
 
 function Subscription() {
+  const [searchParams] = useSearchParams();
   const authUserId = useAuthStore((state) => state.user?.id);
   const subscription = usePaymentStore((state) => state.currentSubscription);
   const loading = usePaymentStore((state) => state.loading);
@@ -15,6 +16,12 @@ function Subscription() {
   const loadSubscription = usePaymentStore((state) => state.loadSubscription);
   const clearFeedback = usePaymentStore((state) => state.clearFeedback);
   const [devUserId, setDevUserId] = useState('1');
+  const paymentResult = useMemo(() => {
+    const orderId = searchParams.get('orderId');
+    const status = searchParams.get('status');
+    const provider = searchParams.get('provider');
+    return orderId || status || provider ? { orderId, status, provider } : null;
+  }, [searchParams]);
 
   const effectiveUserId = useMemo(
     () => authUserId || Number(devUserId),
@@ -37,6 +44,19 @@ function Subscription() {
         </div>
         <Link className="text-link" to="/plans">Browse plans</Link>
       </div>
+
+      {paymentResult && (
+        <div
+          className={`payment-result-banner payment-result-${String(paymentResult.status || 'unknown').toLowerCase()}`}
+          role="status"
+        >
+          <strong>Payment result: {labelFromEnum(paymentResult.status || 'UNKNOWN')}</strong>
+          <p>
+            Provider: {paymentResult.provider || 'Unknown'}
+            {paymentResult.orderId ? ` | Order #${paymentResult.orderId}` : ''}
+          </p>
+        </div>
+      )}
 
       <div className="dev-user-panel">
         {authUserId ? (

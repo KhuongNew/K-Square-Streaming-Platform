@@ -3,10 +3,34 @@ import { create } from 'zustand';
 import {
   completeMockPayment,
   createPaymentOrder,
+  createVnpayPaymentUrl,
   failMockPayment,
   getPlans,
   getUserSubscription
 } from '../services/paymentApi';
+
+const VNPAY_CONFIGURATION_CODES = new Set([
+  'VNPAY_DISABLED',
+  'VNPAY_NOT_CONFIGURED',
+  'SERVICE_UNAVAILABLE'
+]);
+
+function checkoutError(error) {
+  if (
+    VNPAY_CONFIGURATION_CODES.has(error?.code)
+    || error?.status === 400
+    || error?.status === 500
+    || error?.status === 503
+  ) {
+    const friendly = new Error(
+      'VNPay Sandbox is not configured yet. Please use MOCK payment for local development.'
+    );
+    friendly.code = error?.code || 'VNPAY_UNAVAILABLE';
+    friendly.status = error?.status || 0;
+    return friendly;
+  }
+  return error;
+}
 
 const usePaymentStore = create((set, get) => ({
   plans: [],
@@ -14,16 +38,35 @@ const usePaymentStore = create((set, get) => ({
   currentOrder: null,
   currentSubscription: null,
   checkout: null,
+  checkoutProvider: 'MOCK',
+  checkoutOrder: null,
+  paymentUrl: null,
+  isCreatingCheckout: false,
+  checkoutError: null,
   loading: false,
   error: null,
   resultMessage: '',
+
+  setCheckoutProvider(provider) {
+    set({
+      checkoutProvider: provider === 'VNPAY' ? 'VNPAY' : 'MOCK',
+      checkoutOrder: null,
+      paymentUrl: null,
+      checkoutError: null,
+      resultMessage: ''
+    });
+  },
 
   selectPlan(plan) {
     set({ selectedPlan: plan });
   },
 
   clearFeedback() {
-    set({ error: null, resultMessage: '' });
+    set({ error: null, checkoutError: null, resultMessage: '' });
+  },
+
+  clearCheckoutError() {
+    set({ checkoutError: null });
   },
 
   async loadPlans() {
@@ -41,30 +84,87 @@ const usePaymentStore = create((set, get) => ({
     }
   },
 
-  async createOrder({ userId, planCode }) {
+  async createCheckout({ userId, planCode, provider = get().checkoutProvider }) {
     set({
-      loading: true,
+      isCreatingCheckout: true,
       error: null,
+      checkoutError: null,
       resultMessage: '',
       currentOrder: null,
-      checkout: null
+      checkoutOrder: null,
+      checkout: null,
+      paymentUrl: null
     });
     try {
       const result = await createPaymentOrder({
         userId,
         planCode,
-        provider: 'MOCK'
+        provider
       });
       set({
         currentOrder: result.order,
+        checkoutOrder: result.order,
         checkout: result.checkout,
-        loading: false,
-        resultMessage: `Mock order #${result.order.id} created.`
+        isCreatingCheckout: false,
+        resultMessage: provider === 'MOCK'
+          ? `Mock order #${result.order.id} created.`
+          : `VNPay order #${result.order.id} created.`
       });
+
+      if (provider === 'VNPAY') {
+        await get().startVnpayCheckout(result.order.id);
+      }
       return result;
     } catch (error) {
-      set({ error, loading: false });
-      throw error;
+      const normalized = provider === 'VNPAY' ? checkoutError(error) : error;
+      set({
+        error: provider === 'MOCK' ? normalized : null,
+        checkoutError: provider === 'VNPAY' ? normalized : null,
+        isCreatingCheckout: false,
+        resultMessage: ''
+      });
+      throw normalized;
+    }
+  },
+
+  async createOrder({ userId, planCode }) {
+    return get().createCheckout({ userId, planCode, provider: 'MOCK' });
+  },
+
+  async startVnpayCheckout(orderId = get().checkoutOrder?.id) {
+    if (!orderId) {
+      return null;
+    }
+
+    set({
+      isCreatingCheckout: true,
+      checkoutError: null,
+      paymentUrl: null
+    });
+    try {
+      const result = await createVnpayPaymentUrl(orderId);
+      if (!result?.paymentUrl) {
+        const error = new Error('VNPay did not return a payment URL.');
+        error.code = 'VNPAY_URL_MISSING';
+        throw error;
+      }
+
+      set({
+        currentOrder: result.order || get().currentOrder,
+        checkoutOrder: result.order || get().checkoutOrder,
+        paymentUrl: result.paymentUrl,
+        isCreatingCheckout: false
+      });
+      window.location.href = result.paymentUrl;
+      return result;
+    } catch (error) {
+      const normalized = checkoutError(error);
+      set({
+        checkoutError: normalized,
+        isCreatingCheckout: false,
+        resultMessage: ''
+      });
+      throw normalized;
     }
   },
 
