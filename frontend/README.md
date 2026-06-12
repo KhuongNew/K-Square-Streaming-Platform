@@ -1,8 +1,8 @@
 # K-Square Frontend
 
-React/Vite frontend for K-Square account, media catalog, AI media metadata, and
-mock payment workflows. All backend requests go through `api-gateway`; the
-browser does not call downstream services directly.
+React/Vite frontend for K-Square account, media catalog, derived search, AI
+media metadata, and mock payment workflows. All backend requests go through
+`api-gateway`; the browser does not call downstream services directly.
 
 ## Responsibilities
 
@@ -11,13 +11,14 @@ browser does not call downstream services directly.
 - View media details, AI processing jobs, lyrics metadata, and subtitle metadata.
 - Start and synchronize development AI lyrics jobs using a filesystem `audioPath`.
 - Browse plans, create mock payment orders, and inspect active subscriptions.
+- Search indexed media by title, artist, album, or genre.
 - Keep an initial player state store for later playback work.
 
-Real VNPay/MoMo checkout, search, media upload, streaming playback, route
-protection, and the final player UI are not implemented. Access tokens and
-refresh tokens are stored in `localStorage` for the current foundation;
-automatic refresh and stronger browser token storage should be addressed in a
-later auth hardening batch.
+Real VNPay/MoMo checkout, advanced search/recommendations, media upload,
+streaming playback, route protection, and the final player UI are not
+implemented. Access tokens and refresh tokens are stored in `localStorage` for
+the current foundation; automatic refresh and stronger browser token storage
+should be addressed in a later auth hardening batch.
 
 ## Setup
 
@@ -59,6 +60,11 @@ npm run dev
 ```
 
 ```powershell
+cd search-service
+npm run dev
+```
+
+```powershell
 cd api-gateway
 npm run dev
 ```
@@ -84,6 +90,19 @@ For the mock payment flow:
 Authenticated users use their auth user ID. Without a login, both payment pages
 show a clearly labeled development fallback user ID, defaulting to `1`.
 
+For search, index at least one public, active media document through
+`POST /api/search/index/media` on the gateway. Then open `/search`, enter a
+keyword, or navigate directly to `/search?q=demo`. The frontend uses:
+
+```txt
+GET /api/search
+GET /api/search/suggestions
+```
+
+These are gateway paths at `VITE_API_BASE_URL`; the browser does not call
+search-service on port `4004` directly. Search data is a derived index and may
+be empty until documents are indexed.
+
 ## Routes
 
 | Route | Purpose |
@@ -95,6 +114,7 @@ show a clearly labeled development fallback user ID, defaulting to `1`.
 | `/media/:id` | Media and AI metadata detail |
 | `/plans` | Plans and mock payment order flow |
 | `/subscription` | Current active subscription |
+| `/search` | Derived media search and suggestions |
 
 The payment UI is a development foundation only. It always creates `MOCK`
 orders and does not redirect to or sign requests for VNPay or MoMo.

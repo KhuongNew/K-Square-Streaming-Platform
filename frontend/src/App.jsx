@@ -8,6 +8,7 @@ import MediaList from './pages/MediaList';
 import NotFound from './pages/NotFound';
 import Plans from './pages/Plans';
 import Register from './pages/Register';
+import Search from './pages/Search';
 import Subscription from './pages/Subscription';
 
 function App() {
@@ -21,6 +22,7 @@ function App() {
         <Route path="/media/:id" element={<MediaDetail />} />
         <Route path="/plans" element={<Plans />} />
         <Route path="/subscription" element={<Subscription />} />
+        <Route path="/search" element={<Search />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
