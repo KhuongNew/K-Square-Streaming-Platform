@@ -17,6 +17,10 @@ It must not issue JWTs, store credentials, manage media, run AI processing, or
 read another service's database. `user_id` values are logical references to
 `auth-service`; there are no cross-database foreign keys.
 
+Protected operations trust user context only when it was forwarded by
+`api-gateway` with the configured internal context secret. The service does
+not trust `userId` from a browser request body.
+
 VNPay Sandbox PAY is supported with HMAC-SHA512 verification. Real production
 credentials, MoMo, auth middleware, refunds, and reconciliation jobs are not
 implemented. `MOCK` endpoints remain available for local development.
@@ -76,6 +80,8 @@ VNPAY_CURR_CODE=VND
 VNPAY_ORDER_TYPE=other
 VNPAY_EXPIRE_MINUTES=15
 PUBLIC_FRONTEND_PAYMENT_RESULT_URL=http://localhost:5173/subscription
+AUTH_CONTEXT_HEADER_SECRET=dev_gateway_internal_secret
+ALLOW_DEV_USER_ID_LOOKUP=false
 ```
 
 Do not commit merchant credentials. `VNPAY_RETURN_URL` is where the browser
@@ -106,7 +112,17 @@ browser locally.
 | `POST` | `/api/payment/orders/:id/vnpay-url` | Generate signed VNPay Sandbox payment URL |
 | `GET` | `/api/payment/vnpay/return` | Verify browser return and redirect to frontend |
 | `GET` | `/api/payment/vnpay/ipn` | Verify and process VNPay server notification |
-| `GET` | `/api/payment/users/:userId/subscription` | Current active subscription or `null` |
+| `GET` | `/api/payment/users/me/subscription` | Authenticated user's active subscription or `null` |
+| `GET` | `/api/payment/users/:userId/subscription` | Optional local dev lookup |
+
+Order creation, MOCK transitions, VNPay URL generation, and current-user
+subscription require gateway-authenticated context. Order creation ignores any
+body `userId`; the gateway token subject is authoritative. MOCK/VNPay actions
+return `403 FORBIDDEN` when the order belongs to another user.
+
+The old user-ID subscription route is disabled by default. It is available
+only outside production when `ALLOW_DEV_USER_ID_LOOKUP=true`. Normal frontend
+traffic must use `/users/me/subscription`.
 
 ## VNPay Sandbox Flow
 
@@ -114,13 +130,13 @@ Create a VNPay order through the gateway:
 
 ```powershell
 $order = @{
-  userId = 1
   planCode = "PREMIUM_MONTHLY"
   provider = "VNPAY"
 } | ConvertTo-Json
 
 $created = Invoke-RestMethod -Method Post `
   -Uri http://localhost:4000/api/payment/orders `
+  -Headers $headers `
   -ContentType application/json `
   -Body $order
 
@@ -131,7 +147,8 @@ Generate a signed payment URL:
 
 ```powershell
 $urlResponse = Invoke-RestMethod -Method Post `
-  -Uri "http://localhost:4000/api/payment/orders/$orderId/vnpay-url"
+  -Uri "http://localhost:4000/api/payment/orders/$orderId/vnpay-url" `
+  -Headers $headers
 
 $urlResponse | ConvertTo-Json -Depth 10
 $urlResponse.data.paymentUrl
@@ -166,14 +183,15 @@ VND amount multiplied by 100.
 
 ## Mock Payment Flow
 
-Create an order:
+Create an order through the gateway with an auth-service access token:
 
 ```powershell
 $order = Invoke-RestMethod `
   -Method Post `
-  -Uri http://localhost:4003/api/payment/orders `
+  -Uri http://localhost:4000/api/payment/orders `
+  -Headers $headers `
   -ContentType application/json `
-  -Body '{"userId":1,"planCode":"PREMIUM_MONTHLY","provider":"MOCK"}'
+  -Body '{"planCode":"PREMIUM_MONTHLY","provider":"MOCK"}'
 
 $order.data
 ```
@@ -184,14 +202,16 @@ Complete it using the returned order ID:
 $orderId = $order.data.order.id
 Invoke-RestMethod `
   -Method Post `
-  -Uri "http://localhost:4003/api/payment/orders/$orderId/mock-success"
+  -Uri "http://localhost:4000/api/payment/orders/$orderId/mock-success" `
+  -Headers $headers
 ```
 
 Read the resulting subscription:
 
 ```powershell
 Invoke-RestMethod `
-  -Uri http://localhost:4003/api/payment/users/1/subscription
+  -Uri http://localhost:4000/api/payment/users/me/subscription `
+  -Headers $headers
 ```
 
 Use `mock-fail` instead of `mock-success` to test a failed order. Mock

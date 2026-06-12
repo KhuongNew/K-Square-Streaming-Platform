@@ -15,12 +15,12 @@ function validatePositiveId(value, field) {
   return id;
 }
 
-function validateCreateOrderPayload(payload) {
+function validateCreateOrderPayload(payload, authenticatedUserId) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
     throw createValidationError('Request body must be a JSON object');
   }
 
-  const userId = validatePositiveId(payload.userId, 'userId');
+  const userId = validatePositiveId(authenticatedUserId, 'authenticated user id');
   if (typeof payload.planCode !== 'string' || !payload.planCode.trim()) {
     throw createValidationError('planCode is required');
   }

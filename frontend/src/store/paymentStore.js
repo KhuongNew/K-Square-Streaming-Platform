@@ -6,7 +6,7 @@ import {
   createVnpayPaymentUrl,
   failMockPayment,
   getPlans,
-  getUserSubscription
+  getCurrentUserSubscription
 } from '../services/paymentApi';
 
 const VNPAY_CONFIGURATION_CODES = new Set([
@@ -69,6 +69,20 @@ const usePaymentStore = create((set, get) => ({
     set({ checkoutError: null });
   },
 
+  clearUserPaymentState() {
+    set({
+      selectedPlan: null,
+      currentOrder: null,
+      currentSubscription: null,
+      checkout: null,
+      checkoutOrder: null,
+      paymentUrl: null,
+      checkoutError: null,
+      error: null,
+      resultMessage: ''
+    });
+  },
+
   async loadPlans() {
     set({ loading: true, error: null });
     try {
@@ -84,7 +98,7 @@ const usePaymentStore = create((set, get) => ({
     }
   },
 
-  async createCheckout({ userId, planCode, provider = get().checkoutProvider }) {
+  async createCheckout({ planCode, provider = get().checkoutProvider }) {
     set({
       isCreatingCheckout: true,
       error: null,
@@ -97,7 +111,6 @@ const usePaymentStore = create((set, get) => ({
     });
     try {
       const result = await createPaymentOrder({
-        userId,
         planCode,
         provider
       });
@@ -127,8 +140,8 @@ const usePaymentStore = create((set, get) => ({
     }
   },
 
-  async createOrder({ userId, planCode }) {
-    return get().createCheckout({ userId, planCode, provider: 'MOCK' });
+  async createOrder({ planCode }) {
+    return get().createCheckout({ planCode, provider: 'MOCK' });
   },
 
   async startVnpayCheckout(orderId = get().checkoutOrder?.id) {
@@ -209,10 +222,10 @@ const usePaymentStore = create((set, get) => ({
     }
   },
 
-  async loadSubscription(userId) {
+  async loadSubscription() {
     set({ loading: true, error: null, resultMessage: '' });
     try {
-      const currentSubscription = await getUserSubscription(userId);
+      const currentSubscription = await getCurrentUserSubscription();
       set({ currentSubscription, loading: false });
       return currentSubscription;
     } catch (error) {

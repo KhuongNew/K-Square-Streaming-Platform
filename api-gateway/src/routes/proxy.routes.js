@@ -11,6 +11,7 @@ const {
   searchServiceUrl,
   proxyTimeoutMs
 } = require('../config/services');
+const { authenticate } = require('../middlewares/auth.middleware');
 
 const router = express.Router();
 
@@ -35,7 +36,26 @@ function createServiceProxy({ target, serviceName, pathRewrite }) {
     timeout: proxyTimeoutMs,
     pathRewrite,
     on: {
-      proxyReq: fixRequestBody,
+      proxyReq(proxyReq, req) {
+        proxyReq.removeHeader('x-user-id');
+        proxyReq.removeHeader('x-user-email');
+        proxyReq.removeHeader('x-user-roles');
+        proxyReq.removeHeader('x-gateway-auth');
+        proxyReq.removeHeader('x-auth-context-secret');
+
+        if (req.user) {
+          proxyReq.setHeader('x-user-id', String(req.user.id));
+          proxyReq.setHeader('x-user-email', req.user.email);
+          proxyReq.setHeader('x-user-roles', req.user.roles.join(','));
+          proxyReq.setHeader('x-gateway-auth', 'true');
+          proxyReq.setHeader(
+            'x-auth-context-secret',
+            process.env.AUTH_CONTEXT_HEADER_SECRET || 'dev_gateway_internal_secret'
+          );
+        }
+
+        fixRequestBody(proxyReq, req);
+      },
       error(error, req, res) {
         sendProxyError(res, serviceName);
       }
@@ -97,6 +117,12 @@ router.use(
     pathRewrite: (path) => restoreApiPrefix('/api/auth', path)
   })
 );
+
+router.post('/api/payment/orders', authenticate);
+router.post('/api/payment/orders/:id/mock-success', authenticate);
+router.post('/api/payment/orders/:id/mock-fail', authenticate);
+router.post('/api/payment/orders/:id/vnpay-url', authenticate);
+router.get('/api/payment/users/me/subscription', authenticate);
 
 router.use(
   '/api/media',

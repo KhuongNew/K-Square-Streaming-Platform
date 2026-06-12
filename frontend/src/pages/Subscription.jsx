@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import ErrorState from '../components/ErrorState';
@@ -9,13 +9,17 @@ import { formatDate, labelFromEnum } from '../utils/formatters';
 
 function Subscription() {
   const [searchParams] = useSearchParams();
-  const authUserId = useAuthStore((state) => state.user?.id);
+  const accessToken = useAuthStore((state) => state.accessToken);
+  const authUser = useAuthStore((state) => state.user);
+  const isAuthenticated = Boolean(accessToken && authUser);
   const subscription = usePaymentStore((state) => state.currentSubscription);
   const loading = usePaymentStore((state) => state.loading);
   const error = usePaymentStore((state) => state.error);
   const loadSubscription = usePaymentStore((state) => state.loadSubscription);
   const clearFeedback = usePaymentStore((state) => state.clearFeedback);
-  const [devUserId, setDevUserId] = useState('1');
+  const clearUserPaymentState = usePaymentStore(
+    (state) => state.clearUserPaymentState
+  );
   const paymentResult = useMemo(() => {
     const orderId = searchParams.get('orderId');
     const status = searchParams.get('status');
@@ -23,17 +27,19 @@ function Subscription() {
     return orderId || status || provider ? { orderId, status, provider } : null;
   }, [searchParams]);
 
-  const effectiveUserId = useMemo(
-    () => authUserId || Number(devUserId),
-    [authUserId, devUserId]
-  );
-
   useEffect(() => {
     clearFeedback();
-    if (Number.isSafeInteger(effectiveUserId) && effectiveUserId > 0) {
-      loadSubscription(effectiveUserId).catch(() => {});
+    if (isAuthenticated) {
+      loadSubscription().catch(() => {});
+    } else {
+      clearUserPaymentState();
     }
-  }, [clearFeedback, effectiveUserId, loadSubscription]);
+  }, [
+    clearFeedback,
+    clearUserPaymentState,
+    isAuthenticated,
+    loadSubscription
+  ]);
 
   return (
     <div className="page subscription-page">
@@ -58,31 +64,32 @@ function Subscription() {
         </div>
       )}
 
-      <div className="dev-user-panel">
-        {authUserId ? (
-          <p>Showing subscription for authenticated user ID <strong>{authUserId}</strong>.</p>
-        ) : (
-          <label>
-            Dev-only fallback user ID
-            <input
-              type="number"
-              min="1"
-              step="1"
-              value={devUserId}
-              onChange={(event) => setDevUserId(event.target.value)}
-            />
-          </label>
-        )}
-      </div>
+      {!isAuthenticated && (
+        <div className="login-required" role="status">
+          <div>
+            <h2>Log in to view your subscription</h2>
+            <p>Subscription state is loaded from your authenticated user context.</p>
+          </div>
+          <Link className="button button-primary" to="/login">Log in</Link>
+        </div>
+      )}
 
-      {loading && <LoadingState label="Loading subscription..." />}
-      {!loading && error && (
+      {isAuthenticated && (
+        <div className="dev-user-panel">
+          <p>
+            Showing subscription for <strong>{authUser.email}</strong>.
+          </p>
+        </div>
+      )}
+
+      {isAuthenticated && loading && <LoadingState label="Loading subscription..." />}
+      {isAuthenticated && !loading && error && (
         <ErrorState
           error={error}
-          onRetry={() => loadSubscription(effectiveUserId).catch(() => {})}
+          onRetry={() => loadSubscription().catch(() => {})}
         />
       )}
-      {!loading && !error && !subscription && (
+      {isAuthenticated && !loading && !error && !subscription && (
         <div className="empty-state subscription-empty">
           <div>
             <h2>No active subscription</h2>
@@ -91,7 +98,7 @@ function Subscription() {
           </div>
         </div>
       )}
-      {!loading && !error && subscription && (
+      {isAuthenticated && !loading && !error && subscription && (
         <section className="subscription-panel">
           <div className="subscription-summary">
             <div>

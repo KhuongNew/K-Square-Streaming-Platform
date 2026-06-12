@@ -761,6 +761,27 @@ dd {
   max-width: 180px;
 }
 
+.login-required {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 28px;
+  padding: 18px;
+  background: #fff3cf;
+  border: 1px solid #e2cb83;
+  border-left: 4px solid #c3921e;
+}
+
+.login-required h2 {
+  margin-bottom: 5px;
+}
+
+.login-required p {
+  margin: 0;
+  color: #65551f;
+}
+
 .provider-selector {
   display: flex;
   align-items: center;
@@ -1302,6 +1323,11 @@ a.search-result:hover {
 
   .provider-selector {
     align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .login-required {
+    align-items: stretch;
     flex-direction: column;
   }
 

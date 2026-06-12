@@ -109,7 +109,7 @@ function frontendRedirect(status, orderId) {
   return url.toString();
 }
 
-async function createPaymentUrl(id, ipAddress) {
+async function createPaymentUrl(id, ipAddress, authenticatedUserId) {
   assertConfigured();
   const orderId = validateOrderId(id);
 
@@ -117,6 +117,13 @@ async function createPaymentUrl(id, ipAddress) {
     const order = await paymentRepository.findOrderById(orderId, connection, true);
     if (!order) {
       throw createHttpError(404, 'Payment order not found', 'ORDER_NOT_FOUND');
+    }
+    if (Number(order.user_id) !== Number(authenticatedUserId)) {
+      throw createHttpError(
+        403,
+        'You do not have access to this payment order',
+        'FORBIDDEN'
+      );
     }
     if (order.provider !== 'VNPAY') {
       throw createHttpError(

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 
 import ErrorState from '../components/ErrorState';
@@ -23,7 +23,9 @@ function parseFeatures(value) {
 }
 
 function Plans() {
-  const authUserId = useAuthStore((state) => state.user?.id);
+  const accessToken = useAuthStore((state) => state.accessToken);
+  const authUser = useAuthStore((state) => state.user);
+  const isAuthenticated = Boolean(accessToken && authUser);
   const plans = usePaymentStore((state) => state.plans);
   const selectedPlan = usePaymentStore((state) => state.selectedPlan);
   const currentOrder = usePaymentStore((state) => state.currentOrder);
@@ -41,25 +43,24 @@ function Plans() {
   const mockSuccess = usePaymentStore((state) => state.mockSuccess);
   const mockFail = usePaymentStore((state) => state.mockFail);
   const clearFeedback = usePaymentStore((state) => state.clearFeedback);
-  const [devUserId, setDevUserId] = useState('1');
-
-  const effectiveUserId = useMemo(
-    () => authUserId || Number(devUserId),
-    [authUserId, devUserId]
+  const clearUserPaymentState = usePaymentStore(
+    (state) => state.clearUserPaymentState
   );
 
   useEffect(() => {
     loadPlans().catch(() => {});
+    if (!isAuthenticated) {
+      clearUserPaymentState();
+    }
     return clearFeedback;
-  }, [clearFeedback, loadPlans]);
+  }, [clearFeedback, clearUserPaymentState, isAuthenticated, loadPlans]);
 
   async function handleCreateOrder(plan) {
-    selectPlan(plan);
-    if (!Number.isSafeInteger(effectiveUserId) || effectiveUserId <= 0) {
+    if (!isAuthenticated) {
       return;
     }
+    selectPlan(plan);
     await createCheckout({
-      userId: effectiveUserId,
       planCode: plan.code,
       provider: checkoutProvider
     }).catch(() => {});
@@ -75,22 +76,21 @@ function Plans() {
         <Link className="text-link" to="/subscription">View subscription</Link>
       </div>
 
-      <div className="dev-user-panel">
-        {authUserId ? (
-          <p>Orders will use authenticated user ID <strong>{authUserId}</strong>.</p>
-        ) : (
-          <label>
-            Dev-only fallback user ID
-            <input
-              type="number"
-              min="1"
-              step="1"
-              value={devUserId}
-              onChange={(event) => setDevUserId(event.target.value)}
-            />
-          </label>
-        )}
-      </div>
+      {isAuthenticated ? (
+        <div className="dev-user-panel">
+          <p>
+            Checkout will use the signed-in account <strong>{authUser.email}</strong>.
+          </p>
+        </div>
+      ) : (
+        <div className="login-required" role="status">
+          <div>
+            <h2>Log in to start checkout</h2>
+            <p>Payment orders are linked to your authenticated account.</p>
+          </div>
+          <Link className="button button-primary" to="/login">Log in</Link>
+        </div>
+      )}
 
       <fieldset className="provider-selector">
         <legend>Checkout provider</legend>
@@ -151,7 +151,7 @@ function Plans() {
                 <button
                   className="button button-primary button-full"
                   type="button"
-                  disabled={loading || isCreatingCheckout || !Number.isSafeInteger(effectiveUserId) || effectiveUserId <= 0}
+                  disabled={loading || isCreatingCheckout || !isAuthenticated}
                   onClick={() => handleCreateOrder(plan)}
                 >
                   {isCreatingCheckout && isSelected

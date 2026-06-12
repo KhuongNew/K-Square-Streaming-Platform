@@ -49,8 +49,8 @@ async function listPlans() {
   return paymentRepository.listActivePlans();
 }
 
-async function createOrder(payload) {
-  const value = validateCreateOrderPayload(payload);
+async function createOrder(payload, authenticatedUserId) {
+  const value = validateCreateOrderPayload(payload, authenticatedUserId);
 
   return paymentRepository.withTransaction(async (connection) => {
     const plan = await paymentRepository.findActivePlanByCode(value.planCode, connection);
@@ -101,7 +101,17 @@ function assertMockOrder(order) {
   }
 }
 
-async function completeMockOrder(id) {
+function assertOrderOwner(order, authenticatedUserId) {
+  if (Number(order.user_id) !== Number(authenticatedUserId)) {
+    throw createHttpError(
+      403,
+      'You do not have access to this payment order',
+      'FORBIDDEN'
+    );
+  }
+}
+
+async function completeMockOrder(id, authenticatedUserId) {
   const orderId = validateOrderId(id);
 
   return paymentRepository.withTransaction(async (connection) => {
@@ -109,6 +119,7 @@ async function completeMockOrder(id) {
     if (!order) {
       throw createHttpError(404, 'Payment order not found', 'ORDER_NOT_FOUND');
     }
+    assertOrderOwner(order, authenticatedUserId);
     assertMockOrder(order);
 
     if (order.status === 'PAID') {
@@ -166,7 +177,7 @@ async function completeMockOrder(id) {
   });
 }
 
-async function failMockOrder(id) {
+async function failMockOrder(id, authenticatedUserId) {
   const orderId = validateOrderId(id);
 
   return paymentRepository.withTransaction(async (connection) => {
@@ -174,6 +185,7 @@ async function failMockOrder(id) {
     if (!order) {
       throw createHttpError(404, 'Payment order not found', 'ORDER_NOT_FOUND');
     }
+    assertOrderOwner(order, authenticatedUserId);
     assertMockOrder(order);
 
     if (order.status === 'FAILED') {

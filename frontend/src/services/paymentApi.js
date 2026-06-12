@@ -32,7 +32,7 @@ export async function failMockPayment(id) {
   return response.data.data;
 }
 
-export async function getUserSubscription(userId) {
-  const response = await apiClient.get(`/api/payment/users/${userId}/subscription`);
+export async function getCurrentUserSubscription() {
+  const response = await apiClient.get('/api/payment/users/me/subscription');
   return response.data.data.subscription;
 }

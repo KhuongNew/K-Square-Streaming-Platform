@@ -11,7 +11,7 @@ async function listPlans(req, res, next) {
 
 async function createOrder(req, res, next) {
   try {
-    const result = await paymentService.createOrder(req.body);
+    const result = await paymentService.createOrder(req.body, req.user.id);
     res.status(201).json({ data: result });
   } catch (error) {
     next(error);
@@ -29,7 +29,7 @@ async function getOrder(req, res, next) {
 
 async function mockSuccess(req, res, next) {
   try {
-    const result = await paymentService.completeMockOrder(req.params.id);
+    const result = await paymentService.completeMockOrder(req.params.id, req.user.id);
     res.json({ data: result });
   } catch (error) {
     next(error);
@@ -38,7 +38,7 @@ async function mockSuccess(req, res, next) {
 
 async function mockFail(req, res, next) {
   try {
-    const result = await paymentService.failMockOrder(req.params.id);
+    const result = await paymentService.failMockOrder(req.params.id, req.user.id);
     res.json({ data: result });
   } catch (error) {
     next(error);
@@ -54,11 +54,21 @@ async function getUserSubscription(req, res, next) {
   }
 }
 
+async function getCurrentUserSubscription(req, res, next) {
+  try {
+    const subscription = await paymentService.getActiveSubscription(req.user.id);
+    res.json({ data: { subscription } });
+  } catch (error) {
+    next(error);
+  }
+}
+
 module.exports = {
   listPlans,
   createOrder,
   getOrder,
   mockSuccess,
   mockFail,
-  getUserSubscription
+  getUserSubscription,
+  getCurrentUserSubscription
 };

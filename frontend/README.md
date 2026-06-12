@@ -11,7 +11,8 @@ media metadata, and payment workflows. All backend requests go through
 - View media details, AI processing jobs, lyrics metadata, and subtitle metadata.
 - Upload, list, download, and delete local media files from media detail.
 - Start and synchronize development AI lyrics jobs using a filesystem `audioPath`.
-- Browse plans, use MOCK or VNPay Sandbox checkout, and inspect subscriptions.
+- Browse plans, use authenticated MOCK or VNPay Sandbox checkout, and inspect
+  the signed-in user's subscription.
 - Search indexed media by title, artist, album, or genre.
 - Keep an initial player state store for later playback work.
 
@@ -88,8 +89,11 @@ For the mock payment flow:
 3. Choose `Mock success`.
 4. Open `http://localhost:5173/subscription`.
 
-Authenticated users use their auth user ID. Without a login, both payment pages
-show a clearly labeled development fallback user ID, defaulting to `1`.
+Payment checkout requires login. The shared Axios client attaches the
+auth-service access token as `Authorization: Bearer <accessToken>`. Logged-out
+users can browse plans but cannot start checkout or load subscription state;
+the pages link them to `/login`. The frontend no longer sends a payment
+`userId`.
 
 For VNPay Sandbox checkout:
 
@@ -113,7 +117,13 @@ POST /api/payment/orders
 POST /api/payment/orders/:id/vnpay-url
 POST /api/payment/orders/:id/mock-success
 POST /api/payment/orders/:id/mock-fail
+GET  /api/payment/users/me/subscription
 ```
+
+These are protected gateway routes. The gateway derives user identity from
+the JWT and payment-service verifies that MOCK/VNPay order actions belong to
+that user. VNPay remains disabled until backend sandbox credentials are
+configured; MOCK remains the default local flow.
 
 For search, index at least one public, active media document through
 `POST /api/search/index/media` on the gateway. Then open `/search`, enter a
