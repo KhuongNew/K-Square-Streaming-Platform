@@ -195,6 +195,36 @@ Media relation updates and taxonomy changes trigger best-effort synchronization
 to search-service. Public `/api/media` and `/api/search` reads remain
 unchanged.
 
+## Playback Streaming
+
+Local uploaded audio can be streamed through API Gateway:
+
+```powershell
+curl.exe -D - -o NUL `
+  "http://localhost:4000/api/media/$mediaId/stream"
+
+curl.exe -D - -o NUL `
+  -H "Range: bytes=0-1023" `
+  "http://localhost:4000/api/media/$mediaId/stream"
+```
+
+The second request returns `206 Partial Content`. Playback metadata is
+available at `/api/media/:id/playback`.
+
+`FREE` media is public. `PREMIUM` media requires a verified JWT containing
+`PREMIUM` or `ADMIN`. The current foundation does not query payment-service
+during playback; subscription-to-JWT-role synchronization is a later step.
+
+Existing MySQL volumes must apply:
+
+```powershell
+Get-Content -Raw media-core-service/database/migrations/004-add-playback-counters-to-media-items.sql |
+  docker compose exec -T mysql mysql -uroot -pksquare_dev_root
+```
+
+The basic counter increments when a full stream or a range beginning at byte
+zero starts. It is not deduplicated by playback session.
+
 ## Uploaded Media
 
 Media uploads are stored in the named volume:

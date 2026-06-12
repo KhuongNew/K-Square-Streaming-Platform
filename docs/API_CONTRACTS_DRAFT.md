@@ -19,6 +19,18 @@ Auth responses expose safe user fields and roles only. They must never expose
 `payment-service` remains the source of truth for subscriptions even if auth
 tokens temporarily carry a `PREMIUM` role during the MVP.
 
+Playback foundation:
+
+```txt
+GET /api/media/:id/playback
+GET /api/media/:id/stream
+GET /api/media/files/:fileId/stream
+```
+
+Stream endpoints support HTTP byte ranges. `FREE` media is public; `PREMIUM`
+media currently authorizes from verified JWT `PREMIUM` or `ADMIN` roles rather
+than querying payment-service for each request.
+
 ### Media
 
 ```txt

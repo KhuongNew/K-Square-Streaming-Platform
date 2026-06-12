@@ -10,7 +10,8 @@ const {
 } = require('../config/services');
 const {
   requireAuth,
-  requireRole
+  requireRole,
+  optionalAuth
 } = require('../middlewares/auth.middleware');
 
 const router = express.Router();
@@ -130,6 +131,10 @@ router.delete('/api/media/:id', ...requireAdmin);
 router.post('/api/media/:id/files', ...requireAdmin);
 router.delete('/api/media/:id/files/:fileId', ...requireAdmin);
 router.post('/api/media/:id/lyrics/generate', ...requireAdmin);
+
+router.get('/api/media/:id/playback', optionalAuth);
+router.get('/api/media/:id/stream', optionalAuth);
+router.get('/api/media/files/:fileId/stream', optionalAuth);
 
 router.use('/api/admin', ...requireAdmin);
 

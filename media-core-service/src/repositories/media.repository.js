@@ -3,7 +3,7 @@ const pool = require('../config/db');
 const mediaColumns = `
   id, title, slug, description, media_type, album_id, cover_url,
   duration_seconds, release_date, visibility, status, access_tier,
-  created_by_user_id, created_at, updated_at
+  created_by_user_id, play_count, last_played_at, created_at, updated_at
 `;
 
 async function list({ type, q, limit, offset }) {
@@ -124,6 +124,15 @@ async function softDelete(id) {
   );
 }
 
+async function incrementPlayCount(id) {
+  await pool.execute(
+    `UPDATE media_items
+     SET play_count = play_count + 1, last_played_at = UTC_TIMESTAMP()
+     WHERE id = ?`,
+    [id]
+  );
+}
+
 module.exports = {
   list,
   findById,
@@ -131,5 +140,6 @@ module.exports = {
   findBySlug,
   create,
   update,
-  softDelete
+  softDelete,
+  incrementPlayCount
 };

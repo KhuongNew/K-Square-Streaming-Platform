@@ -76,6 +76,22 @@ async function listByMediaId(mediaId) {
   return rows;
 }
 
+async function findPrimaryPlayableByMediaId(mediaId) {
+  const [rows] = await pool.execute(
+    `SELECT ${fileColumns}
+     FROM media_files
+     WHERE media_item_id = ?
+       AND file_type <> 'COVER_IMAGE'
+       AND status = 'ACTIVE'
+     ORDER BY is_default DESC,
+       quality = 'ORIGINAL' DESC,
+       created_at ASC
+     LIMIT 1`,
+    [mediaId]
+  );
+  return rows[0] || null;
+}
+
 async function remove(id) {
   const [result] = await pool.execute(
     'DELETE FROM media_files WHERE id = ?',
@@ -90,5 +106,6 @@ module.exports = {
   findById,
   findByMediaAndId,
   listByMediaId,
+  findPrimaryPlayableByMediaId,
   remove
 };

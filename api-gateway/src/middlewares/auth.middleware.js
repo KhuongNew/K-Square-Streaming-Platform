@@ -67,8 +67,16 @@ function requireRole(requiredRole) {
   };
 }
 
+function optionalAuth(req, res, next) {
+  if (!req.headers.authorization) {
+    return next();
+  }
+  return requireAuth(req, res, next);
+}
+
 module.exports = {
   requireAuth,
   requireRole,
+  optionalAuth,
   authenticate: requireAuth
 };

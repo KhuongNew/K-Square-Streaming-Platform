@@ -126,6 +126,18 @@ quality for cover images, and replaces the original unique quality index with
 a normal variant index. It is a one-time migration for databases created
 before P9. Fresh databases should import `database/schema.sql` instead.
 
+### Upgrade for Playback Counters
+
+Existing databases must run the P17 migration once:
+
+```powershell
+Get-Content -Raw media-core-service/database/migrations/004-add-playback-counters-to-media-items.sql |
+  docker compose exec -T mysql mysql -uroot -pksquare_dev_root
+```
+
+The migration adds `play_count` and `last_played_at` to `media_items`. Fresh
+databases already include these columns through `database/schema.sql`.
+
 ## Local File Storage
 
 Uploaded files are stored under:
@@ -150,6 +162,77 @@ PUBLIC_MEDIA_BASE_URL=http://localhost:4002
 
 Local storage is a development foundation. S3, Cloudinary, Firebase Storage,
 MinIO, CDN delivery, transcoding, and HLS are not implemented.
+
+## Playback And Streaming
+
+Playback endpoints:
+
+```txt
+GET /api/media/:id/playback
+GET /api/media/:id/stream
+GET /api/media/files/:fileId/stream
+```
+
+The playback endpoint returns media/file metadata, a relative `streamUrl`, and
+access flags. Stream endpoints use local storage readable streams and do not
+load the complete file into memory.
+
+The current P9 uploader creates `AUDIO` and `COVER_IMAGE` records. Playback
+selects any active non-cover file, so the stream implementation is compatible
+with a future video file type, but video upload/transcoding is not added in
+this batch.
+
+Both stream routes support a single HTTP byte range:
+
+- no `Range` header: `200 OK`
+- valid `Range`: `206 Partial Content`
+- invalid or unsatisfiable range: `416 Range Not Satisfiable`
+
+Responses include `Accept-Ranges`, `Content-Type`, `Content-Length`, and
+`Content-Range` for partial responses. Existing download routes remain
+unchanged.
+
+Playback access rules:
+
+- media must be `ACTIVE` and `PUBLIC`
+- `FREE` media is public
+- `PREMIUM` media requires trusted gateway user context with `PREMIUM` or
+  `ADMIN`
+- missing premium authentication returns `401`
+- an authenticated user without premium access receives `403`
+
+Media core validates `AUTH_CONTEXT_HEADER_SECRET` before trusting forwarded
+roles. It does not call payment-service. Subscription-to-role synchronization
+is deferred; a paid subscription alone does not grant playback until the JWT
+contains `PREMIUM`.
+
+Play count increments best-effort when streaming begins at byte zero, including
+a full stream or a `bytes=0-...` request. Metadata requests and non-zero range
+requests do not increment it. Browser retries can still increase the count;
+deduplicated playback events are deferred.
+
+PowerShell smoke examples:
+
+```powershell
+Invoke-RestMethod "http://localhost:4000/api/media/$mediaId/playback" |
+  ConvertTo-Json -Depth 10
+
+curl.exe -D - -o NUL `
+  "http://localhost:4000/api/media/$mediaId/stream"
+
+curl.exe -D - -o NUL `
+  -H "Range: bytes=0-1023" `
+  "http://localhost:4000/api/media/$mediaId/stream"
+```
+
+For premium media:
+
+```powershell
+curl.exe -D - -o NUL `
+  -H "Authorization: Bearer $accessToken" `
+  -H "Range: bytes=0-1023" `
+  "http://localhost:4000/api/media/$mediaId/stream"
+```
 
 ## Search Synchronization
 

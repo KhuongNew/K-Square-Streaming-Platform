@@ -85,6 +85,9 @@ GET /api/media
 GET /api/media/:id
 GET /api/media/:id/files
 GET /api/media/files/:fileId/download
+GET /api/media/:id/playback
+GET /api/media/:id/stream
+GET /api/media/files/:fileId/stream
 GET /api/search/*
 GET /api/payment/plans
 POST /api/auth/register
@@ -116,6 +119,15 @@ The admin catalog API is also proxied to media-core-service and requires
 
 These routes manage media metadata and artist/album/genre catalog records.
 They do not change the public access rules for `/api/media` reads.
+
+Playback routes use optional authentication. Requests without a bearer token
+can stream `FREE` media. If a bearer token is present, the gateway verifies it
+and forwards trusted roles to media-core-service. `PREMIUM` media requires a
+`PREMIUM` or `ADMIN` role.
+
+The media proxy streams response bodies directly and preserves byte range
+request/response headers such as `Range`, `Accept-Ranges`, `Content-Range`,
+`Content-Length`, and `Content-Type`. It does not buffer complete media files.
 
 Protected payment routes:
 
