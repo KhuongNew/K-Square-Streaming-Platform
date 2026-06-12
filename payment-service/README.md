@@ -17,9 +17,9 @@ It must not issue JWTs, store credentials, manage media, run AI processing, or
 read another service's database. `user_id` values are logical references to
 `auth-service`; there are no cross-database foreign keys.
 
-Real VNPay and MoMo checkout, callback verification, auth middleware, and API
-gateway routing are not implemented in this batch. `MOCK` endpoints are for
-local development only.
+VNPay Sandbox PAY is supported with HMAC-SHA512 verification. Real production
+credentials, MoMo, auth middleware, refunds, and reconciliation jobs are not
+implemented. `MOCK` endpoints remain available for local development.
 
 ## Local Setup
 
@@ -50,6 +50,49 @@ Get-Content -Raw payment-service/database/schema.sql |
 The schema creates and seeds `FREE`, `PREMIUM_MONTHLY`, and
 `PREMIUM_YEARLY`. Seed updates are idempotent by plan code.
 
+Existing P7 databases must run the VNPay callback migration once:
+
+```powershell
+Get-Content -Raw payment-service/database/migrations/001-add-vnpay-callback-type.sql |
+  docker compose exec -T mysql mysql -uroot -pksquare_dev_root
+```
+
+Fresh databases should import the complete `database/schema.sql` instead.
+
+## VNPay Sandbox Configuration
+
+Copy `.env.example` to `.env`, enable VNPay, and add credentials issued for
+your VNPay Sandbox merchant:
+
+```env
+VNPAY_ENABLED=true
+VNPAY_TMN_CODE=
+VNPAY_HASH_SECRET=
+VNPAY_PAYMENT_URL=https://sandbox.vnpayment.vn/paymentv2/vpcpay.html
+VNPAY_RETURN_URL=http://localhost:4000/api/payment/vnpay/return
+VNPAY_IPN_URL=https://your-public-host.example/api/payment/vnpay/ipn
+VNPAY_LOCALE=vn
+VNPAY_CURR_CODE=VND
+VNPAY_ORDER_TYPE=other
+VNPAY_EXPIRE_MINUTES=15
+PUBLIC_FRONTEND_PAYMENT_RESULT_URL=http://localhost:5173/subscription
+```
+
+Do not commit merchant credentials. `VNPAY_RETURN_URL` is where the browser
+returns after payment. It verifies the checksum, records the callback, and
+redirects to the frontend result URL with `orderId`, `status`, and
+`provider=VNPAY`.
+
+`VNPAY_IPN_URL` is the server-to-server notification URL registered with
+VNPay. It is not trusted unless its HMAC-SHA512 checksum, transaction
+reference, amount, provider, and local order status all match. IPN is the
+authoritative path that updates the order, transaction, and subscription.
+
+VNPay cannot call `localhost` from its servers. Use an HTTPS public tunnel such
+as ngrok or Cloudflare Tunnel for sandbox IPN testing, and configure that
+public URL in the VNPay merchant setup. Return URL can still be exercised in a
+browser locally.
+
 ## Endpoints
 
 | Method | Path | Purpose |
@@ -60,7 +103,66 @@ The schema creates and seeds `FREE`, `PREMIUM_MONTHLY`, and
 | `GET` | `/api/payment/orders/:id` | Order detail |
 | `POST` | `/api/payment/orders/:id/mock-success` | Dev-only successful payment |
 | `POST` | `/api/payment/orders/:id/mock-fail` | Dev-only failed payment |
+| `POST` | `/api/payment/orders/:id/vnpay-url` | Generate signed VNPay Sandbox payment URL |
+| `GET` | `/api/payment/vnpay/return` | Verify browser return and redirect to frontend |
+| `GET` | `/api/payment/vnpay/ipn` | Verify and process VNPay server notification |
 | `GET` | `/api/payment/users/:userId/subscription` | Current active subscription or `null` |
+
+## VNPay Sandbox Flow
+
+Create a VNPay order through the gateway:
+
+```powershell
+$order = @{
+  userId = 1
+  planCode = "PREMIUM_MONTHLY"
+  provider = "VNPAY"
+} | ConvertTo-Json
+
+$created = Invoke-RestMethod -Method Post `
+  -Uri http://localhost:4000/api/payment/orders `
+  -ContentType application/json `
+  -Body $order
+
+$orderId = $created.data.order.id
+```
+
+Generate a signed payment URL:
+
+```powershell
+$urlResponse = Invoke-RestMethod -Method Post `
+  -Uri "http://localhost:4000/api/payment/orders/$orderId/vnpay-url"
+
+$urlResponse | ConvertTo-Json -Depth 10
+$urlResponse.data.paymentUrl
+```
+
+Open the returned URL in a browser and use current sandbox test information
+from the official VNPay demo/documentation:
+
+```txt
+https://sandbox.vnpayment.vn/apis/docs/thanh-toan-pay/pay.html
+```
+
+Do not treat sandbox card/account details as production payment data.
+
+The signed request uses API version `2.1.0`, a sorted query string,
+HMAC-SHA512, GMT+7 timestamps, the local `order_code` as `vnp_TxnRef`, and the
+VND amount multiplied by 100.
+
+### Return and IPN Behavior
+
+- Return callbacks never activate a subscription by themselves.
+- Successful verified IPN marks the order `PAID`, updates provider transaction
+  metadata, cancels the user's previous active subscription, and creates the
+  order's subscription.
+- Failed verified IPN marks a pending order and transaction `FAILED`.
+- Repeated IPN calls lock the order and return `RspCode=02` after it has
+  already been confirmed.
+- The unique `subscriptions.source_order_id` constraint prevents duplicate
+  subscription creation for the same order.
+- Invalid checksum returns `RspCode=97`; missing order returns `01`; amount
+  mismatch returns `04`.
 
 ## Mock Payment Flow
 
@@ -97,7 +199,6 @@ transitions lock the pending order and update the order, transaction, callback,
 and subscription records in one database transaction. Repeating the same
 successful or failed transition returns the existing final state.
 
-Orders may store `VNPAY` or `MOMO` as a future provider choice, but their
-checkout information reports unavailable and mock transition endpoints reject
-them. No provider URL, signature, secret, or unverified callback behavior is
-simulated.
+Orders may still use `MOCK`, and mock transition endpoints reject non-MOCK
+orders. `MOMO` remains a reserved provider value without a checkout
+integration.

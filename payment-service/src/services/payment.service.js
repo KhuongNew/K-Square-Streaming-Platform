@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 
+const vnpayConfig = require('../config/vnpay');
 const paymentRepository = require('../repositories/payment.repository');
 const {
   validateOrderId,
@@ -19,6 +20,14 @@ function createReference(prefix) {
 }
 
 function buildCheckout(order) {
+  if (order.provider === 'VNPAY') {
+    return {
+      provider: 'VNPAY',
+      available: vnpayConfig.enabled,
+      paymentUrlEndpoint: `/api/payment/orders/${order.id}/vnpay-url`,
+      message: vnpayConfig.enabled ? null : 'VNPay integration is disabled'
+    };
+  }
   if (order.provider !== 'MOCK') {
     return {
       provider: order.provider,

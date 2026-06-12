@@ -94,9 +94,22 @@ async function findOrderById(id, executor = pool, forUpdate = false) {
   return rows[0] || null;
 }
 
+async function findOrderByCode(orderCode, executor = pool, forUpdate = false) {
+  const [rows] = await executor.execute(
+    `SELECT ${orderColumns}
+     FROM payment_orders o
+     INNER JOIN plans p ON p.id = o.plan_id
+     WHERE o.order_code = ?
+     LIMIT 1${forUpdate ? ' FOR UPDATE' : ''}`,
+    [orderCode]
+  );
+  return rows[0] || null;
+}
+
 async function findPendingTransactionByOrderId(orderId, executor) {
   const [rows] = await executor.execute(
-    `SELECT id
+    `SELECT id, order_id, provider, provider_transaction_reference,
+            status, amount, currency, attempt_number, response_metadata
      FROM payment_transactions
      WHERE order_id = ? AND status = 'PENDING'
      ORDER BY attempt_number DESC, id DESC
@@ -105,6 +118,35 @@ async function findPendingTransactionByOrderId(orderId, executor) {
     [orderId]
   );
   return rows[0] || null;
+}
+
+async function findLatestTransactionByOrderId(orderId, executor = pool, forUpdate = false) {
+  const [rows] = await executor.execute(
+    `SELECT id, order_id, provider, provider_transaction_reference,
+            status, amount, currency, attempt_number, response_metadata
+     FROM payment_transactions
+     WHERE order_id = ?
+     ORDER BY attempt_number DESC, id DESC
+     LIMIT 1${forUpdate ? ' FOR UPDATE' : ''}`,
+    [orderId]
+  );
+  return rows[0] || null;
+}
+
+async function updateOrderExpiry(orderId, expiresAt, executor = pool) {
+  await executor.execute(
+    'UPDATE payment_orders SET expires_at = ? WHERE id = ?',
+    [expiresAt, orderId]
+  );
+}
+
+async function updatePendingTransactionMetadata(transactionId, metadata, executor = pool) {
+  await executor.execute(
+    `UPDATE payment_transactions
+     SET response_metadata = ?
+     WHERE id = ? AND status = 'PENDING'`,
+    [JSON.stringify(metadata), transactionId]
+  );
 }
 
 async function markOrderPaid(orderId, providerReference, executor) {
@@ -152,6 +194,28 @@ async function markTransactionFailed(transactionId, reason, executor) {
          failure_reason = ?
      WHERE id = ?`,
     [reason, transactionId]
+  );
+}
+
+async function updateVnpayTransaction(transactionId, values, executor) {
+  await executor.execute(
+    `UPDATE payment_transactions
+     SET status = ?,
+         provider_transaction_reference = COALESCE(?, provider_transaction_reference),
+         response_metadata = ?,
+         paid_at = CASE WHEN ? = 'SUCCEEDED' THEN UTC_TIMESTAMP() ELSE paid_at END,
+         failed_at = CASE WHEN ? = 'FAILED' THEN UTC_TIMESTAMP() ELSE NULL END,
+         failure_reason = ?
+     WHERE id = ?`,
+    [
+      values.status,
+      values.providerReference,
+      JSON.stringify(values.metadata),
+      values.status,
+      values.status,
+      values.failureReason,
+      transactionId
+    ]
   );
 }
 
@@ -217,22 +281,35 @@ async function findActiveSubscriptionByUserId(userId, executor = pool) {
   return rows[0] || null;
 }
 
-async function createCallback(values, executor) {
+async function createCallback(values, executor = pool) {
+  const provider = values.provider || 'MOCK';
+  const callbackType = values.callbackType || 'MOCK';
+  const verificationStatus = values.verificationStatus || 'VERIFIED';
+  const processingStatus = values.processingStatus || 'PROCESSED';
   await executor.execute(
     `INSERT INTO payment_callbacks (
-       order_id, transaction_id, provider, event_key, payload_hash,
-       payload_json, verification_status, processing_status, processed_at
-     ) VALUES (?, ?, 'MOCK', ?, SHA2(?, 256), ?, 'VERIFIED', 'PROCESSED', UTC_TIMESTAMP())
+       order_id, transaction_id, provider, callback_type, event_key, payload_hash,
+       payload_json, verification_status, processing_status, processing_error,
+       processed_at
+     ) VALUES (?, ?, ?, ?, ?, SHA2(?, 256), ?, ?, ?, ?, UTC_TIMESTAMP())
      ON DUPLICATE KEY UPDATE
-       transaction_id = VALUES(transaction_id),
-       processing_status = 'PROCESSED',
+       order_id = COALESCE(VALUES(order_id), order_id),
+       transaction_id = COALESCE(VALUES(transaction_id), transaction_id),
+       verification_status = VALUES(verification_status),
+       processing_status = VALUES(processing_status),
+       processing_error = VALUES(processing_error),
        processed_at = UTC_TIMESTAMP()`,
     [
-      values.orderId,
-      values.transactionId,
+      values.orderId || null,
+      values.transactionId || null,
+      provider,
+      callbackType,
       values.eventKey,
       values.payloadJson,
-      values.payloadJson
+      values.payloadJson,
+      verificationStatus,
+      processingStatus,
+      values.processingError || null
     ]
   );
 }
@@ -244,11 +321,16 @@ module.exports = {
   createOrder,
   createInitialTransaction,
   findOrderById,
+  findOrderByCode,
   findPendingTransactionByOrderId,
+  findLatestTransactionByOrderId,
+  updateOrderExpiry,
+  updatePendingTransactionMetadata,
   markOrderPaid,
   markOrderFailed,
   markTransactionSucceeded,
   markTransactionFailed,
+  updateVnpayTransaction,
   cancelActiveSubscriptions,
   createSubscription,
   findSubscriptionByOrderId,
