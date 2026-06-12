@@ -1,0 +1,145 @@
+const SOURCE_TYPES = ['MEDIA', 'ARTIST', 'ALBUM', 'PLAYLIST'];
+const MEDIA_TYPES = ['AUDIO', 'VIDEO', 'PODCAST'];
+const VISIBILITIES = ['PUBLIC', 'PRIVATE', 'UNLISTED'];
+const STATUSES = ['DRAFT', 'PROCESSING', 'ACTIVE', 'DISABLED', 'DELETED'];
+const ACCESS_TIERS = ['FREE', 'PREMIUM'];
+
+function createValidationError(message) {
+  const error = new Error(message);
+  error.statusCode = 400;
+  error.code = 'VALIDATION_ERROR';
+  return error;
+}
+
+function positiveInteger(value, field) {
+  const number = Number(value);
+  if (!Number.isSafeInteger(number) || number <= 0) {
+    throw createValidationError(`${field} must be a positive integer`);
+  }
+  return number;
+}
+
+function enumValue(value, field, allowed) {
+  const normalized = typeof value === 'string' ? value.trim().toUpperCase() : value;
+  if (!allowed.includes(normalized)) {
+    throw createValidationError(`${field} must be one of: ${allowed.join(', ')}`);
+  }
+  return normalized;
+}
+
+function requiredString(value, field, maxLength) {
+  if (typeof value !== 'string' || !value.trim()) {
+    throw createValidationError(`${field} is required`);
+  }
+  const normalized = value.trim();
+  if (normalized.length > maxLength) {
+    throw createValidationError(`${field} must be ${maxLength} characters or fewer`);
+  }
+  return normalized;
+}
+
+function optionalString(value, field, maxLength) {
+  if (value === undefined || value === null || value === '') {
+    return null;
+  }
+  if (typeof value !== 'string') {
+    throw createValidationError(`${field} must be a string`);
+  }
+  const normalized = value.trim();
+  if (normalized.length > maxLength) {
+    throw createValidationError(`${field} must be ${maxLength} characters or fewer`);
+  }
+  return normalized || null;
+}
+
+function stringArray(value, field, maxItems, maxItemLength) {
+  if (value === undefined || value === null) {
+    return [];
+  }
+  if (!Array.isArray(value) || value.length > maxItems) {
+    throw createValidationError(`${field} must be an array with at most ${maxItems} items`);
+  }
+
+  const normalized = value.map((item) => {
+    if (typeof item !== 'string' || !item.trim() || item.trim().length > maxItemLength) {
+      throw createValidationError(
+        `${field} items must be non-empty strings up to ${maxItemLength} characters`
+      );
+    }
+    return item.trim();
+  });
+
+  return [...new Set(normalized)];
+}
+
+function validateSearchQuery(query = {}) {
+  const normalizedQuery = query.q === undefined ? '' : String(query.q).trim();
+  const q = normalizedQuery ? normalizedQuery.slice(0, 200) : null;
+  const type = query.type === undefined
+    ? 'MEDIA'
+    : enumValue(query.type, 'type', SOURCE_TYPES);
+  const limit = query.limit === undefined ? 20 : Number(query.limit);
+  const offset = query.offset === undefined ? 0 : Number(query.offset);
+
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+    throw createValidationError('limit must be an integer between 1 and 100');
+  }
+  if (!Number.isSafeInteger(offset) || offset < 0) {
+    throw createValidationError('offset must be a non-negative integer');
+  }
+
+  return { q, type, limit, offset };
+}
+
+function validateSuggestionsQuery(query = {}) {
+  const q = query.q === undefined ? '' : String(query.q).trim();
+  const limit = query.limit === undefined ? 10 : Number(query.limit);
+
+  if (!q) {
+    throw createValidationError('q must contain at least 1 character');
+  }
+  if (q.length > 200) {
+    throw createValidationError('q must be 200 characters or fewer');
+  }
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 20) {
+    throw createValidationError('limit must be an integer between 1 and 20');
+  }
+
+  return { q, limit };
+}
+
+function validateIndexMediaPayload(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    throw createValidationError('Request body must be a JSON object');
+  }
+
+  const popularityScore = payload.popularityScore === undefined
+    ? 0
+    : Number(payload.popularityScore);
+  if (!Number.isFinite(popularityScore) || popularityScore < 0) {
+    throw createValidationError('popularityScore must be a non-negative number');
+  }
+
+  return {
+    mediaItemId: positiveInteger(payload.mediaItemId, 'mediaItemId'),
+    title: requiredString(payload.title, 'title', 255),
+    slug: requiredString(payload.slug, 'slug', 180).toLowerCase(),
+    description: optionalString(payload.description, 'description', 5000),
+    artistNames: stringArray(payload.artistNames, 'artistNames', 50, 255),
+    albumName: optionalString(payload.albumName, 'albumName', 255),
+    genreNames: stringArray(payload.genreNames, 'genreNames', 50, 100),
+    mediaType: enumValue(payload.mediaType, 'mediaType', MEDIA_TYPES),
+    visibility: enumValue(payload.visibility || 'PUBLIC', 'visibility', VISIBILITIES),
+    status: enumValue(payload.status || 'ACTIVE', 'status', STATUSES),
+    accessTier: enumValue(payload.accessTier || 'FREE', 'accessTier', ACCESS_TIERS),
+    coverUrl: optionalString(payload.coverUrl, 'coverUrl', 2048),
+    popularityScore
+  };
+}
+
+module.exports = {
+  validateMediaId: (value) => positiveInteger(value, 'mediaId'),
+  validateSearchQuery,
+  validateSuggestionsQuery,
+  validateIndexMediaPayload
+};
