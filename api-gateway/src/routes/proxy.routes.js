@@ -1,8 +1,5 @@
 const express = require('express');
-const {
-  createProxyMiddleware,
-  fixRequestBody
-} = require('http-proxy-middleware');
+const { createProxyMiddleware } = require('http-proxy-middleware');
 
 const {
   authServiceUrl,
@@ -11,7 +8,10 @@ const {
   searchServiceUrl,
   proxyTimeoutMs
 } = require('../config/services');
-const { authenticate } = require('../middlewares/auth.middleware');
+const {
+  requireAuth,
+  requireRole
+} = require('../middlewares/auth.middleware');
 
 const router = express.Router();
 
@@ -53,8 +53,6 @@ function createServiceProxy({ target, serviceName, pathRewrite }) {
             process.env.AUTH_CONTEXT_HEADER_SECRET || 'dev_gateway_internal_secret'
           );
         }
-
-        fixRequestBody(proxyReq, req);
       },
       error(error, req, res) {
         sendProxyError(res, serviceName);
@@ -118,11 +116,20 @@ router.use(
   })
 );
 
-router.post('/api/payment/orders', authenticate);
-router.post('/api/payment/orders/:id/mock-success', authenticate);
-router.post('/api/payment/orders/:id/mock-fail', authenticate);
-router.post('/api/payment/orders/:id/vnpay-url', authenticate);
-router.get('/api/payment/users/me/subscription', authenticate);
+router.post('/api/payment/orders', requireAuth);
+router.post('/api/payment/orders/:id/mock-success', requireAuth);
+router.post('/api/payment/orders/:id/mock-fail', requireAuth);
+router.post('/api/payment/orders/:id/vnpay-url', requireAuth);
+router.get('/api/payment/users/me/subscription', requireAuth);
+
+const requireAdmin = [requireAuth, requireRole('ADMIN')];
+
+router.post('/api/media', ...requireAdmin);
+router.put('/api/media/:id', ...requireAdmin);
+router.delete('/api/media/:id', ...requireAdmin);
+router.post('/api/media/:id/files', ...requireAdmin);
+router.delete('/api/media/:id/files/:fileId', ...requireAdmin);
+router.post('/api/media/:id/lyrics/generate', ...requireAdmin);
 
 router.use(
   '/api/media',

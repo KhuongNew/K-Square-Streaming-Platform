@@ -7,18 +7,29 @@ const helmet = require('helmet');
 const healthRoutes = require('./routes/health.routes');
 const proxyRoutes = require('./routes/proxy.routes');
 const requestLogger = require('./middlewares/requestLogger.middleware');
+const {
+  generalApiRateLimiter,
+  authRateLimiter
+} = require('./middlewares/rateLimit.middleware');
+const { enforceBodySize } = require('./middlewares/bodyLimit.middleware');
 const { errorHandler, notFoundHandler } = require('./middlewares/error.middleware');
 
 const app = express();
 
 app.use(helmet());
 app.use(cors({
-  origin: process.env.FRONTEND_ORIGIN || 'http://localhost:5173',
+  origin: process.env.CORS_ORIGIN
+    || process.env.FRONTEND_ORIGIN
+    || 'http://localhost:5173',
   credentials: true
 }));
-app.use(express.json({ limit: '1mb' }));
-app.use(express.urlencoded({ extended: false }));
 app.use(requestLogger());
+app.use(enforceBodySize);
+
+app.post('/api/auth/login', authRateLimiter);
+app.post('/api/auth/register', authRateLimiter);
+app.post('/api/auth/refresh', authRateLimiter);
+app.use('/api', generalApiRateLimiter);
 
 app.use(healthRoutes);
 app.use(proxyRoutes);

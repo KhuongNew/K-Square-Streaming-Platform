@@ -11,18 +11,19 @@ The gateway currently owns:
 - public health endpoints
 - local frontend CORS policy
 - request logging and basic security headers
+- configurable API and auth rate limits
 - auth-service, media-core-service, payment-service, and search-service proxy routing
-- JWT verification for protected payment operations
-- trusted authenticated user context forwarding to payment-service
+- JWT verification and role guards for protected operations
+- trusted authenticated user context forwarding to downstream services
 - normalized JSON responses when a downstream service is unavailable
 
 It does not own authentication data, media metadata, payment state, search
 documents, AI processing, or other service business logic.
 
-Full RBAC, rate limiting, request aggregation, production service discovery,
-and distributed tracing are not implemented. `ai-media-service` remains
-internal and is not proxied by the gateway. Search currently uses a derived
-MySQL index, not Elasticsearch, Meilisearch, or OpenSearch.
+Full ownership authorization, request aggregation, production service
+discovery, and distributed tracing are not implemented. `ai-media-service`
+remains internal and is not proxied by the gateway. Search currently uses a
+derived MySQL index, not Elasticsearch, Meilisearch, or OpenSearch.
 
 ## Local Setup
 
@@ -60,12 +61,48 @@ PAYMENT_SERVICE_URL=http://localhost:4003
 SEARCH_SERVICE_URL=http://localhost:4004
 JWT_ACCESS_SECRET=change-me
 AUTH_CONTEXT_HEADER_SECRET=dev_gateway_internal_secret
+JSON_BODY_LIMIT=1mb
+CORS_ORIGIN=http://localhost:5173
+RATE_LIMIT_WINDOW_MS=60000
+RATE_LIMIT_MAX=300
+AUTH_RATE_LIMIT_WINDOW_MS=60000
+AUTH_RATE_LIMIT_MAX=20
 ```
 
 `JWT_ACCESS_SECRET` must equal auth-service `JWT_SECRET`. The gateway verifies
-the access token and forwards `x-user-id`, `x-user-email`, and `x-user-roles`.
-It also sends an internal context secret; browsers must never set or receive
-that secret. Use the same `AUTH_CONTEXT_HEADER_SECRET` in payment-service.
+the access token and forwards trusted `x-user-id`, `x-user-email`, and
+`x-user-roles` values. Incoming values for these headers are removed before
+proxying. The gateway also sends an internal context secret; browsers must
+never set or receive that secret. Use the same
+`AUTH_CONTEXT_HEADER_SECRET` in payment-service.
+
+## Public And Protected Routes
+
+Public browsing routes include:
+
+```txt
+GET /api/media
+GET /api/media/:id
+GET /api/media/:id/files
+GET /api/media/files/:fileId/download
+GET /api/search/*
+GET /api/payment/plans
+POST /api/auth/register
+POST /api/auth/login
+POST /api/auth/refresh
+```
+
+Media content-management routes require a valid access token with the
+`ADMIN` role:
+
+```txt
+POST   /api/media
+PUT    /api/media/:id
+DELETE /api/media/:id
+POST   /api/media/:id/files
+DELETE /api/media/:id/files/:fileId
+POST   /api/media/:id/lyrics/generate
+```
 
 Protected payment routes:
 
@@ -77,9 +114,18 @@ POST /api/payment/orders/:id/vnpay-url
 GET  /api/payment/users/me/subscription
 ```
 
-Payment plans, payment health, VNPay return/IPN, auth, media, and search routes
-remain public in this batch. Missing, expired, or invalid access tokens return
-`401 UNAUTHORIZED`.
+Payment plans, payment health, and VNPay return/IPN remain public. Missing
+tokens return `401 UNAUTHORIZED`, invalid or expired tokens return
+`401 INVALID_TOKEN`, and insufficient roles return `403 FORBIDDEN`.
+
+All `/api/*` requests use the general rate limit except the three sensitive
+auth routes, which use the stricter auth limit. A rejected request returns
+`429 RATE_LIMITED`. Limits are process-local and intended as a basic
+foundation; a shared store is required for horizontally scaled gateways.
+
+`JSON_BODY_LIMIT` applies to JSON and URL-encoded bodies. Multipart media
+uploads remain streamed through the media proxy and keep their service-owned
+upload limits.
 
 ## Run Services Together
 
@@ -136,6 +182,29 @@ Media list through the gateway:
 ```powershell
 Invoke-RestMethod http://localhost:4000/api/media
 ```
+
+Media create without a token returns `401`:
+
+```powershell
+Invoke-RestMethod -Method Post `
+  -Uri http://localhost:4000/api/media `
+  -ContentType application/json `
+  -Body '{"title":"Protected Media Test","slug":"protected-media-test","mediaType":"AUDIO"}'
+```
+
+To promote an existing development user, assign the seeded `ADMIN` role in
+MySQL:
+
+```powershell
+$email = "admin@example.com"
+
+docker compose exec -T mysql mysql -uroot -pksquare_dev_root auth_db `
+  -e "INSERT IGNORE INTO user_roles (user_id, role_id) SELECT u.id, r.id FROM users u JOIN roles r ON r.name = 'ADMIN' WHERE u.email = '$email';"
+```
+
+Log in again after promotion so the new access token contains `ADMIN` in its
+roles claim. Use that token for media write smoke tests. A normal `USER` token
+receives `403 FORBIDDEN`.
 
 Auth login example:
 
@@ -211,6 +280,10 @@ Invoke-RestMethod "http://localhost:4000/api/search/suggestions?q=demo" |
 ```
 
 Search results remain derived data. `media-core-service` is the source of truth.
+
+The service ports remain published for local development and debugging. The
+gateway on port `4000` is the intended public entry point; deployed
+environments should not expose downstream service ports directly.
 
 If a target service is stopped, the gateway returns:
 

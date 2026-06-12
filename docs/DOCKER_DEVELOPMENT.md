@@ -141,6 +141,44 @@ Do not reuse these values in a deployed environment. Secrets are not exposed
 to the frontend. VNPay is disabled by default and no merchant credentials are
 included.
 
+## Gateway Protection
+
+The API Gateway is the intended public backend entry point. Downstream ports
+remain published only to keep local development and debugging convenient.
+Production-style deployments should keep service ports private.
+
+Public media reads, search, payment plans, and auth registration/login/refresh
+remain available without a token. Media create, update, delete, upload,
+file-delete, and lyrics-generation routes require an auth-service access token
+with the `ADMIN` role. Existing protected payment routes require any valid
+authenticated user token.
+
+Compose provides development defaults for:
+
+```env
+CORS_ORIGIN=http://localhost:5173
+JSON_BODY_LIMIT=1mb
+RATE_LIMIT_WINDOW_MS=60000
+RATE_LIMIT_MAX=300
+AUTH_RATE_LIMIT_WINDOW_MS=60000
+AUTH_RATE_LIMIT_MAX=20
+```
+
+The stricter auth limit applies to login, register, and refresh. Rate-limit
+state is stored in the gateway process and is not shared across replicas.
+
+To give an existing development user the seeded `ADMIN` role:
+
+```powershell
+$email = "admin@example.com"
+
+docker compose exec -T mysql mysql -uroot -pksquare_dev_root auth_db `
+  -e "INSERT IGNORE INTO user_roles (user_id, role_id) SELECT u.id, r.id FROM users u JOIN roles r ON r.name = 'ADMIN' WHERE u.email = '$email';"
+```
+
+Log in again after changing roles because the JWT stores its role claims at
+issue time.
+
 ## Uploaded Media
 
 Media uploads are stored in the named volume:

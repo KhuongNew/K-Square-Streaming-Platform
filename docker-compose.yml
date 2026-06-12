@@ -169,6 +169,8 @@ services:
       PORT: 4000
       NODE_ENV: development
       FRONTEND_ORIGIN: http://localhost:5173
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
+      JSON_BODY_LIMIT: ${JSON_BODY_LIMIT:-1mb}
       AUTH_SERVICE_URL: http://auth-service:4001
       MEDIA_CORE_SERVICE_URL: http://media-core-service:4002
       PAYMENT_SERVICE_URL: http://payment-service:4003
@@ -176,6 +178,10 @@ services:
       JWT_ACCESS_SECRET: ksquare_access_secret_dev
       AUTH_CONTEXT_HEADER_SECRET: dev_gateway_internal_secret
       PROXY_TIMEOUT_MS: 30000
+      RATE_LIMIT_WINDOW_MS: ${RATE_LIMIT_WINDOW_MS:-60000}
+      RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-300}
+      AUTH_RATE_LIMIT_WINDOW_MS: ${AUTH_RATE_LIMIT_WINDOW_MS:-60000}
+      AUTH_RATE_LIMIT_MAX: ${AUTH_RATE_LIMIT_MAX:-20}
     ports:
       - "4000:4000"
     depends_on:
