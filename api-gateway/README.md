@@ -11,17 +11,18 @@ The gateway currently owns:
 - public health endpoints
 - local frontend CORS policy
 - request logging and basic security headers
-- auth-service, media-core-service, and payment-service proxy routing
+- auth-service, media-core-service, payment-service, and search-service proxy routing
 - normalized JSON responses when a downstream service is unavailable
 
-It does not own authentication data, media metadata, payment state, search, AI
-processing, or other service business logic.
+It does not own authentication data, media metadata, payment state, search
+documents, AI processing, or other service business logic.
 
-JWT verification, authorization, rate limiting, request aggregation, search
-routes, production service discovery, and distributed tracing are not
-implemented in this batch. `ai-media-service` remains internal and is not
-proxied by the gateway. The proxied payment service is still a mock payment
-foundation; real VNPay and MoMo integration is not available.
+JWT verification, authorization, rate limiting, request aggregation,
+production service discovery, and distributed tracing are not implemented in
+this batch. `ai-media-service` remains internal and is not proxied by the
+gateway. The proxied payment service is still a mock payment foundation. The
+search service currently uses a derived MySQL index, not Elasticsearch,
+Meilisearch, or OpenSearch.
 
 ## Local Setup
 
@@ -42,9 +43,11 @@ The gateway listens on port `4000` by default and permits
 | `/api/auth/*` | `AUTH_SERVICE_URL`, default `http://localhost:4001` |
 | `/api/media/*` | `MEDIA_CORE_SERVICE_URL`, default `http://localhost:4002` |
 | `/api/payment/*` | `PAYMENT_SERVICE_URL`, default `http://localhost:4003` |
+| `/api/search/*` | `SEARCH_SERVICE_URL`, default `http://localhost:4004` |
 | `/api/auth/health` | auth-service `/health` |
 | `/api/media/health` | media-core-service `/health` |
 | `/api/payment/health` | payment-service `/health` |
+| `/api/search/health` | search-service `/health` |
 
 Successful downstream response status, headers, and body are preserved.
 
@@ -54,6 +57,7 @@ Required downstream URL environment variables:
 AUTH_SERVICE_URL=http://localhost:4001
 MEDIA_CORE_SERVICE_URL=http://localhost:4002
 PAYMENT_SERVICE_URL=http://localhost:4003
+SEARCH_SERVICE_URL=http://localhost:4004
 ```
 
 ## Run Services Together
@@ -76,12 +80,17 @@ npm start
 ```
 
 ```powershell
+cd search-service
+npm start
+```
+
+```powershell
 cd api-gateway
 npm start
 ```
 
-MySQL must already be running and the auth, media, and payment schemas must be
-imported for database-backed endpoints.
+MySQL must already be running and the auth, media, payment, and search schemas
+must be imported for database-backed endpoints.
 
 ## Smoke Tests
 
@@ -98,6 +107,7 @@ Downstream health through the gateway:
 Invoke-RestMethod http://localhost:4000/api/auth/health
 Invoke-RestMethod http://localhost:4000/api/media/health
 Invoke-RestMethod http://localhost:4000/api/payment/health
+Invoke-RestMethod http://localhost:4000/api/search/health
 ```
 
 Media list through the gateway:
@@ -137,13 +147,46 @@ Invoke-RestMethod http://localhost:4000/api/payment/users/1/subscription |
 The mock success/fail routes are development-only. They do not call VNPay or
 MoMo.
 
+Derived search flow through the gateway:
+
+```powershell
+$doc = @{
+  mediaItemId = 1
+  title = "K-Square Demo"
+  slug = "k-square-demo"
+  description = "Demo media item"
+  artistNames = @("Demo Artist")
+  albumName = "Demo Album"
+  genreNames = @("Pop")
+  mediaType = "AUDIO"
+  visibility = "PUBLIC"
+  status = "ACTIVE"
+  accessTier = "FREE"
+  coverUrl = $null
+  popularityScore = 0
+} | ConvertTo-Json
+
+Invoke-RestMethod -Method Post `
+  -Uri http://localhost:4000/api/search/index/media `
+  -ContentType application/json `
+  -Body $doc | ConvertTo-Json -Depth 10
+
+Invoke-RestMethod "http://localhost:4000/api/search?q=demo" |
+  ConvertTo-Json -Depth 10
+
+Invoke-RestMethod "http://localhost:4000/api/search/suggestions?q=demo" |
+  ConvertTo-Json -Depth 10
+```
+
+Search results remain derived data. `media-core-service` is the source of truth.
+
 If a target service is stopped, the gateway returns:
 
 ```json
 {
   "error": {
     "code": "SERVICE_UNAVAILABLE",
-    "message": "payment-service is unavailable"
+    "message": "search-service is unavailable"
   }
 }
 ```

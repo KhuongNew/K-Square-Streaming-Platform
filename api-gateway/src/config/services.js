@@ -15,5 +15,8 @@ module.exports = {
   paymentServiceUrl: normalizeUrl(
     process.env.PAYMENT_SERVICE_URL || 'http://localhost:4003'
   ),
+  searchServiceUrl: normalizeUrl(
+    process.env.SEARCH_SERVICE_URL || 'http://localhost:4004'
+  ),
   proxyTimeoutMs: positiveInteger(process.env.PROXY_TIMEOUT_MS, 30000)
 };

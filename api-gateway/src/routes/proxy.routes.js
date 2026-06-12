@@ -8,6 +8,7 @@ const {
   authServiceUrl,
   mediaCoreServiceUrl,
   paymentServiceUrl,
+  searchServiceUrl,
   proxyTimeoutMs
 } = require('../config/services');
 
@@ -80,6 +81,15 @@ router.use(
 );
 
 router.use(
+  '/api/search/health',
+  createServiceProxy({
+    target: searchServiceUrl,
+    serviceName: 'search-service',
+    pathRewrite: () => '/health'
+  })
+);
+
+router.use(
   '/api/auth',
   createServiceProxy({
     target: authServiceUrl,
@@ -103,6 +113,15 @@ router.use(
     target: paymentServiceUrl,
     serviceName: 'payment-service',
     pathRewrite: (path) => restoreApiPrefix('/api/payment', path)
+  })
+);
+
+router.use(
+  '/api/search',
+  createServiceProxy({
+    target: searchServiceUrl,
+    serviceName: 'search-service',
+    pathRewrite: (path) => restoreApiPrefix('/api/search', path)
   })
 );
 
