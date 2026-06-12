@@ -76,21 +76,26 @@ CREATE TABLE IF NOT EXISTS media_items (
 CREATE TABLE IF NOT EXISTS media_files (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   media_item_id BIGINT UNSIGNED NOT NULL,
-  quality ENUM('LOW_96', 'NORMAL_128', 'HIGH_320', 'ORIGINAL') NOT NULL,
+  file_type ENUM('AUDIO', 'COVER_IMAGE') NOT NULL DEFAULT 'AUDIO',
+  quality ENUM('LOW_96', 'NORMAL_128', 'HIGH_320', 'ORIGINAL') NULL,
   bitrate INT UNSIGNED NULL,
   codec VARCHAR(50) NULL,
   mime_type VARCHAR(100) NOT NULL,
   storage_type ENUM('LOCAL', 'OBJECT_STORAGE', 'EXTERNAL') NOT NULL DEFAULT 'LOCAL',
+  storage_path VARCHAR(1024) NULL COMMENT 'Path relative to the owning storage root',
   storage_url VARCHAR(2048) NOT NULL,
   file_size BIGINT UNSIGNED NULL,
   duration_seconds DECIMAL(12,3) NULL,
   checksum VARCHAR(128) NULL,
+  original_name VARCHAR(255) NULL,
   is_default BOOLEAN NOT NULL DEFAULT FALSE,
+  status ENUM('ACTIVE', 'DELETED', 'MISSING') NOT NULL DEFAULT 'ACTIVE',
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
-  UNIQUE KEY uq_media_files_variant (media_item_id, quality),
+  KEY idx_media_files_variant (media_item_id, file_type, quality),
   KEY idx_media_files_default (media_item_id, is_default),
+  KEY idx_media_files_status (media_item_id, status, created_at),
   CONSTRAINT fk_media_files_media
     FOREIGN KEY (media_item_id) REFERENCES media_items (id)
     ON DELETE CASCADE

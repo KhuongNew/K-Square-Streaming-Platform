@@ -3,13 +3,15 @@
 `media-core-service` owns the platform's media catalog and library domain. This
 foundation implements media item metadata CRUD and establishes the database
 schema for files, artists, albums, genres, playlists, user library activity,
-lyrics/subtitle metadata, and future AI processing job metadata.
+lyrics/subtitle metadata, future AI processing job metadata, and local
+audio/cover upload storage.
 
 ## Responsibility and Ownership
 
 This service owns:
 
 - media items and audio/video file variants
+- local audio and cover image upload metadata and files
 - artists, albums, and genres
 - playlists, favorites, saved playlists, and play history
 - lyrics and subtitle metadata plus external storage paths
@@ -100,6 +102,50 @@ Do not reset the MySQL volume merely to apply this migration. Resetting the
 volume deletes local media and auth data; only reset when that data can be
 discarded.
 
+### Upgrade for Local Uploads
+
+Existing P3/P4 databases must run the P9 migration once:
+
+```powershell
+Get-Content -Raw media-core-service/database/migrations/003-add-local-upload-metadata-to-media-files.sql |
+  docker compose exec -T mysql mysql -uroot -pksquare_dev_root
+```
+
+```bash
+docker compose exec -T mysql mysql -uroot -pksquare_dev_root \
+  < media-core-service/database/migrations/003-add-local-upload-metadata-to-media-files.sql
+```
+
+The migration adds upload-specific metadata to `media_files`, permits a null
+quality for cover images, and replaces the original unique quality index with
+a normal variant index. It is a one-time migration for databases created
+before P9. Fresh databases should import `database/schema.sql` instead.
+
+## Local File Storage
+
+Uploaded files are stored under:
+
+```txt
+storage/uploads/audio/
+storage/uploads/images/
+```
+
+Runtime files and the temporary upload directory are gitignored. Only folder
+placeholders are committed. Generated names are used on disk; the original
+client filename is stored as metadata.
+
+Configuration:
+
+```env
+LOCAL_STORAGE_ROOT=storage/uploads
+MAX_AUDIO_UPLOAD_MB=100
+MAX_IMAGE_UPLOAD_MB=10
+PUBLIC_MEDIA_BASE_URL=http://localhost:4002
+```
+
+Local storage is a development foundation. S3, Cloudinary, Firebase Storage,
+MinIO, CDN delivery, transcoding, and HLS are not implemented.
+
 ## AI Media Integration
 
 `media-core-service` calls `ai-media-service`; it does not execute AI models.
@@ -169,6 +215,10 @@ upload, and path sharing between containers are not implemented yet.
 | `GET` | `/api/media/:id/ai-jobs/:jobId/sync` | Fetch AI status/result and update local metadata |
 | `GET` | `/api/media/:id/lyrics` | List active lyrics metadata |
 | `GET` | `/api/media/:id/subtitles` | List active subtitle metadata |
+| `POST` | `/api/media/:id/files` | Upload local audio or cover image |
+| `GET` | `/api/media/:id/files` | List active file metadata |
+| `GET` | `/api/media/files/:fileId/download` | Download a managed local file |
+| `DELETE` | `/api/media/:id/files/:fileId` | Delete file metadata and local file |
 
 List filters include `type`, `q`, `limit`, and `offset`.
 
@@ -272,6 +322,67 @@ the gateway/auth integration. These write endpoints must be protected before
 public deployment.
 
 This foundation submits jobs through the existing
-`POST /api/ai-media/lyrics/jobs` contract. Upload, remote audio fetching,
-streaming, authentication, automatic polling, and full artifact lifecycle
-management remain out of scope.
+`POST /api/ai-media/lyrics/jobs` contract. Remote audio fetching, streaming,
+authentication, automatic polling, and full artifact lifecycle management
+remain out of scope.
+
+## Upload Smoke Test
+
+Create a media item. The current API field is `mediaType`, not `type`:
+
+```powershell
+$media = @{
+  title = "Upload Test Song"
+  slug = "upload-test-song"
+  mediaType = "AUDIO"
+  description = "Media upload smoke test"
+  visibility = "PUBLIC"
+  status = "ACTIVE"
+  accessTier = "FREE"
+} | ConvertTo-Json
+
+$created = Invoke-RestMethod -Method Post `
+  -Uri http://localhost:4002/api/media `
+  -ContentType application/json `
+  -Body $media
+
+$mediaId = $created.data.mediaItem.id
+```
+
+Upload a real small MP3 file:
+
+```powershell
+$form = @{
+  fileType = "AUDIO"
+  file = Get-Item ".\tmp\test-audio.mp3"
+}
+
+$uploaded = Invoke-RestMethod -Method Post `
+  -Uri "http://localhost:4002/api/media/$mediaId/files" `
+  -Form $form
+
+$uploaded | ConvertTo-Json -Depth 10
+$fileId = $uploaded.data.file.id
+```
+
+PowerShell may label a text file with `.mp3` extension as
+`application/octet-stream`. The upload endpoint validates the multipart MIME
+type and will reject that fake file. Use a real small MP3 for this smoke test.
+
+List and download:
+
+```powershell
+Invoke-RestMethod "http://localhost:4002/api/media/$mediaId/files" |
+  ConvertTo-Json -Depth 10
+
+Invoke-WebRequest `
+  -Uri "http://localhost:4002/api/media/files/$fileId/download" `
+  -OutFile ".\tmp\downloaded-test-audio.mp3"
+```
+
+Delete the uploaded file:
+
+```powershell
+Invoke-RestMethod -Method Delete `
+  -Uri "http://localhost:4002/api/media/$mediaId/files/$fileId"
+```

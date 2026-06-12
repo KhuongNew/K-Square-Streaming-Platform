@@ -84,6 +84,15 @@ frontend/dist/
 # Runtime uploads
 uploads/
 **/uploads/
+!media-core-service/storage/
+!media-core-service/storage/uploads/
+!media-core-service/storage/uploads/audio/
+!media-core-service/storage/uploads/images/
+media-core-service/storage/uploads/audio/*
+media-core-service/storage/uploads/images/*
+media-core-service/storage/uploads/.tmp/
+!media-core-service/storage/uploads/audio/.gitkeep
+!media-core-service/storage/uploads/images/.gitkeep
 
 # SQLite variants
 *.sqlite3
