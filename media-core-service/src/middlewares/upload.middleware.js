@@ -7,19 +7,6 @@ const {
   temporaryDirectory
 } = require('../config/storage');
 
-const acceptedMimeTypes = new Set([
-  'audio/mpeg',
-  'audio/wav',
-  'audio/x-wav',
-  'audio/flac',
-  'audio/mp4',
-  'audio/aac',
-  'audio/ogg',
-  'image/jpeg',
-  'image/png',
-  'image/webp'
-]);
-
 const storage = multer.diskStorage({
   destination(req, file, callback) {
     callback(null, temporaryDirectory);
@@ -34,16 +21,6 @@ const upload = multer({
   limits: {
     files: 1,
     fileSize: maxUploadBytes
-  },
-  fileFilter(req, file, callback) {
-    if (!acceptedMimeTypes.has(file.mimetype)) {
-      const error = new Error('Unsupported upload MIME type');
-      error.statusCode = 415;
-      error.code = 'UNSUPPORTED_FILE_TYPE';
-      callback(error);
-      return;
-    }
-    callback(null, true);
   }
 });
 

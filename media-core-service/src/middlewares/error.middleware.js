@@ -16,7 +16,8 @@ function errorHandler(error, req, res, next) {
     'AI_MEDIA_REQUEST_FAILED',
     'AI_MEDIA_INVALID_RESPONSE',
     'AI_MEDIA_TIMEOUT',
-    'AI_MEDIA_UNAVAILABLE'
+    'AI_MEDIA_UNAVAILABLE',
+    'STORAGE_UNAVAILABLE'
   ]);
   let message = statusCode >= 500 && !safeOperationalCodes.has(code)
     ? 'Internal server error'

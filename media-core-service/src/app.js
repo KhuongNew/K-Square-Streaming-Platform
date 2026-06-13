@@ -10,6 +10,7 @@ const mediaAiRoutes = require('./routes/mediaAi.routes');
 const mediaFileRoutes = require('./routes/mediaFile.routes');
 const adminRoutes = require('./routes/admin.routes');
 const { errorHandler, notFoundHandler } = require('./middlewares/error.middleware');
+const { storageDriver } = require('./config/storage');
 
 const app = express();
 
@@ -22,6 +23,7 @@ app.get('/health', (req, res) => {
   res.json({
     status: 'ok',
     service: 'media-core-service',
+    storageDriver,
     timestamp: new Date().toISOString()
   });
 });

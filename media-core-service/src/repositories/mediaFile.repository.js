@@ -2,7 +2,8 @@ const pool = require('../config/db');
 
 const fileColumns = `
   id, media_item_id, file_type, quality, bitrate, codec, mime_type,
-  storage_type, storage_path, storage_url, file_size, duration_seconds,
+  storage_type, storage_driver, object_key, storage_path, storage_url,
+  file_size, duration_seconds,
   checksum, original_name, is_default, status, created_at, updated_at
 `;
 
@@ -24,14 +25,18 @@ async function create(values) {
   const [result] = await pool.execute(
     `INSERT INTO media_files (
        media_item_id, file_type, quality, mime_type, storage_type,
-       storage_path, storage_url, file_size, checksum, original_name,
+       storage_driver, object_key, storage_path, storage_url,
+       file_size, checksum, original_name,
        is_default, status
-     ) VALUES (?, ?, ?, ?, 'LOCAL', ?, ?, ?, ?, ?, ?, 'ACTIVE')`,
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE')`,
     [
       values.mediaId,
       values.fileType,
       values.quality,
       values.mimeType,
+      values.storageType,
+      values.storageDriver,
+      values.objectKey,
       values.storagePath,
       values.storageUrl,
       values.fileSize,

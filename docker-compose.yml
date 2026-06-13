@@ -71,7 +71,16 @@ services:
       DB_PASSWORD: ksquare_dev_root
       DB_NAME: media_core_db
       DB_CONNECTION_LIMIT: 10
+      MEDIA_STORAGE_DRIVER: ${MEDIA_STORAGE_DRIVER:-local}
+      MEDIA_STORAGE_LOCAL_ROOT: storage/uploads
       LOCAL_STORAGE_ROOT: storage/uploads
+      MINIO_ENDPOINT: minio
+      MINIO_PORT: 9000
+      MINIO_USE_SSL: "false"
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-ksquare_minio_dev}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-ksquare_minio_dev_secret}
+      MINIO_BUCKET: ${MINIO_BUCKET:-ksquare-media}
+      MINIO_REGION: ${MINIO_REGION:-us-east-1}
       MAX_AUDIO_UPLOAD_MB: 100
       MAX_IMAGE_UPLOAD_MB: 10
       PUBLIC_MEDIA_BASE_URL: http://localhost:4002
@@ -95,6 +104,8 @@ services:
         condition: service_healthy
       payment-service:
         condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
     healthcheck:
       test:
         - CMD
@@ -107,6 +118,43 @@ services:
       start_period: 10s
     volumes:
       - media_core_uploads:/app/storage/uploads
+
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-ksquare_minio_dev}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-ksquare_minio_dev_secret}
+    ports:
+      - "${MINIO_API_HOST_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_HOST_PORT:-9001}:9001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    volumes:
+      - minio_data:/data
+
+  minio-init:
+    image: minio/mc:latest
+    restart: "no"
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-ksquare_minio_dev}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-ksquare_minio_dev_secret}
+      MINIO_BUCKET: ${MINIO_BUCKET:-ksquare-media}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >
+        mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" &&
+        mc mb --ignore-existing "local/$$MINIO_BUCKET" &&
+        mc anonymous set none "local/$$MINIO_BUCKET"
 
   payment-service:
     build:
@@ -352,6 +400,8 @@ volumes:
     name: k_square_mysql_data
   media_core_uploads:
     name: k_square_media_core_uploads
+  minio_data:
+    name: k_square_minio_data
   redis_data:
   ai_media_inputs:
     name: k_square_ai_media_inputs
