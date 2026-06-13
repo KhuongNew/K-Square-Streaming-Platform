@@ -63,6 +63,7 @@ JWT_ACCESS_SECRET=change-me
 AUTH_CONTEXT_HEADER_SECRET=dev_gateway_internal_secret
 JSON_BODY_LIMIT=1mb
 CORS_ORIGIN=http://localhost:5173
+TRUST_PROXY_HOPS=0
 RATE_LIMIT_WINDOW_MS=60000
 RATE_LIMIT_MAX=300
 AUTH_RATE_LIMIT_WINDOW_MS=60000
@@ -165,6 +166,10 @@ foundation; a shared store is required for horizontally scaled gateways.
 `JSON_BODY_LIMIT` applies to JSON and URL-encoded bodies. Multipart media
 uploads remain streamed through the media proxy and keep their service-owned
 upload limits.
+
+The optional Compose public edge sets `TRUST_PROXY_HOPS=1`. This lets Express
+and `express-rate-limit` use the client address forwarded by the single Nginx
+hop. Direct host-based development keeps the safer default of `0`.
 
 ## Run Services Together
 

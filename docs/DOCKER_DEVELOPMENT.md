@@ -15,6 +15,10 @@ through the optional `ai` profile. The existing local/manual AI workflow is
 unchanged. Redis is in the same profile and is not started by the core-stack
 command.
 
+The optional `public` profile adds a same-origin Nginx edge on port `8080`.
+It exposes only the frontend, gateway health, and gateway `/api/**` routes.
+MySQL, Redis, and downstream service ports are not routed by this edge.
+
 Start the AI API and Redis:
 
 ```powershell
@@ -66,6 +70,7 @@ docker compose up -d mysql
 | Payment Service | `http://localhost:4003` |
 | Search Service | `http://localhost:4004` |
 | Frontend | `http://localhost:5173` |
+| Public demo edge | `http://localhost:8080` with profile `public` |
 | AI Media Service | `http://localhost:8000` with profile `ai` |
 | MySQL | `localhost:3307` |
 
@@ -73,6 +78,100 @@ Inside the Compose network, services use `mysql:3306` and gateway downstream
 URLs use Compose service names. The frontend bundle deliberately uses
 `http://localhost:4000` because API calls are made by the host browser, not by
 the frontend container.
+
+The separate `frontend-public` image uses `VITE_API_BASE_URL=/`. Existing
+frontend API modules already request paths such as `/api/auth/login`, so this
+produces same-origin requests without an accidental `/api/api/...` prefix.
+The normal frontend service and local Vite workflow continue using
+`http://localhost:4000`.
+
+## Public Demo Edge
+
+Start the core stack and public edge:
+
+```powershell
+docker compose --profile public up -d --build
+```
+
+Verify the local edge:
+
+```powershell
+Invoke-WebRequest http://localhost:8080 -UseBasicParsing
+Invoke-RestMethod http://localhost:8080/health
+Invoke-RestMethod http://localhost:8080/api/auth/health
+Invoke-RestMethod http://localhost:8080/api/media/health
+Invoke-RestMethod http://localhost:8080/api/payment/health
+Invoke-RestMethod http://localhost:8080/api/search/health
+```
+
+If Docker Desktop's WSL IPv6 relay makes `localhost:8080` stall, use
+`http://127.0.0.1:8080` for the same local checks.
+
+The edge routes:
+
+```txt
+/          -> frontend-public:5173
+/api/**    -> api-gateway:4000
+/health    -> api-gateway:4000/health
+```
+
+Nginx forwards bearer authorization and byte ranges, disables proxy buffering
+for API responses and multipart request buffering, and accepts request bodies
+up to `110m`. Media-core still enforces its configured audio/image upload
+limits. The gateway trusts one proxy hop in Compose so rate limiting uses the
+forwarded client address. Host-based gateway development defaults to
+`TRUST_PROXY_HOPS=0`.
+
+### Manual ngrok Setup
+
+Create a free ngrok account and copy the auto-assigned development domain from
+the ngrok dashboard. Install ngrok and add the auth token locally; do not put
+the token or generated ngrok configuration in this repository.
+
+```powershell
+ngrok config add-authtoken YOUR_NGROK_AUTH_TOKEN
+ngrok http 8080
+```
+
+The terminal prints the assigned HTTPS forwarding URL. You can also inspect
+the local ngrok dashboard at `http://localhost:4040`.
+
+Verify the public edge after replacing the placeholder:
+
+```powershell
+Invoke-WebRequest "https://YOUR_ASSIGNED_DOMAIN/" -UseBasicParsing
+Invoke-RestMethod "https://YOUR_ASSIGNED_DOMAIN/health"
+Invoke-RestMethod "https://YOUR_ASSIGNED_DOMAIN/api/payment/health"
+```
+
+Use these values for VNPay Sandbox registration:
+
+```txt
+Website URL:
+https://YOUR_ASSIGNED_DOMAIN/
+
+Return URL:
+https://YOUR_ASSIGNED_DOMAIN/api/payment/vnpay/return
+
+IPN URL:
+https://YOUR_ASSIGNED_DOMAIN/api/payment/vnpay/ipn
+```
+
+Set the local, ignored `.env` values before starting Compose:
+
+```env
+VNPAY_ENABLED=false
+VNPAY_TMN_CODE=
+VNPAY_HASH_SECRET=
+VNPAY_RETURN_URL=https://YOUR_NGROK_DEV_DOMAIN/api/payment/vnpay/return
+VNPAY_IPN_URL=https://YOUR_NGROK_DEV_DOMAIN/api/payment/vnpay/ipn
+PUBLIC_FRONTEND_PAYMENT_RESULT_URL=https://YOUR_NGROK_DEV_DOMAIN/subscription
+```
+
+Keep `VNPAY_ENABLED=false` until Sandbox credentials are issued. The laptop,
+Docker containers, and ngrok process must remain running; this tunnel is a
+development demo endpoint, not 24/7 hosting. Credentials stay only in local
+environment files.
 
 Media core also uses the internal URL
 `http://search-service:4004` for best-effort search synchronization. Compose

@@ -42,6 +42,15 @@ VITE_API_BASE_URL=http://localhost:4000
 `VITE_API_BASE_URL` must point to `api-gateway`, not directly to any downstream
 service.
 
+The optional Compose public-edge build uses:
+
+```env
+VITE_API_BASE_URL=/
+```
+
+Because API modules already call `/api/...`, this makes browser requests use
+the same public origin without changing the normal localhost build.
+
 ## Required services
 
 Start each service in a separate terminal after configuring its local `.env` file:

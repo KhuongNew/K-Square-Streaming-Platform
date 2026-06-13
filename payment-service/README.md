@@ -73,13 +73,13 @@ VNPAY_ENABLED=true
 VNPAY_TMN_CODE=
 VNPAY_HASH_SECRET=
 VNPAY_PAYMENT_URL=https://sandbox.vnpayment.vn/paymentv2/vpcpay.html
-VNPAY_RETURN_URL=http://localhost:4000/api/payment/vnpay/return
-VNPAY_IPN_URL=https://your-public-host.example/api/payment/vnpay/ipn
+VNPAY_RETURN_URL=https://YOUR_NGROK_DEV_DOMAIN/api/payment/vnpay/return
+VNPAY_IPN_URL=https://YOUR_NGROK_DEV_DOMAIN/api/payment/vnpay/ipn
 VNPAY_LOCALE=vn
 VNPAY_CURR_CODE=VND
 VNPAY_ORDER_TYPE=other
 VNPAY_EXPIRE_MINUTES=15
-PUBLIC_FRONTEND_PAYMENT_RESULT_URL=http://localhost:5173/subscription
+PUBLIC_FRONTEND_PAYMENT_RESULT_URL=https://YOUR_NGROK_DEV_DOMAIN/subscription
 AUTH_CONTEXT_HEADER_SECRET=dev_gateway_internal_secret
 ALLOW_DEV_USER_ID_LOOKUP=false
 ```
@@ -94,10 +94,12 @@ VNPay. It is not trusted unless its HMAC-SHA512 checksum, transaction
 reference, amount, provider, and local order status all match. IPN is the
 authoritative path that updates the order, transaction, and subscription.
 
-VNPay cannot call `localhost` from its servers. Use an HTTPS public tunnel such
-as ngrok or Cloudflare Tunnel for sandbox IPN testing, and configure that
-public URL in the VNPay merchant setup. Return URL can still be exercised in a
-browser locally.
+VNPay cannot call `localhost` from its servers. The optional Compose `public`
+profile exposes frontend and gateway through one local edge on port `8080`.
+After configuring ngrok manually, run `ngrok http 8080` and replace
+`YOUR_NGROK_DEV_DOMAIN` with the assigned HTTPS domain. Do not commit the ngrok
+token, generated configuration, TMN code, or hash secret. Keep
+`VNPAY_ENABLED=false` until Sandbox credentials are issued.
 
 ## Endpoints
 
