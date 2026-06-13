@@ -365,13 +365,20 @@ AI response already contains completed output files.
 The handoff and sync flow is:
 
 1. Media core creates a local `PENDING` job with requested output formats.
-2. It submits form fields `audio_path`, `title`, `requested_outputs`, and
+2. A registered active audio file is selected when `mediaFileId`/`audioPath`
+   is omitted.
+3. It submits form fields `audio_path`, `title`, `requested_outputs`, and
    `profile` to `POST /api/ai-media/lyrics/jobs`.
-3. It stores the returned `task_id`, status, route, progress, and output paths.
-4. A sync request reads `GET /api/ai-media/lyrics/jobs/{task_id}`.
-5. When completed, sync also reads
+4. It stores the returned `task_id`, normalized status, route, progress,
+   warning, and output paths.
+5. A sync request reads `GET /api/ai-media/lyrics/jobs/{task_id}`.
+6. When completed, sync also reads
    `GET /api/ai-media/lyrics/jobs/{task_id}/result`.
-6. Output paths are idempotently mapped into media-core track metadata.
+7. Output paths are idempotently mapped into media-core track metadata.
+
+Local statuses are `PENDING`, `QUEUED`, `PROCESSING`, `COMPLETED`, `FAILED`,
+and `CANCELLED`. Upstream `RUNNING`/`IN_PROGRESS`, `SUCCESS`, and `CANCELED`
+values are normalized to this set.
 
 The AI status and result contract includes:
 
@@ -395,8 +402,9 @@ The default AI API assumption comes from the existing AI service contract:
 
 ```env
 AI_MEDIA_SERVICE_URL=http://localhost:8000
-AI_MEDIA_SERVICE_TIMEOUT_MS=30000
-AI_MEDIA_INTEGRATION_ENABLED=true
+AI_MEDIA_TIMEOUT_MS=10000
+AI_MEDIA_INTEGRATION_ENABLED=false
+AI_MEDIA_SHARED_UPLOAD_ROOT=
 ```
 
 The current AI endpoint accepts a filesystem `audio_path`, not a downloadable
@@ -406,7 +414,14 @@ backward-compatible alias only when its value is not an HTTP URL.
 
 An `audioUrl` beginning with `http://` or `https://` returns
 `409 HTTP_AUDIO_URL_NOT_SUPPORTED`. Object storage, remote URL download,
-upload, and path sharing between containers are not implemented yet.
+and HTTP audio fetch are not implemented.
+
+Docker uses the existing `media_core_uploads` volume as a read-only mount at
+`/media-core-uploads` in the AI container. Media core translates the selected
+file's relative `storage_path` using
+`AI_MEDIA_SHARED_UPLOAD_ROOT=/media-core-uploads`; it never sends a Windows
+host path to the AI container. The core stack keeps AI integration disabled
+unless `AI_MEDIA_INTEGRATION_ENABLED=true` is explicitly set.
 
 ## Endpoints
 
@@ -418,10 +433,10 @@ upload, and path sharing between containers are not implemented yet.
 | `POST` | `/api/media` | Create basic media metadata |
 | `PUT` | `/api/media/:id` | Update basic media metadata |
 | `DELETE` | `/api/media/:id` | Soft-delete media metadata |
-| `POST` | `/api/media/:id/lyrics/generate` | Start an AI lyrics/subtitle job |
-| `GET` | `/api/media/:id/ai-jobs` | List platform AI job metadata |
-| `GET` | `/api/media/:id/ai-jobs/:jobId` | Read local job metadata without calling AI |
-| `GET` | `/api/media/:id/ai-jobs/:jobId/sync` | Fetch AI status/result and update local metadata |
+| `POST` | `/api/media/:id/lyrics/generate` | Start an AI lyrics/subtitle job (gateway ADMIN) |
+| `GET` | `/api/media/:id/ai-jobs` | List platform AI job metadata (gateway ADMIN) |
+| `GET` | `/api/media/:id/ai-jobs/:jobId` | Read local job metadata without calling AI (gateway ADMIN) |
+| `GET` | `/api/media/:id/ai-jobs/:jobId/sync` | Fetch AI status/result and update local metadata (gateway ADMIN) |
 | `GET` | `/api/media/:id/lyrics` | List active lyrics metadata |
 | `GET` | `/api/media/:id/subtitles` | List active subtitle metadata |
 | `POST` | `/api/media/:id/files` | Upload local audio or cover image |
@@ -530,9 +545,8 @@ cd media-core-service
 npm start
 ```
 
-The `audioPath` must resolve to a file visible from the AI service's working
-directory or filesystem. HTTP upload/download and automatic file transfer
-between the services are not implemented.
+The `audioPath` must resolve to a file visible from the AI service's filesystem.
+HTTP audio fetch and automatic file copying are not implemented.
 
 For the current repository layout, place local smoke audio under
 `ai-media-service/input/` and pass a path that resolves from the AI service,
@@ -541,7 +555,10 @@ for example `input/short_test.mp3`. Successful API artifacts are expected under
 
 ### Read and Sync a Job
 
-The generate response contains the local job ID under `data.job.id`.
+The generate response contains `data.mediaId`, `data.jobId`, `data.status`,
+`data.provider`, `data.route`, and the backward-compatible `data.job` object.
+If handoff fails after the local job is created, the error details include the
+failed local `jobId`.
 
 ```bash
 curl http://localhost:4002/api/media/1/ai-jobs/1
@@ -553,6 +570,11 @@ Repeated sync is idempotent for output metadata. LRC paths map to
 store only metadata and paths with source `AI`, never full lyrics or subtitle
 content.
 
+Public lyrics/subtitle responses use camelCase metadata and do not return local
+filesystem paths. `storageUrl` is present only when the stored reference is an
+HTTP URL or an API path; `artifactAvailable` still indicates that metadata
+exists for an internal artifact.
+
 The default AI runtime may return `COMPLETED` with
 `output_status=NOT_GENERATED` for `AI_ONLY` because real Whisper is disabled
 and no timeline provider is configured. To verify real artifact generation
@@ -562,9 +584,8 @@ before the API runtime is fully wired, use the documented
 The current AI contract does not expose a cache-bypass option, so
 `forceRegenerate: true` returns `409` rather than claiming regeneration.
 
-Authentication and administrator authorization are intentionally deferred to
-the gateway/auth integration. These write endpoints must be protected before
-public deployment.
+The gateway requires `ADMIN` for generate, local AI job reads, and sync.
+Lyrics/subtitle metadata reads remain public only for `ACTIVE`/`PUBLIC` media.
 
 This foundation submits jobs through the existing
 `POST /api/ai-media/lyrics/jobs` contract. Remote audio fetching, streaming,

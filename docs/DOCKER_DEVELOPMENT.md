@@ -281,7 +281,6 @@ before starting the profile:
 
 ```powershell
 $env:AI_MEDIA_INTEGRATION_ENABLED = "true"
-$env:AI_MEDIA_SERVICE_URL = "http://ai-media-service:8000"
 docker compose --profile ai up -d --build
 ```
 
@@ -289,8 +288,12 @@ Clear the shell overrides when returning to the default core-only workflow:
 
 ```powershell
 Remove-Item Env:AI_MEDIA_INTEGRATION_ENABLED
-Remove-Item Env:AI_MEDIA_SERVICE_URL
 ```
+
+Compose already configures `AI_MEDIA_SERVICE_URL=http://ai-media-service:8000`
+and mounts `media_core_uploads` read-only at `/media-core-uploads` in the AI
+container. Media core sends the translated shared path, not a host-only
+Windows path. HTTP audio fetching is not part of the current AI contract.
 
 The AI health endpoint is:
 
@@ -304,6 +307,7 @@ Runtime data persists in named volumes:
 k_square_ai_media_inputs
 k_square_ai_media_outputs
 k_square_ai_media_cache
+k_square_media_core_uploads (read-only in ai-media-service)
 ```
 
 The cache volume stores SQLite metadata and any models downloaded explicitly

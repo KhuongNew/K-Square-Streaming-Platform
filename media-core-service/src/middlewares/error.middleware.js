@@ -10,7 +10,17 @@ function notFoundHandler(req, res) {
 function errorHandler(error, req, res, next) {
   let statusCode = error.statusCode || 500;
   let code = error.code || 'INTERNAL_ERROR';
-  let message = statusCode >= 500 ? 'Internal server error' : error.message;
+  const safeOperationalCodes = new Set([
+    'AI_MEDIA_INTEGRATION_DISABLED',
+    'AI_MEDIA_CONFIG_ERROR',
+    'AI_MEDIA_REQUEST_FAILED',
+    'AI_MEDIA_INVALID_RESPONSE',
+    'AI_MEDIA_TIMEOUT',
+    'AI_MEDIA_UNAVAILABLE'
+  ]);
+  let message = statusCode >= 500 && !safeOperationalCodes.has(code)
+    ? 'Internal server error'
+    : error.message;
 
   if (error.name === 'MulterError') {
     statusCode = error.code === 'LIMIT_FILE_SIZE' ? 413 : 400;

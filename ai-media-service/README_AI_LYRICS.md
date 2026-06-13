@@ -228,6 +228,10 @@ ENABLE_LYRICS_ASYNC=false
 ```
 
 Inputs, outputs, and cache/SQLite metadata persist in named Docker volumes.
+The media-core upload volume is additionally mounted read-only at
+`/media-core-uploads`. A media-core request can therefore pass an `audio_path`
+such as `/media-core-uploads/audio/<generated-file-name>` without relying on a
+host Windows path. The AI service never writes to that shared upload mount.
 Whisper and Demucs model weights are not downloaded during image build. Any
 explicit runtime download is stored in the cache volume.
 
@@ -244,9 +248,12 @@ To connect Docker media-core-service to this container:
 
 ```powershell
 $env:AI_MEDIA_INTEGRATION_ENABLED = "true"
-$env:AI_MEDIA_SERVICE_URL = "http://ai-media-service:8000"
 docker compose --profile ai up -d --build
 ```
+
+Compose already supplies the internal AI URL and shared upload mount. Real
+Whisper and Demucs remain disabled, so a valid contract smoke job may complete
+with `output_status=NOT_GENERATED` and a warning instead of artifacts.
 
 If import or audio-library errors occur, inspect:
 

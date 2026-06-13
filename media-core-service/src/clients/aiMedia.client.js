@@ -1,5 +1,5 @@
 function isIntegrationEnabled() {
-  return String(process.env.AI_MEDIA_INTEGRATION_ENABLED || 'true').toLowerCase() === 'true';
+  return String(process.env.AI_MEDIA_INTEGRATION_ENABLED || 'false').toLowerCase() === 'true';
 }
 
 function createClientError(statusCode, message, code, details) {
@@ -14,7 +14,11 @@ function createClientError(statusCode, message, code, details) {
 
 function getConfig() {
   const baseUrl = (process.env.AI_MEDIA_SERVICE_URL || 'http://localhost:8000').replace(/\/+$/, '');
-  const timeoutMs = Number(process.env.AI_MEDIA_SERVICE_TIMEOUT_MS || 30000);
+  const timeoutMs = Number(
+    process.env.AI_MEDIA_TIMEOUT_MS
+      || process.env.AI_MEDIA_SERVICE_TIMEOUT_MS
+      || 10000
+  );
 
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
     throw createClientError(

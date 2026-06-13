@@ -2,7 +2,8 @@ const pool = require('../config/db');
 
 async function findMediaFileById(mediaId, mediaFileId) {
   const [rows] = await pool.execute(
-    `SELECT id, media_item_id, file_type, storage_type, storage_url, is_default
+    `SELECT id, media_item_id, file_type, storage_type, storage_path,
+            storage_url, is_default
      FROM media_files
      WHERE id = ? AND media_item_id = ?
        AND file_type = 'AUDIO' AND status = 'ACTIVE'
@@ -14,7 +15,8 @@ async function findMediaFileById(mediaId, mediaFileId) {
 
 async function findDefaultMediaFile(mediaId) {
   const [rows] = await pool.execute(
-    `SELECT id, media_item_id, file_type, storage_type, storage_url, is_default
+    `SELECT id, media_item_id, file_type, storage_type, storage_path,
+            storage_url, is_default
      FROM media_files
      WHERE media_item_id = ?
        AND file_type = 'AUDIO' AND status = 'ACTIVE'

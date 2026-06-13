@@ -105,7 +105,15 @@ DELETE /api/media/:id
 POST   /api/media/:id/files
 DELETE /api/media/:id/files/:fileId
 POST   /api/media/:id/lyrics/generate
+GET    /api/media/:id/ai-jobs
+GET    /api/media/:id/ai-jobs/:jobId
+GET    /api/media/:id/ai-jobs/:jobId/sync
 ```
+
+AI job reads are protected because they can contain internal orchestration
+metadata, and sync mutates the local job/track projection. Public
+`GET /api/media/:id/lyrics` and `GET /api/media/:id/subtitles` remain available
+for active public media.
 
 The admin catalog API is also proxied to media-core-service and requires
 `ADMIN` for every method:

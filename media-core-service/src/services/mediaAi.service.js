@@ -1,3 +1,5 @@
+const path = require('path');
+
 const aiMediaClient = require('../clients/aiMedia.client');
 const mediaRepository = require('../repositories/media.repository');
 const mediaAiRepository = require('../repositories/mediaAi.repository');
@@ -21,10 +23,13 @@ const AI_ROUTES = new Set([
   'AI_ONLY'
 ]);
 
-function createHttpError(statusCode, message, code) {
+function createHttpError(statusCode, message, code, details) {
   const error = new Error(message);
   error.statusCode = statusCode;
   error.code = code;
+  if (details !== undefined) {
+    error.details = details;
+  }
   return error;
 }
 
@@ -36,8 +41,36 @@ async function requireMediaItem(mediaId) {
   return mediaItem;
 }
 
+async function requirePublicMediaItem(mediaId) {
+  const mediaItem = await mediaRepository.findPublicById(mediaId);
+  if (!mediaItem) {
+    throw createHttpError(404, 'Media item not found', 'MEDIA_NOT_FOUND');
+  }
+  return mediaItem;
+}
+
 function isRemoteUrl(value) {
   return /^https?:\/\//i.test(value);
+}
+
+function resolveSharedUploadPath(mediaFile) {
+  const sharedRoot = String(process.env.AI_MEDIA_SHARED_UPLOAD_ROOT || '').trim();
+  if (!sharedRoot) {
+    return mediaFile.storage_url;
+  }
+
+  const relativePath = String(mediaFile.storage_path || '')
+    .replace(/\\/g, '/')
+    .replace(/^\/+/, '');
+  if (!relativePath || relativePath.split('/').includes('..') || path.posix.isAbsolute(relativePath)) {
+    throw createHttpError(
+      409,
+      'The selected media file does not have a safe shared storage path',
+      'AI_AUDIO_SOURCE_UNAVAILABLE'
+    );
+  }
+
+  return path.posix.join(sharedRoot.replace(/\\/g, '/'), relativePath);
 }
 
 async function resolveAudioInput(mediaId, payload) {
@@ -77,17 +110,85 @@ async function resolveAudioInput(mediaId, payload) {
     );
   }
 
-  return mediaFile.storage_url;
+  return resolveSharedUploadPath(mediaFile);
+}
+
+function outputFilesFrom(response) {
+  if (!response || typeof response !== 'object') {
+    return {};
+  }
+  const candidates = [
+    response.output_files,
+    response.result && response.result.output_files,
+    response.outputs && response.outputs.output_files,
+    response.artifacts
+  ];
+  const candidate = candidates.find(
+    (candidate) => candidate && typeof candidate === 'object' && !Array.isArray(candidate)
+  );
+  if (!candidate) {
+    return {};
+  }
+
+  return Object.fromEntries(
+    ['lrc', 'srt', 'vtt', 'json']
+      .filter((format) => {
+        const value = candidate[format];
+        return typeof value === 'string'
+          && value.length <= 2048
+          && !/[\r\n]/.test(value)
+          && (
+            /^https?:\/\//i.test(value)
+            || value.toLowerCase().endsWith(`.${format}`)
+            || value.includes(`/outputs/${format}`)
+          );
+      })
+      .map((format) => [format, candidate[format]])
+  );
 }
 
 function outputPaths(response) {
-  const files = response.output_files || {};
+  const files = outputFilesFrom(response);
   return {
     outputLrcUrl: files.lrc || null,
     outputSrtUrl: files.srt || null,
     outputVttUrl: files.vtt || null,
     outputJsonUrl: files.json || null
   };
+}
+
+function normalizeStatus(value) {
+  const aliases = {
+    RUNNING: 'PROCESSING',
+    IN_PROGRESS: 'PROCESSING',
+    SUCCESS: 'COMPLETED',
+    SUCCEEDED: 'COMPLETED',
+    CANCELED: 'CANCELLED'
+  };
+  const status = aliases[String(value || '').toUpperCase()]
+    || String(value || '').toUpperCase();
+  return AI_STATUSES.has(status) ? status : 'PROCESSING';
+}
+
+function normalizeRoute(value) {
+  const route = String(value || '').toUpperCase();
+  return AI_ROUTES.has(route) ? route : 'PENDING_ROUTE';
+}
+
+function responseWarning(response, outputFiles, status) {
+  const warnings = Array.isArray(response.warnings)
+    ? response.warnings.filter(Boolean).join('; ')
+    : null;
+  const warning = response.error
+    || response.output_warning
+    || response.warning
+    || warnings
+    || null;
+
+  if (status === 'COMPLETED' && Object.keys(outputFiles).length === 0) {
+    return warning || 'AI job completed without output artifacts';
+  }
+  return warning;
 }
 
 function normalizeProgress(value) {
@@ -99,27 +200,85 @@ function normalizeProgress(value) {
 }
 
 async function persistTracks(mediaId, response) {
-  if (response.status !== 'COMPLETED' || !response.output_files) {
+  const status = normalizeStatus(response.status);
+  const outputFiles = outputFilesFrom(response);
+  if (status !== 'COMPLETED' || Object.keys(outputFiles).length === 0) {
     return;
   }
 
-  if (response.output_files.lrc) {
+  if (outputFiles.lrc) {
     await mediaAiRepository.upsertLyricsTrack({
       mediaId,
       format: 'LRC',
-      storageUrl: response.output_files.lrc
+      storageUrl: outputFiles.lrc
     });
   }
 
   for (const format of ['srt', 'vtt', 'json']) {
-    if (response.output_files[format]) {
+    if (outputFiles[format]) {
       await mediaAiRepository.upsertSubtitleTrack({
         mediaId,
         format: format.toUpperCase(),
-        storageUrl: response.output_files[format]
+        storageUrl: outputFiles[format]
       });
     }
   }
+}
+
+function normalizedAiMetadata(response) {
+  if (!response || typeof response !== 'object') {
+    throw createHttpError(
+      502,
+      'AI media service returned an invalid response',
+      'AI_MEDIA_INVALID_RESPONSE'
+    );
+  }
+
+  const status = normalizeStatus(response.status);
+  const outputFiles = outputFilesFrom(response);
+  const responseRoute = response.route || response.selected_route;
+  const artifactsAvailable = response.artifacts_available === true
+    || Object.keys(outputFiles).length > 0;
+
+  return {
+    taskId: response.task_id || response.job_id || response.id || null,
+    status,
+    routeType: normalizeRoute(responseRoute),
+    progress: normalizeProgress(response.progress ?? response.progress_percent),
+    outputFiles,
+    warning: responseWarning(response, outputFiles, status),
+    artifactsAvailable,
+    outputStatus: response.output_status
+      || (artifactsAvailable ? 'AVAILABLE' : status === 'COMPLETED' ? 'NOT_GENERATED' : 'PENDING')
+  };
+}
+
+function aiResult(localJob, metadata) {
+  return {
+    mediaId: Number(localJob.media_item_id),
+    jobId: Number(localJob.id),
+    taskId: localJob.ai_task_id || metadata.taskId || null,
+    provider: 'AI_MEDIA_SERVICE',
+    status: localJob.status,
+    route: localJob.route_type === 'PENDING_ROUTE' ? null : localJob.route_type,
+    progress: Number(localJob.progress_percent),
+    artifactsAvailable: metadata.artifactsAvailable,
+    outputStatus: metadata.outputStatus,
+    outputFiles: metadata.outputFiles,
+    warning: metadata.warning,
+    error: localJob.status === 'FAILED' ? localJob.error_summary : null,
+    job: localJob,
+    aiResponse: {
+      taskId: localJob.ai_task_id || metadata.taskId || null,
+      status: localJob.status,
+      route: localJob.route_type === 'PENDING_ROUTE' ? null : localJob.route_type,
+      progress: Number(localJob.progress_percent),
+      outputFiles: metadata.outputFiles,
+      artifactsAvailable: metadata.artifactsAvailable,
+      outputStatus: metadata.outputStatus,
+      outputWarning: metadata.warning
+    }
+  };
 }
 
 async function generateLyrics(id, payload) {
@@ -149,39 +308,33 @@ async function generateLyrics(id, payload) {
       sourcePreference: value.sourcePreference,
       outputFormats: value.outputFormats
     });
-    if (!response || typeof response !== 'object') {
-      throw createHttpError(502, 'AI media service returned an invalid response', 'AI_MEDIA_INVALID_RESPONSE');
-    }
-
-    const status = AI_STATUSES.has(response.status) ? response.status : 'PROCESSING';
-    const routeType = AI_ROUTES.has(response.route) ? response.route : 'PENDING_ROUTE';
-    const progress = normalizeProgress(response.progress);
+    const metadata = normalizedAiMetadata(response);
 
     await mediaAiRepository.updateJob(localJobId, {
-      aiTaskId: response.task_id || null,
-      routeType,
-      status,
-      progressPercent: progress,
+      aiTaskId: metadata.taskId,
+      routeType: metadata.routeType,
+      status: metadata.status,
+      progressPercent: metadata.progress,
       ...outputPaths(response),
-      errorSummary: response.error || response.output_warning || null
+      errorSummary: metadata.warning
     });
-    await persistTracks(mediaId, response);
+    await persistTracks(mediaId, {
+      ...response,
+      status: metadata.status,
+      output_files: metadata.outputFiles
+    });
 
-    return {
-      job: await mediaAiRepository.findJobById(localJobId),
-      aiResponse: {
-        taskId: response.task_id || null,
-        status,
-        route: response.route || null,
-        progress,
-        outputFiles: response.output_files || {},
-        artifactsAvailable: response.artifacts_available === true,
-        outputStatus: response.output_status || null,
-        outputWarning: response.output_warning || null
-      }
-    };
+    return aiResult(await mediaAiRepository.findJobById(localJobId), metadata);
   } catch (error) {
     await mediaAiRepository.markJobFailed(localJobId, error.message);
+    const upstreamDetails = error.details;
+    error.details = {
+      mediaId,
+      jobId: localJobId,
+      provider: 'AI_MEDIA_SERVICE',
+      status: 'FAILED',
+      ...(upstreamDetails !== undefined ? { upstream: upstreamDetails } : {})
+    };
     throw error;
   }
 }
@@ -207,20 +360,6 @@ async function getJob(id, localJobId) {
   return requireLocalJob(mediaId, jobId);
 }
 
-function normalizedAiMetadata(response) {
-  const status = AI_STATUSES.has(response.status) ? response.status : 'PROCESSING';
-  const responseRoute = response.route || response.selected_route;
-  return {
-    status,
-    routeType: AI_ROUTES.has(responseRoute) ? responseRoute : 'PENDING_ROUTE',
-    progress: normalizeProgress(response.progress),
-    outputFiles: response.output_files || {},
-    error: response.error || response.output_warning || null,
-    artifactsAvailable: response.artifacts_available === true,
-    outputStatus: response.output_status || null
-  };
-}
-
 async function syncJob(id, localJobId) {
   const mediaId = validateMediaId(id);
   const jobId = validateJobId(localJobId);
@@ -236,13 +375,17 @@ async function syncJob(id, localJobId) {
   }
 
   const statusResponse = await aiMediaClient.getLyricsJobStatus(job.ai_task_id);
+  const statusMetadata = normalizedAiMetadata(statusResponse);
   let latestResponse = statusResponse;
-  if (statusResponse.status === 'COMPLETED') {
+  if (statusMetadata.status === 'COMPLETED') {
     const resultResponse = await aiMediaClient.getLyricsJobResult(job.ai_task_id);
     latestResponse = {
       ...statusResponse,
       ...resultResponse,
-      output_files: resultResponse.output_files || statusResponse.output_files || {}
+      output_files: {
+        ...outputFilesFrom(statusResponse),
+        ...outputFilesFrom(resultResponse)
+      }
     };
   }
 
@@ -253,38 +396,50 @@ async function syncJob(id, localJobId) {
     status: metadata.status,
     progressPercent: metadata.progress,
     ...outputPaths(latestResponse),
-    errorSummary: metadata.error
+    errorSummary: metadata.warning
   });
   await persistTracks(mediaId, {
     status: metadata.status,
     output_files: metadata.outputFiles
   });
 
+  return aiResult(await mediaAiRepository.findJobById(jobId), metadata);
+}
+
+function publicTrack(track) {
+  const storageUrl = String(track.storage_url || '');
+  const safeUrl = /^https?:\/\//i.test(storageUrl) || storageUrl.startsWith('/api/')
+    ? storageUrl
+    : null;
+
   return {
-    job: await mediaAiRepository.findJobById(jobId),
-    aiResponse: {
-      taskId: job.ai_task_id,
-      status: metadata.status,
-      route: metadata.routeType === 'PENDING_ROUTE' ? null : metadata.routeType,
-      progress: metadata.progress,
-      outputFiles: metadata.outputFiles,
-      artifactsAvailable: metadata.artifactsAvailable,
-      outputStatus: metadata.outputStatus,
-      outputWarning: latestResponse.output_warning || null
-    }
+    id: Number(track.id),
+    mediaId: Number(track.media_item_id),
+    language: track.language_code,
+    format: track.format,
+    source: track.source,
+    generatedBy: track.source === 'AI' ? 'AI_MEDIA_SERVICE' : track.source,
+    storageUrl: safeUrl,
+    artifactAvailable: Boolean(storageUrl),
+    version: Number(track.version),
+    status: track.status,
+    createdAt: track.created_at,
+    updatedAt: track.updated_at
   };
 }
 
 async function listLyrics(id) {
   const mediaId = validateMediaId(id);
-  await requireMediaItem(mediaId);
-  return mediaAiRepository.listLyricsByMediaId(mediaId);
+  await requirePublicMediaItem(mediaId);
+  const tracks = await mediaAiRepository.listLyricsByMediaId(mediaId);
+  return tracks.map(publicTrack);
 }
 
 async function listSubtitles(id) {
   const mediaId = validateMediaId(id);
-  await requireMediaItem(mediaId);
-  return mediaAiRepository.listSubtitlesByMediaId(mediaId);
+  await requirePublicMediaItem(mediaId);
+  const tracks = await mediaAiRepository.listSubtitlesByMediaId(mediaId);
+  return tracks.map(publicTrack);
 }
 
 module.exports = {

@@ -77,9 +77,10 @@ services:
       PAYMENT_SERVICE_URL: http://payment-service:4003
       ENTITLEMENT_CHECK_ENABLED: "true"
       ENTITLEMENT_CHECK_TIMEOUT_MS: 3000
-      AI_MEDIA_SERVICE_URL: ${AI_MEDIA_SERVICE_URL:-http://host.docker.internal:8000}
-      AI_MEDIA_SERVICE_TIMEOUT_MS: 30000
+      AI_MEDIA_SERVICE_URL: ${AI_MEDIA_SERVICE_URL:-http://ai-media-service:8000}
+      AI_MEDIA_TIMEOUT_MS: 10000
       AI_MEDIA_INTEGRATION_ENABLED: ${AI_MEDIA_INTEGRATION_ENABLED:-false}
+      AI_MEDIA_SHARED_UPLOAD_ROOT: /media-core-uploads
       SEARCH_SERVICE_URL: http://search-service:4004
       SEARCH_SYNC_ENABLED: "true"
       SEARCH_SYNC_TIMEOUT_MS: 5000
@@ -291,6 +292,7 @@ services:
       - ai_media_inputs:/app/input
       - ai_media_outputs:/app/outputs
       - ai_media_cache:/app/cache
+      - media_core_uploads:/media-core-uploads:ro
 
 volumes:
   mysql_data:

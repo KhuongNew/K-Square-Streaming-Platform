@@ -51,7 +51,16 @@ DELETE /api/media/{id}
 GET    /api/media/{id}/lyrics
 GET    /api/media/{id}/subtitles
 POST   /api/media/{id}/lyrics/generate
+GET    /api/media/{id}/ai-jobs
+GET    /api/media/{id}/ai-jobs/{job_id}
+GET    /api/media/{id}/ai-jobs/{job_id}/sync
 ```
+
+The gateway requires `ADMIN` for generate/job/sync routes. Lyrics and subtitle
+metadata remain public only for active public media. Media-core normalizes AI
+job states to `PENDING`, `QUEUED`, `PROCESSING`, `COMPLETED`, `FAILED`, or
+`CANCELLED`. A completed job may have `output_status=NOT_GENERATED`; this is a
+controlled no-artifact result, not a fabricated output.
 
 ### Playlist
 
