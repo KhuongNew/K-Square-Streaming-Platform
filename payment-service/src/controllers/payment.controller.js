@@ -20,7 +20,7 @@ async function createOrder(req, res, next) {
 
 async function getOrder(req, res, next) {
   try {
-    const order = await paymentService.getOrder(req.params.id);
+    const order = await paymentService.getOrder(req.params.id, req.user.id);
     res.json({ data: { order } });
   } catch (error) {
     next(error);

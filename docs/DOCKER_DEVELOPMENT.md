@@ -154,6 +154,9 @@ The API Gateway is the intended public backend entry point. Downstream ports
 remain published only to keep local development and debugging convenient.
 Production-style deployments should keep service ports private.
 
+The frozen frontend-facing inventory and response conventions are maintained
+in `docs/API_CONTRACTS.md`.
+
 Public media reads, search, payment plans, and auth registration/login/refresh
 remain available without a token. Media create, update, delete, upload,
 file-delete, and lyrics-generation routes require an auth-service access token

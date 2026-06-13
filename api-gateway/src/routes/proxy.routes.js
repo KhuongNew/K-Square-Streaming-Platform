@@ -118,6 +118,7 @@ router.use(
 );
 
 router.post('/api/payment/orders', requireAuth);
+router.get('/api/payment/orders/:id', requireAuth);
 router.post('/api/payment/orders/:id/mock-success', requireAuth);
 router.post('/api/payment/orders/:id/mock-fail', requireAuth);
 router.post('/api/payment/orders/:id/vnpay-url', requireAuth);
@@ -141,6 +142,8 @@ router.get('/api/media/:id/stream', optionalAuth);
 router.get('/api/media/files/:fileId/stream', optionalAuth);
 
 router.use('/api/admin', ...requireAdmin);
+router.post('/api/search/index/media', ...requireAdmin);
+router.delete('/api/search/index/media/:mediaId', ...requireAdmin);
 
 router.use(
   '/api/admin',

@@ -72,6 +72,9 @@ from `schema.sql`.
 | `POST` | `/api/search/index/media` | Internal/dev media upsert |
 | `DELETE` | `/api/search/index/media/:mediaId` | Idempotent media index deletion |
 
+The index-maintenance routes require `ADMIN` through the API Gateway. Direct
+port `4004` access remains for local service development only.
+
 Search defaults to document type `MEDIA`, sort `relevance`, limit `20`, and
 offset `0`. Blank `q` is an intentional discovery query ordered by popularity
 and recent update time.

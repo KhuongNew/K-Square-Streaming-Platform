@@ -11,7 +11,7 @@ const router = express.Router();
 
 router.get('/plans', paymentController.listPlans);
 router.post('/orders', requireGatewayUser, paymentController.createOrder);
-router.get('/orders/:id', paymentController.getOrder);
+router.get('/orders/:id', requireGatewayUser, paymentController.getOrder);
 router.post('/orders/:id/mock-success', requireGatewayUser, paymentController.mockSuccess);
 router.post('/orders/:id/mock-fail', requireGatewayUser, paymentController.mockFail);
 router.post('/orders/:id/vnpay-url', requireGatewayUser, vnpayController.createPaymentUrl);

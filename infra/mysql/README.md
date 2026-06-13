@@ -66,6 +66,11 @@ For an existing pre-P12 MySQL volume, repeat the same import pattern with
 `search-service/database/schema.sql` as needed. Fresh volumes load all four
 schemas automatically.
 
+Schema imports do not upgrade existing table definitions. Apply numbered files
+under each service's `database/migrations/` directory in ascending order.
+Current upgrades are media-core `001` through `004`, payment `001`, and search
+`001`. Run each migration once.
+
 ## Configure Auth Service
 
 Copy `auth-service/.env.docker.example` to `auth-service/.env`, then set a

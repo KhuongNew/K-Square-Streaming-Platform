@@ -106,7 +106,7 @@ browser locally.
 | `GET` | `/health` | Service health |
 | `GET` | `/api/payment/plans` | Active plans |
 | `POST` | `/api/payment/orders` | Create a pending order |
-| `GET` | `/api/payment/orders/:id` | Order detail |
+| `GET` | `/api/payment/orders/:id` | Authenticated owner-only order detail |
 | `POST` | `/api/payment/orders/:id/mock-success` | Dev-only successful payment |
 | `POST` | `/api/payment/orders/:id/mock-fail` | Dev-only failed payment |
 | `POST` | `/api/payment/orders/:id/vnpay-url` | Generate signed VNPay Sandbox payment URL |
@@ -116,10 +116,10 @@ browser locally.
 | `GET` | `/api/payment/users/me/entitlements` | Current user's premium entitlement |
 | `GET` | `/api/payment/users/:userId/subscription` | Optional local dev lookup |
 
-Order creation, MOCK transitions, VNPay URL generation, and current-user
-subscription require gateway-authenticated context. Order creation ignores any
-body `userId`; the gateway token subject is authoritative. MOCK/VNPay actions
-return `403 FORBIDDEN` when the order belongs to another user.
+Order creation, order detail, MOCK transitions, VNPay URL generation, and
+current-user subscription require gateway-authenticated context. Order
+creation ignores any body `userId`; the gateway token subject is authoritative.
+Owner-only order operations return `403 FORBIDDEN` for another user's order.
 
 The old user-ID subscription route is disabled by default. It is available
 only outside production when `ALLOW_DEV_USER_ID_LOOKUP=true`. Normal frontend

@@ -82,12 +82,13 @@ async function createOrder(payload, authenticatedUserId) {
   });
 }
 
-async function getOrder(id) {
+async function getOrder(id, authenticatedUserId) {
   const orderId = validateOrderId(id);
   const order = await paymentRepository.findOrderById(orderId);
   if (!order) {
     throw createHttpError(404, 'Payment order not found', 'ORDER_NOT_FOUND');
   }
+  assertOrderOwner(order, authenticatedUserId);
   return order;
 }
 

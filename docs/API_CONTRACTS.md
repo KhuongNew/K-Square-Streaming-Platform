@@ -1,0 +1,236 @@
+# API Contracts
+
+This document freezes the implemented backend contract for the frontend phase.
+Minor compatible bug fixes may still be made. The API Gateway at
+`http://localhost:4000` is the intended public entry point; direct service
+ports remain exposed for local development only.
+
+## Common Shapes
+
+Successful JSON endpoints use a top-level `data` envelope. Errors use:
+
+```json
+{
+  "error": {
+    "code": "ERROR_CODE",
+    "message": "Human-readable message"
+  }
+}
+```
+
+Authorization levels:
+
+- **Public**: no token.
+- **USER**: `Authorization: Bearer <accessToken>`.
+- **ADMIN**: valid token containing the `ADMIN` role.
+- **Optional auth**: FREE playback is public; a valid token supplies context
+  for PREMIUM checks.
+
+The gateway strips incoming identity headers and forwards verified user
+context to downstream services.
+
+## Health
+
+Public health routes:
+
+```txt
+GET /health
+GET /api/gateway/health
+GET /api/auth/health
+GET /api/media/health
+GET /api/payment/health
+GET /api/search/health
+```
+
+## Auth
+
+| Auth | Method | Route | Main request fields |
+| --- | --- | --- | --- |
+| Public | `POST` | `/api/auth/register` | `email`, `password`, `displayName` |
+| Public | `POST` | `/api/auth/login` | `email`, `password` |
+| Public | `POST` | `/api/auth/refresh` | `refreshToken` |
+| USER | `GET` | `/api/auth/me` | none |
+| Public | `POST` | `/api/auth/logout` | `refreshToken` |
+
+Auth responses expose safe user fields and roles only. Password hashes and
+stored token hashes are never returned.
+
+## Public Media
+
+| Auth | Method | Route | Notes |
+| --- | --- | --- | --- |
+| Public | `GET` | `/api/media` | `type`, `q`, `limit`, `offset` |
+| Public | `GET` | `/api/media/:id` | ACTIVE/PUBLIC media |
+| Public | `GET` | `/api/media/:id/files` | active file metadata |
+| Public | `GET` | `/api/media/files/:fileId/download` | managed download |
+| Public | `GET` | `/api/media/:id/lyrics` | ACTIVE/PUBLIC media |
+| Public | `GET` | `/api/media/:id/subtitles` | ACTIVE/PUBLIC media |
+
+## Playback
+
+Optional-auth routes:
+
+```txt
+GET /api/media/:id/playback
+GET /api/media/:id/stream
+GET /api/media/files/:fileId/stream
+```
+
+FREE ACTIVE/PUBLIC media is playable without a token. PREMIUM media permits an
+`ADMIN`/`PREMIUM` role or an active payment entitlement. Stream routes support
+byte ranges: valid ranges return `206`; invalid ranges return `416
+INVALID_RANGE`.
+
+## Admin Content
+
+All routes below require `ADMIN`:
+
+```txt
+GET    /api/admin/media
+POST   /api/admin/media
+GET    /api/admin/media/:id
+PUT    /api/admin/media/:id
+DELETE /api/admin/media/:id
+PATCH  /api/admin/media/:id/status
+PATCH  /api/admin/media/:id/visibility
+PATCH  /api/admin/media/:id/access-tier
+
+GET/POST       /api/admin/artists
+GET/PUT/DELETE /api/admin/artists/:id
+GET/POST       /api/admin/albums
+GET/PUT/DELETE /api/admin/albums/:id
+GET/POST       /api/admin/genres
+GET/PUT/DELETE /api/admin/genres/:id
+```
+
+Admin media list supports `q`, `status`, `visibility`, `mediaType`,
+`accessTier`, `limit`, and `offset`. Create/update supports core media fields
+and optional `artistIds`, `genreIds`, and `albumId`.
+
+Legacy-compatible media writes are also ADMIN-only:
+
+```txt
+POST   /api/media
+PUT    /api/media/:id
+DELETE /api/media/:id
+POST   /api/media/:id/files
+DELETE /api/media/:id/files/:fileId
+```
+
+Uploads use multipart fields `file` and `fileType` (`AUDIO` or
+`COVER_IMAGE`). Media changes synchronize the derived search index on a
+best-effort basis.
+
+## AI Lyrics
+
+All job routes require `ADMIN`:
+
+```txt
+POST /api/media/:id/lyrics/generate
+GET  /api/media/:id/ai-jobs
+GET  /api/media/:id/ai-jobs/:jobId
+GET  /api/media/:id/ai-jobs/:jobId/sync
+```
+
+Generate accepts optional `mediaFileId`, `audioPath`, `sourcePreference`,
+`outputFormats`, and `forceRegenerate`. HTTP audio URLs are unsupported.
+Stable job statuses are `PENDING`, `QUEUED`, `PROCESSING`, `COMPLETED`,
+`FAILED`, and `CANCELLED`. `COMPLETED` with `outputStatus=NOT_GENERATED` is a
+valid safe-runtime result.
+
+The internal AI API is not proxied publicly:
+
+```txt
+GET  /api/ai-media/health
+POST /api/ai-media/lyrics/plan
+POST /api/ai-media/lyrics/jobs
+GET  /api/ai-media/lyrics/jobs/:taskId
+GET  /api/ai-media/lyrics/jobs/:taskId/result
+GET  /api/ai-media/lyrics/jobs/:taskId/outputs/:format
+```
+
+## Payment
+
+| Auth | Method | Route | Notes |
+| --- | --- | --- | --- |
+| Public | `GET` | `/api/payment/plans` | active plans |
+| USER | `POST` | `/api/payment/orders` | `planCode`, `provider` |
+| USER | `GET` | `/api/payment/orders/:id` | owner only |
+| USER | `POST` | `/api/payment/orders/:id/mock-success` | owner only |
+| USER | `POST` | `/api/payment/orders/:id/mock-fail` | owner only |
+| USER | `POST` | `/api/payment/orders/:id/vnpay-url` | owner only |
+| USER | `GET` | `/api/payment/users/me/subscription` | current user |
+| USER | `GET` | `/api/payment/users/me/entitlements` | current user |
+| Public | `GET` | `/api/payment/vnpay/return` | browser callback |
+| Public | `GET` | `/api/payment/vnpay/ipn` | server callback |
+
+The user ID comes from trusted gateway context, not request body data.
+Entitlements return `premium`, `planCode`, `subscriptionStatus`, and
+`currentPeriodEnd`. MOCK remains the local default; VNPay remains disabled
+until credentials are configured.
+
+## Search
+
+| Auth | Method | Route |
+| --- | --- | --- |
+| Public | `GET` | `/api/search` |
+| Public | `GET` | `/api/search/suggestions` |
+| ADMIN | `POST` | `/api/search/index/media` |
+| ADMIN | `DELETE` | `/api/search/index/media/:mediaId` |
+
+Search parameters:
+
+```txt
+q, type, mediaType, accessTier, artist, album, genre,
+sort=relevance|popular|newest, limit, offset
+```
+
+Blank `q` is discovery mode. Public results always require ACTIVE/PUBLIC.
+Stable pagination:
+
+```json
+{
+  "data": {
+    "items": [],
+    "pagination": {
+      "limit": 20,
+      "offset": 0,
+      "count": 0,
+      "total": 0,
+      "hasMore": false
+    }
+  }
+}
+```
+
+Suggestions require `q` and may return `MEDIA`, `ARTIST`, `ALBUM`, or `GENRE`.
+
+## Stable Errors
+
+| HTTP | Code | Meaning |
+| --- | --- | --- |
+| `400` | `VALIDATION_ERROR` | invalid fields |
+| `401` | `UNAUTHORIZED` | authentication required |
+| `401` | `INVALID_TOKEN` | invalid/expired token |
+| `403` | `FORBIDDEN` | role, ownership, or entitlement denied |
+| `409` | `DUPLICATE_RESOURCE` | unique conflict |
+| `409` | `AI_AUDIO_INPUT_REQUIRED` | no usable audio |
+| `413` | `REQUEST_TOO_LARGE` | gateway body limit |
+| `416` | `INVALID_RANGE` | unsatisfiable byte range |
+| `429` | `RATE_LIMITED` | gateway rate limit |
+| `502` | `AI_MEDIA_UNAVAILABLE` | AI service unavailable |
+| `503` | `AI_MEDIA_INTEGRATION_DISABLED` | AI disabled |
+| `503` | `SERVICE_UNAVAILABLE` | downstream unavailable |
+
+Domain-specific `404` and `409` codes remain stable where already implemented.
+
+## Ownership
+
+- `auth-service` owns `auth_db`.
+- `media-core-service` owns `media_core_db`.
+- `payment-service` owns `payment_db` and subscription entitlement.
+- `search-service` owns derived `search_db`.
+- `ai-media-service` owns internal SQLite/cache metadata.
+
+Services exchange cross-domain data through HTTP and do not write another
+service's database.

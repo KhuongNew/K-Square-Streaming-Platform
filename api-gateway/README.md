@@ -141,12 +141,17 @@ Protected payment routes:
 
 ```txt
 POST /api/payment/orders
+GET  /api/payment/orders/:id
 POST /api/payment/orders/:id/mock-success
 POST /api/payment/orders/:id/mock-fail
 POST /api/payment/orders/:id/vnpay-url
 GET  /api/payment/users/me/subscription
 GET  /api/payment/users/me/entitlements
 ```
+
+Order detail is owner-only. Search discovery and suggestions remain public,
+while `POST /api/search/index/media` and
+`DELETE /api/search/index/media/:mediaId` require `ADMIN` through the gateway.
 
 Payment plans, payment health, and VNPay return/IPN remain public. Missing
 tokens return `401 UNAUTHORIZED`, invalid or expired tokens return
