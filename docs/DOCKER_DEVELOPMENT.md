@@ -472,13 +472,25 @@ The AI health endpoint is:
 http://localhost:8000/api/ai-media/health
 ```
 
-Runtime data persists in named volumes:
+Runtime input and cache data persist in named volumes:
 
 ```txt
 k_square_ai_media_inputs
-k_square_ai_media_outputs
 k_square_ai_media_cache
 ```
+
+AI artifacts use a host bind mount so the Docker API and Windows Celery worker
+read and write the same physical directory:
+
+```env
+AI_MEDIA_OUTPUT_HOST_PATH=./ai-media-service/outputs
+```
+
+Compose mounts that host directory at `/app/outputs`. The Windows worker uses
+`AI_MEDIA_OUTPUT_DIR=outputs` while running from `ai-media-service`, so both
+processes resolve the same files. Override `AI_MEDIA_OUTPUT_HOST_PATH` before
+starting Compose only when a different host directory is required. Keep
+`AI_MEDIA_OUTPUT_DIR=/app/outputs` inside the container.
 
 The cache volume stores SQLite metadata and any models downloaded explicitly
 at runtime. The Docker build installs Python packages but does not download

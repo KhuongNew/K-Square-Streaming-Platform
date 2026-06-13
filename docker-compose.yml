@@ -403,7 +403,7 @@ services:
       start_period: 30s
     volumes:
       - ai_media_inputs:/app/input
-      - ai_media_outputs:/app/outputs
+      - ${AI_MEDIA_OUTPUT_HOST_PATH:-./ai-media-service/outputs}:/app/outputs
       - ai_media_cache:/app/cache
 
 volumes:
@@ -416,7 +416,5 @@ volumes:
   redis_data:
   ai_media_inputs:
     name: k_square_ai_media_inputs
-  ai_media_outputs:
-    name: k_square_ai_media_outputs
   ai_media_cache:
     name: k_square_ai_media_cache

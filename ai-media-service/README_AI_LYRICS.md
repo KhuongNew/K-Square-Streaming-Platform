@@ -243,6 +243,7 @@ Docker settings are documented in `.env.docker.example`. Compose uses:
 REDIS_URL=redis://redis:6379/0
 AI_MEDIA_INPUT_DIR=/app/input
 AI_MEDIA_OUTPUT_DIR=/app/outputs
+AI_MEDIA_OUTPUT_HOST_PATH=./ai-media-service/outputs
 AI_MEDIA_MODELS_DIR=/app/cache/models
 AI_MEDIA_DATABASE_PATH=/app/cache/local_transcripts.db
 ENABLE_REAL_WHISPER=false
@@ -250,7 +251,12 @@ ENABLE_DEMUCS=false
 ENABLE_LYRICS_ASYNC=true
 ```
 
-Inputs, outputs, and cache/SQLite metadata persist in named Docker volumes.
+Inputs and cache/SQLite metadata persist in named Docker volumes. Outputs use
+the configurable host bind mount `AI_MEDIA_OUTPUT_HOST_PATH`, safely defaulting
+to `./ai-media-service/outputs`. Compose maps that directory to `/app/outputs`.
+The Windows worker started from `ai-media-service` uses
+`AI_MEDIA_OUTPUT_DIR=outputs`, so the API and worker share the same physical
+artifact directory. Do not point the two settings at different host folders.
 Media Core supplies `media_file_id`; the worker fetches the private internal
 Media Core stream using the shared internal secret. Local and MinIO-backed
 media therefore use the same contract.
