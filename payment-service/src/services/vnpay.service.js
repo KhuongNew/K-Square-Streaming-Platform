@@ -42,11 +42,32 @@ function vietnamDate(value) {
 }
 
 function normalizeIpAddress(value) {
-  const first = String(value || '127.0.0.1').split(',')[0].trim();
-  if (first === '::1') {
-    return '127.0.0.1';
+  const candidates = String(value || '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+  for (const candidate of candidates) {
+    const normalized = candidate.replace(/^::ffff:/, '');
+
+    const parts = normalized.split('.');
+    const isValidIpv4 = parts.length === 4
+      && parts.every((part) => {
+        if (!/^\d{1,3}$/.test(part)) {
+          return false;
+        }
+
+        const number = Number(part);
+        return number >= 0 && number <= 255;
+      });
+
+    if (isValidIpv4) {
+      return normalized;
+    }
   }
-  return first.replace(/^::ffff:/, '') || '127.0.0.1';
+
+  // Giá trị ổn định cho môi trường phát triển/Sandbox.
+  return '127.0.0.1';
 }
 
 function vnpayAmount(order) {

@@ -16,7 +16,9 @@ function createHttpError(statusCode, message, code) {
 }
 
 function createReference(prefix) {
-  return `${prefix}_${crypto.randomUUID().replace(/-/g, '')}`;
+  const safePrefix = String(prefix).replace(/[^A-Za-z0-9]/g, '');
+
+  return `${safePrefix}${crypto.randomUUID().replace(/-/g, '')}`.toUpperCase();
 }
 
 function buildCheckout(order) {
