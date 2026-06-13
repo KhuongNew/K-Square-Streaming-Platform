@@ -23,14 +23,19 @@ function buildSearchableText(document) {
 
 async function search(query) {
   const filters = validateSearchQuery(query);
-  const items = await searchRepository.searchDocuments(filters);
+  const [items, total] = await Promise.all([
+    searchRepository.searchDocuments(filters),
+    searchRepository.countDocuments(filters)
+  ]);
 
   return {
     items,
     pagination: {
       limit: filters.limit,
       offset: filters.offset,
-      count: items.length
+      count: items.length,
+      total,
+      hasMore: filters.offset + items.length < total
     }
   };
 }

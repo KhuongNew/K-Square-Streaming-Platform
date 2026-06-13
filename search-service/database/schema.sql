@@ -31,6 +31,12 @@ CREATE TABLE IF NOT EXISTS search_documents (
   KEY idx_search_documents_slug (slug),
   KEY idx_search_documents_media_type (media_type),
   KEY idx_search_documents_indexed (last_indexed_at),
+  KEY idx_search_documents_filters (
+    source_type, visibility, status, media_type, access_tier
+  ),
+  KEY idx_search_documents_newest (
+    source_type, visibility, status, updated_at
+  ),
   CONSTRAINT chk_search_documents_popularity CHECK (popularity_score >= 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

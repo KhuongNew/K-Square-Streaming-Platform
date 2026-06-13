@@ -115,6 +115,13 @@ Get-Content -Raw search-service/database/schema.sql |
 The schemas use `CREATE ... IF NOT EXISTS`, but service migration files must
 still be applied separately when upgrading an older table definition.
 
+For an existing search database, apply the Batch P20 discovery indexes once:
+
+```powershell
+Get-Content -Raw search-service/database/migrations/001-add-search-discovery-indexes.sql |
+  docker compose exec -T mysql mysql -uroot -pksquare_dev_root
+```
+
 To reset all Compose volumes and rerun fresh initialization:
 
 ```powershell

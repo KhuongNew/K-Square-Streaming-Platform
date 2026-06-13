@@ -8,7 +8,7 @@ not the source of truth. Media catalog state remains owned by
 
 - store searchable projections of media and future artist, album, and playlist data
 - return public, active search results
-- provide lightweight suggestions
+- provide ranked, deduplicated title/artist/album/genre suggestions
 - accept internal development indexing and deletion requests
 - record basic index events for later synchronization work
 
@@ -16,9 +16,9 @@ This service must not edit media-core data, read another service's database, or
 run recommendation logic. IDs such as `source_id` are logical references only;
 there are no cross-database foreign keys.
 
-Elasticsearch, OpenSearch, Meilisearch, automatic media-core synchronization,
-and production authorization for internal indexing endpoints are not
-implemented in this batch.
+Elasticsearch, OpenSearch, Meilisearch, typo correction, personalization, and
+production authorization for internal indexing endpoints are not implemented.
+Media-core performs best-effort automatic media indexing.
 
 ## Local Setup
 
@@ -51,6 +51,17 @@ The schema creates:
 `search_documents` stores derived snapshots only. Reindexing the same
 `source_type` and `source_id` updates the existing document.
 
+For an existing database created before Batch P20, run the index migration
+once:
+
+```powershell
+Get-Content -Raw search-service/database/migrations/001-add-search-discovery-indexes.sql |
+  docker compose exec -T mysql mysql -uroot -pksquare_dev_root
+```
+
+The migration is non-destructive. Fresh databases receive the same indexes
+from `schema.sql`.
+
 ## Endpoints
 
 | Method | Path | Purpose |
@@ -61,8 +72,32 @@ The schema creates:
 | `POST` | `/api/search/index/media` | Internal/dev media upsert |
 | `DELETE` | `/api/search/index/media/:mediaId` | Idempotent media index deletion |
 
-Search defaults to document type `MEDIA`, limit `20`, and offset `0`.
+Search defaults to document type `MEDIA`, sort `relevance`, limit `20`, and
+offset `0`. Blank `q` is an intentional discovery query ordered by popularity
+and recent update time.
 Suggestions require at least one query character and default to limit `10`.
+
+Supported search parameters:
+
+| Parameter | Values |
+| --- | --- |
+| `q` | Optional text, trimmed with repeated whitespace collapsed |
+| `type` | `MEDIA`, `ARTIST`, `ALBUM`, `PLAYLIST`; default `MEDIA` |
+| `mediaType` | `AUDIO`, `VIDEO`, `PODCAST` |
+| `accessTier` | `FREE`, `PREMIUM` |
+| `artist` | Case-insensitive artist-name match |
+| `album` | Case-insensitive album-name match |
+| `genre` | Case-insensitive genre-name match |
+| `sort` | `relevance`, `popular`, `newest` |
+| `limit` | `1` to `100` |
+| `offset` | Non-negative integer |
+
+Public results always require `status=ACTIVE` and `visibility=PUBLIC`.
+
+Relevance ranking is deterministic: exact title, title prefix, title contains,
+artist, album, genre, description, then general searchable text. Popularity
+and update time break ties. Items include `relevance_score`; pagination
+includes `count`, `total`, and `hasMore`.
 
 ## Index a Media Document
 
@@ -98,9 +133,16 @@ album name, and genre names. It does not call `media-core-service`.
 Invoke-RestMethod "http://localhost:4004/api/search?q=demo" |
   ConvertTo-Json -Depth 10
 
+Invoke-RestMethod "http://localhost:4004/api/search?q=demo&mediaType=AUDIO&accessTier=FREE&genre=Pop&sort=relevance&limit=20&offset=0" |
+  ConvertTo-Json -Depth 10
+
 Invoke-RestMethod "http://localhost:4004/api/search/suggestions?q=ks" |
   ConvertTo-Json -Depth 10
 ```
+
+Suggestions prioritize media titles, may also return `ARTIST`, `ALBUM`, and
+`GENRE` entries, remove duplicate labels within each suggestion type, and
+exclude unavailable media.
 
 Delete the derived document:
 
@@ -109,5 +151,6 @@ Invoke-RestMethod -Method Delete `
   -Uri http://localhost:4004/api/search/index/media/1
 ```
 
-Media-core event/API integration and resilient index synchronization will be
-added in a later batch.
+Media-core sends the current play count as `popularityScore` whenever a media
+document is otherwise re-indexed. It does not re-index after every playback;
+periodic popularity refresh remains deferred.

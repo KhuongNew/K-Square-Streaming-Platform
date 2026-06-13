@@ -85,8 +85,8 @@ GET  /api/payment/history
 ### Search
 
 ```txt
-GET /api/search?q=
-GET /api/search/suggestions?q=
+GET /api/search?q=&mediaType=&accessTier=&artist=&album=&genre=&sort=&limit=&offset=
+GET /api/search/suggestions?q=&limit=
 GET /api/search/media?q=
 GET /api/search/playlists?q=
 GET /api/search/lyrics?q=
@@ -94,6 +94,12 @@ GET /api/search/lyrics?q=
 
 Search responses are projections of source data. Search indexes do not own
 media, playlist, user, payment, lyrics, or subtitle records.
+
+Public search returns only `ACTIVE` and `PUBLIC` documents. Supported sort
+values are `relevance`, `popular`, and `newest`. Pagination includes `limit`,
+`offset`, `count`, `total`, and `hasMore`. Suggestions may return `MEDIA`,
+`ARTIST`, `ALBUM`, or `GENRE` suggestion types. MySQL ranking does not provide
+typo correction, transliteration, or personalization.
 
 ## Internal AI Media API Currently Available
 

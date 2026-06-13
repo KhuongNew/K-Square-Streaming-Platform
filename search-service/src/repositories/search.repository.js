@@ -6,16 +6,16 @@ const documentColumns = `
   cover_url, popularity_score, last_indexed_at, created_at, updated_at
 `;
 
-async function searchDocuments({ q, type, limit, offset }) {
+function buildSearchConditions(filters) {
   const conditions = [
     'source_type = ?',
     "visibility = 'PUBLIC'",
     "status = 'ACTIVE'"
   ];
-  const parameters = [type];
+  const parameters = [filters.type];
 
-  if (q) {
-    const pattern = `%${q}%`;
+  if (filters.q) {
+    const pattern = `%${filters.q}%`;
     conditions.push(`(
       searchable_text LIKE ?
       OR title LIKE ?
@@ -26,35 +26,145 @@ async function searchDocuments({ q, type, limit, offset }) {
     parameters.push(pattern, pattern, pattern, pattern, pattern);
   }
 
+  if (filters.mediaType) {
+    conditions.push('media_type = ?');
+    parameters.push(filters.mediaType);
+  }
+  if (filters.accessTier) {
+    conditions.push('access_tier = ?');
+    parameters.push(filters.accessTier);
+  }
+  if (filters.artist) {
+    conditions.push('artist_names LIKE ?');
+    parameters.push(`%${filters.artist}%`);
+  }
+  if (filters.album) {
+    conditions.push('album_name LIKE ?');
+    parameters.push(`%${filters.album}%`);
+  }
+  if (filters.genre) {
+    conditions.push('genre_names LIKE ?');
+    parameters.push(`%${filters.genre}%`);
+  }
+
+  return { conditions, parameters };
+}
+
+function relevanceExpression(q) {
+  if (!q) {
+    return { sql: '0', parameters: [] };
+  }
+
+  const contains = `%${q}%`;
+  return {
+    sql: `CASE
+      WHEN LOWER(TRIM(title)) = LOWER(?) THEN 120
+      WHEN title LIKE ? THEN 100
+      WHEN title LIKE ? THEN 80
+      WHEN artist_names LIKE ? THEN 60
+      WHEN album_name LIKE ? THEN 50
+      WHEN genre_names LIKE ? THEN 40
+      WHEN description LIKE ? THEN 20
+      WHEN searchable_text LIKE ? THEN 10
+      ELSE 0
+    END`,
+    parameters: [
+      q,
+      `${q}%`,
+      contains,
+      contains,
+      contains,
+      contains,
+      contains,
+      contains
+    ]
+  };
+}
+
+function orderBy(sort, hasQuery) {
+  if (sort === 'popular') {
+    return 'popularity_score DESC, updated_at DESC, id DESC';
+  }
+  if (sort === 'newest') {
+    return 'updated_at DESC, id DESC';
+  }
+  if (!hasQuery) {
+    return 'popularity_score DESC, updated_at DESC, id DESC';
+  }
+  return 'relevance_score DESC, popularity_score DESC, updated_at DESC, id DESC';
+}
+
+async function searchDocuments(filters) {
+  const { conditions, parameters } = buildSearchConditions(filters);
+  const relevance = relevanceExpression(filters.q);
   const [rows] = await pool.execute(
-    `SELECT ${documentColumns}
+    `SELECT ${documentColumns}, ${relevance.sql} AS relevance_score
      FROM search_documents
      WHERE ${conditions.join(' AND ')}
-     ORDER BY
-       CASE WHEN title = ? THEN 0 WHEN title LIKE ? THEN 1 ELSE 2 END,
-       popularity_score DESC,
-       last_indexed_at DESC
-     LIMIT ${limit} OFFSET ${offset}`,
-    [...parameters, q || '', q ? `${q}%` : '']
+     ORDER BY ${orderBy(filters.sort, Boolean(filters.q))}
+     LIMIT ${filters.limit} OFFSET ${filters.offset}`,
+    [...relevance.parameters, ...parameters]
   );
   return rows;
+}
+
+async function countDocuments(filters) {
+  const { conditions, parameters } = buildSearchConditions(filters);
+  const [rows] = await pool.execute(
+    `SELECT COUNT(*) AS total
+     FROM search_documents
+     WHERE ${conditions.join(' AND ')}`,
+    parameters
+  );
+  return Number(rows[0].total);
 }
 
 async function listSuggestions({ q, limit }) {
   const pattern = `%${q}%`;
   const prefix = `${q}%`;
   const [rows] = await pool.execute(
-    `SELECT title AS label, source_type, source_id, slug
-     FROM search_documents
-     WHERE visibility = 'PUBLIC'
-       AND status = 'ACTIVE'
-       AND (title LIKE ? OR artist_names LIKE ? OR album_name LIKE ?)
-     ORDER BY
-       CASE WHEN title LIKE ? THEN 0 ELSE 1 END,
-       popularity_score DESC,
-       title ASC
+    `WITH suggestion_candidates AS (
+       SELECT title AS label, source_type AS suggestion_type, source_type, source_id,
+              slug, popularity_score,
+              CASE
+                WHEN LOWER(TRIM(title)) = LOWER(?) THEN 120
+                WHEN title LIKE ? THEN 100
+                ELSE 80
+              END AS relevance_score
+       FROM search_documents
+       WHERE visibility = 'PUBLIC' AND status = 'ACTIVE' AND title LIKE ?
+       UNION ALL
+       SELECT artist_names, 'ARTIST', source_type, source_id, slug, popularity_score, 60
+       FROM search_documents
+       WHERE visibility = 'PUBLIC' AND status = 'ACTIVE'
+         AND artist_names IS NOT NULL AND artist_names LIKE ?
+       UNION ALL
+       SELECT album_name, 'ALBUM', source_type, source_id, slug, popularity_score, 50
+       FROM search_documents
+       WHERE visibility = 'PUBLIC' AND status = 'ACTIVE'
+         AND album_name IS NOT NULL AND album_name LIKE ?
+       UNION ALL
+       SELECT genre_names, 'GENRE', source_type, source_id, slug, popularity_score, 40
+       FROM search_documents
+       WHERE visibility = 'PUBLIC' AND status = 'ACTIVE'
+         AND genre_names IS NOT NULL AND genre_names LIKE ?
+     ),
+     ranked AS (
+       SELECT label, suggestion_type, source_type, source_id, slug,
+              ROW_NUMBER() OVER (
+                PARTITION BY suggestion_type, LOWER(TRIM(label))
+                ORDER BY relevance_score DESC, popularity_score DESC, source_id ASC
+              ) AS duplicate_rank,
+              relevance_score, popularity_score
+       FROM suggestion_candidates
+       WHERE label IS NOT NULL AND TRIM(label) <> ''
+     )
+     SELECT label, suggestion_type, source_type, source_id, slug
+     FROM ranked
+     WHERE duplicate_rank = 1
+     ORDER BY relevance_score DESC, popularity_score DESC, label ASC
      LIMIT ${limit}`,
-    [pattern, pattern, pattern, prefix]
+    [q, prefix, pattern, pattern, pattern, pattern]
   );
   return rows;
 }
@@ -136,6 +246,7 @@ async function recordIndexEvent({ sourceType, sourceId, eventType, status }) {
 
 module.exports = {
   searchDocuments,
+  countDocuments,
   listSuggestions,
   upsertMediaDocument,
   findMediaDocument,

@@ -3,6 +3,7 @@ const MEDIA_TYPES = ['AUDIO', 'VIDEO', 'PODCAST'];
 const VISIBILITIES = ['PUBLIC', 'PRIVATE', 'UNLISTED'];
 const STATUSES = ['DRAFT', 'PROCESSING', 'ACTIVE', 'DISABLED', 'DELETED'];
 const ACCESS_TIERS = ['FREE', 'PREMIUM'];
+const SEARCH_SORTS = ['relevance', 'popular', 'newest'];
 
 function createValidationError(message) {
   const error = new Error(message);
@@ -52,6 +53,14 @@ function optionalString(value, field, maxLength) {
   return normalized || null;
 }
 
+function normalizeQueryText(value, field, maxLength) {
+  const normalized = optionalString(value, field, maxLength);
+  if (!normalized) {
+    return null;
+  }
+  return normalized.replace(/\s+/g, ' ');
+}
+
 function stringArray(value, field, maxItems, maxItemLength) {
   if (value === undefined || value === null) {
     return [];
@@ -73,14 +82,28 @@ function stringArray(value, field, maxItems, maxItemLength) {
 }
 
 function validateSearchQuery(query = {}) {
-  const normalizedQuery = query.q === undefined ? '' : String(query.q).trim();
-  const q = normalizedQuery ? normalizedQuery.slice(0, 200) : null;
+  const q = normalizeQueryText(query.q, 'q', 200);
   const type = query.type === undefined
     ? 'MEDIA'
     : enumValue(query.type, 'type', SOURCE_TYPES);
+  const mediaType = query.mediaType === undefined
+    ? null
+    : enumValue(query.mediaType, 'mediaType', MEDIA_TYPES);
+  const accessTier = query.accessTier === undefined
+    ? null
+    : enumValue(query.accessTier, 'accessTier', ACCESS_TIERS);
+  const artist = normalizeQueryText(query.artist, 'artist', 255);
+  const album = normalizeQueryText(query.album, 'album', 255);
+  const genre = normalizeQueryText(query.genre, 'genre', 100);
+  const sort = query.sort === undefined
+    ? 'relevance'
+    : String(query.sort).trim().toLowerCase();
   const limit = query.limit === undefined ? 20 : Number(query.limit);
   const offset = query.offset === undefined ? 0 : Number(query.offset);
 
+  if (!SEARCH_SORTS.includes(sort)) {
+    throw createValidationError(`sort must be one of: ${SEARCH_SORTS.join(', ')}`);
+  }
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
     throw createValidationError('limit must be an integer between 1 and 100');
   }
@@ -88,18 +111,26 @@ function validateSearchQuery(query = {}) {
     throw createValidationError('offset must be a non-negative integer');
   }
 
-  return { q, type, limit, offset };
+  return {
+    q,
+    type,
+    mediaType,
+    accessTier,
+    artist,
+    album,
+    genre,
+    sort,
+    limit,
+    offset
+  };
 }
 
 function validateSuggestionsQuery(query = {}) {
-  const q = query.q === undefined ? '' : String(query.q).trim();
+  const q = normalizeQueryText(query.q, 'q', 200);
   const limit = query.limit === undefined ? 10 : Number(query.limit);
 
   if (!q) {
     throw createValidationError('q must contain at least 1 character');
-  }
-  if (q.length > 200) {
-    throw createValidationError('q must be 200 characters or fewer');
   }
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 20) {
     throw createValidationError('limit must be an integer between 1 and 20');

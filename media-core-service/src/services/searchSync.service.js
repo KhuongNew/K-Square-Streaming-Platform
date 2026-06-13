@@ -18,7 +18,11 @@ function buildMediaDocument(mediaItem) {
     status: mediaItem.status,
     accessTier: mediaItem.access_tier,
     coverUrl: mediaItem.cover_url || null,
-    popularityScore: 0
+    popularityScore: Number(
+      mediaItem.popularity_score
+        ?? mediaItem.play_count
+        ?? 0
+    )
   };
 }
 
