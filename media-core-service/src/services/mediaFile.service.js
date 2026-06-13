@@ -180,6 +180,32 @@ async function getDownload(id) {
   }
 }
 
+async function getAiSource(id) {
+  const fileId = validateFileId(id);
+  const file = await mediaFileRepository.findById(fileId);
+  if (!file || file.status !== 'ACTIVE' || file.file_type !== 'AUDIO') {
+    throw createHttpError(404, 'Media audio source not found', 'MEDIA_FILE_NOT_FOUND');
+  }
+
+  try {
+    const { provider, objectKey } = getStorageProviderForFile(file);
+    const stat = await provider.statObject(objectKey);
+    const stream = await provider.getObjectStream(objectKey);
+    console.info(`[storage] ai-source driver=${provider.driver} key=${objectKey}`);
+    return {
+      fileId,
+      stream,
+      size: stat.size,
+      mimeType: file.mime_type
+    };
+  } catch (error) {
+    if (error instanceof StorageObjectNotFoundError) {
+      throw createHttpError(404, 'Stored media audio source is missing', 'STORAGE_FILE_MISSING');
+    }
+    throw error;
+  }
+}
+
 async function deleteMediaFile(mediaIdValue, fileIdValue) {
   const mediaId = validateMediaId(mediaIdValue);
   const fileId = validateFileId(fileIdValue);
@@ -205,5 +231,6 @@ module.exports = {
   uploadMediaFile,
   listMediaFiles,
   getDownload,
+  getAiSource,
   deleteMediaFile
 };

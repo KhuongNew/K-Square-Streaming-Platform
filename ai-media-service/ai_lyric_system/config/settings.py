@@ -86,6 +86,18 @@ class ServiceSettings:
     subtitle_max_chars_per_line: int
     subtitle_min_duration: float
     subtitle_gap_threshold: float
+    celery_broker_url: str
+    celery_result_backend: str
+    worker_concurrency: int
+    job_soft_time_limit: int
+    job_hard_time_limit: int
+    max_audio_bytes: int
+    max_audio_duration_seconds: int
+    temp_root: Path
+    media_core_internal_url: str
+    ai_media_internal_secret: str | None
+    input_fetch_timeout_seconds: float
+    mock_processing_enabled: bool
 
 
 def load_settings() -> ServiceSettings:
@@ -104,7 +116,7 @@ def load_settings() -> ServiceSettings:
         transcribe_profile=os.getenv("TRANSCRIBE_PROFILE", "quality"),
         enable_real_whisper=_env_bool("ENABLE_REAL_WHISPER", False),
         whisper_model=os.getenv("WHISPER_MODEL", "medium"),
-        whisper_device=os.getenv("WHISPER_DEVICE", "auto"),
+        whisper_device=os.getenv("AI_DEVICE", os.getenv("WHISPER_DEVICE", "auto")),
         whisper_compute_type=os.getenv("WHISPER_COMPUTE_TYPE") or None,
         whisper_compute_type_fallback=os.getenv("WHISPER_COMPUTE_TYPE_FALLBACK", "int8"),
         whisper_profile=os.getenv("WHISPER_PROFILE", "lyrics_vad_off"),
@@ -130,4 +142,25 @@ def load_settings() -> ServiceSettings:
         subtitle_max_chars_per_line=_env_int("SUBTITLE_MAX_CHARS_PER_LINE", 42),
         subtitle_min_duration=_env_float("SUBTITLE_MIN_DURATION", 0.5),
         subtitle_gap_threshold=_env_float("SUBTITLE_GAP_THRESHOLD", 0.35),
+        celery_broker_url=os.getenv(
+            "CELERY_BROKER_URL",
+            os.getenv("REDIS_URL", "redis://localhost:6379/0"),
+        ),
+        celery_result_backend=os.getenv(
+            "CELERY_RESULT_BACKEND",
+            os.getenv("REDIS_URL", "redis://localhost:6379/0"),
+        ),
+        worker_concurrency=_env_int("AI_WORKER_CONCURRENCY", 1),
+        job_soft_time_limit=_env_int("AI_JOB_SOFT_TIME_LIMIT", 3300),
+        job_hard_time_limit=_env_int("AI_JOB_HARD_TIME_LIMIT", 3600),
+        max_audio_bytes=_env_int("AI_MAX_AUDIO_BYTES", 104_857_600),
+        max_audio_duration_seconds=_env_int("AI_MAX_AUDIO_DURATION_SECONDS", 1800),
+        temp_root=_env_path("AI_TEMP_ROOT", get_input_dir() / "jobs"),
+        media_core_internal_url=os.getenv(
+            "MEDIA_CORE_INTERNAL_URL",
+            "http://localhost:4002",
+        ),
+        ai_media_internal_secret=os.getenv("AI_MEDIA_INTERNAL_SECRET") or None,
+        input_fetch_timeout_seconds=_env_float("AI_INPUT_FETCH_TIMEOUT_SECONDS", 30.0),
+        mock_processing_enabled=_env_bool("AI_MOCK_PROCESSING_ENABLED", False),
     )

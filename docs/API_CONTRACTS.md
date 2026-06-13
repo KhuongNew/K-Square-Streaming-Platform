@@ -149,6 +149,12 @@ GET  /api/ai-media/lyrics/jobs/:taskId/result
 GET  /api/ai-media/lyrics/jobs/:taskId/outputs/:format
 ```
 
+Media Core submits `media_file_id`, title, requested outputs, profile, and
+`async_mode=true`. Async jobs expose `QUEUED`, `STARTED`/`PROCESSING`,
+`COMPLETED`, or `FAILED`, plus `current_stage`, monotonic `progress`, safe
+`failure_code`, timestamps, route, and artifact paths. Only successful jobs
+report progress `100`.
+
 ## Payment
 
 | Auth | Method | Route | Notes |

@@ -101,13 +101,25 @@ def detect_cuda_device_count() -> int:
         return 0
 
 
+def detect_torch_cuda() -> bool:
+    try:
+        import torch
+
+        return bool(torch.cuda.is_available())
+    except Exception:
+        return False
+
+
 def build_runtime_config(device_choice: str) -> RuntimeConfig:
     gpu_name, vram_gb = detect_gpu()
     cuda_count = detect_cuda_device_count()
-    cuda_available = cuda_count > 0
+    cuda_available = cuda_count > 0 and detect_torch_cuda()
 
     if device_choice == "cuda" and not cuda_available:
-        raise RuntimeError("Ban da chon CUDA nhung may hien tai khong thay GPU CUDA.")
+        raise RuntimeError(
+            "CUDA_UNAVAILABLE: AI_DEVICE=cuda was requested but PyTorch/CTranslate2 "
+            "cannot access CUDA."
+        )
 
     if device_choice == "cpu":
         return RuntimeConfig(

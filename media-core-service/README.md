@@ -436,26 +436,20 @@ The default AI API assumption comes from the existing AI service contract:
 AI_MEDIA_SERVICE_URL=http://localhost:8000
 AI_MEDIA_TIMEOUT_MS=10000
 AI_MEDIA_INTEGRATION_ENABLED=false
-AI_MEDIA_SHARED_UPLOAD_ROOT=
+AI_MEDIA_INTERNAL_SECRET=change_me_ai_internal_secret
 ```
 
-The current AI endpoint accepts a filesystem `audio_path`, not a downloadable
-HTTP URL. The media-core request field is therefore `audioPath`, and its value
-must be visible to the `ai-media-service` process. `audioUrl` remains a
-backward-compatible alias only when its value is not an HTTP URL.
+Media Core sends a trusted `mediaFileId`, not a filesystem path. The worker
+retrieves the source through:
 
-An `audioUrl` beginning with `http://` or `https://` returns
-`409 HTTP_AUDIO_URL_NOT_SUPPORTED`. The current AI filesystem contract cannot
-consume MinIO objects. Selecting a MinIO-backed file returns the controlled
-`AI_AUDIO_INPUT_UNAVAILABLE` response until a future internal object-transfer
-contract is implemented.
+```text
+GET /internal/media/files/:fileId/ai-source
+```
 
-Docker uses the existing `media_core_uploads` volume as a read-only mount at
-`/media-core-uploads` in the AI container. Media core translates the selected
-file's relative `storage_path` using
-`AI_MEDIA_SHARED_UPLOAD_ROOT=/media-core-uploads`; it never sends a Windows
-host path to the AI container. The core stack keeps AI integration disabled
-unless `AI_MEDIA_INTEGRATION_ENABLED=true` is explicitly set.
+The route requires `x-ai-media-secret` matching `AI_MEDIA_INTERNAL_SECRET` and
+is not exposed by API Gateway or public-edge. It streams through the P24
+storage provider, so local and private MinIO objects use the same handoff.
+Client-supplied `audioPath` and `audioUrl` are rejected for platform jobs.
 
 ## Endpoints
 

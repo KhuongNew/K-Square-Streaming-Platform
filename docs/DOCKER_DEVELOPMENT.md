@@ -462,13 +462,9 @@ Remove-Item Env:AI_MEDIA_INTEGRATION_ENABLED
 ```
 
 Compose already configures `AI_MEDIA_SERVICE_URL=http://ai-media-service:8000`
-and mounts `media_core_uploads` read-only at `/media-core-uploads` in the AI
-container. Media core sends the translated shared path, not a host-only
-Windows path. HTTP audio fetching is not part of the current AI contract.
-
-AI filesystem handoff currently supports local-storage rows only. MinIO-backed
-media remains uploadable, downloadable, and streamable but is not passed to AI
-processing in this batch.
+and the matching internal AI secret. Media Core passes a `mediaFileId`; the
+worker fetches audio through Media Core's private internal stream. This works
+for both local and MinIO storage without exposing MinIO or host paths.
 
 The AI health endpoint is:
 
@@ -482,7 +478,6 @@ Runtime data persists in named volumes:
 k_square_ai_media_inputs
 k_square_ai_media_outputs
 k_square_ai_media_cache
-k_square_media_core_uploads (read-only in ai-media-service)
 ```
 
 The cache volume stores SQLite metadata and any models downloaded explicitly
@@ -493,11 +488,14 @@ The image can still be large because the existing AI requirements include
 PyTorch and Demucs dependencies even though real processing is disabled by
 default.
 
-Safe profile defaults keep real Whisper, Demucs, and Celery async processing
-disabled. The first profile is CPU-only and does not include NVIDIA runtime or
-GPU configuration. GPU support and a dedicated Celery worker container are
-deferred. The existing worker command remains available for later use:
+The AI container remains CPU-safe and does not include NVIDIA runtime.
+Asynchronous submission is enabled, but real Whisper and Demucs remain
+disabled in the container. The primary RTX 4050 path is a host Windows worker:
 
 ```txt
-celery -A ai_lyric_system.ai_worker.celery_app worker --loglevel=info --pool=solo
+celery -A ai_lyric_system.ai_worker.celery_app:celery_app worker --loglevel=info --pool=solo --concurrency=1
 ```
+
+The host worker uses `redis://localhost:6379/0` and
+`http://localhost:4002`. Containers use `redis://redis:6379/0` and
+`http://media-core-service:4002`.

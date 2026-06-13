@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -68,13 +69,23 @@ class OutputStorage:
         )
 
     def _write_output(self, output_path: Path, value: Any, *, output_name: str) -> None:
+        temporary_path = output_path.with_suffix(f"{output_path.suffix}.tmp")
         if output_name == "json" and isinstance(value, (dict, list)):
-            output_path.write_text(
-                json.dumps(value, ensure_ascii=False, indent=2),
-                encoding="utf-8",
-            )
-            return
-        output_path.write_text(str(value), encoding="utf-8")
+            content = json.dumps(value, ensure_ascii=False, indent=2)
+        else:
+            content = str(value)
+        try:
+            temporary_path.write_text(content, encoding="utf-8")
+            temporary_path.replace(output_path)
+        finally:
+            temporary_path.unlink(missing_ok=True)
+
+    def cleanup_job_outputs(self, task_id: str) -> None:
+        safe_task_id = sanitize_task_id(task_id)
+        output_dir = (self.base_output_dir / safe_task_id).resolve()
+        self._ensure_within_base(output_dir)
+        if output_dir.is_dir():
+            shutil.rmtree(output_dir)
 
     def _ensure_within_base(self, path: Path) -> None:
         path.relative_to(self.base_output_dir)

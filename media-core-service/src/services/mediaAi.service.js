@@ -1,5 +1,3 @@
-const path = require('path');
-
 const aiMediaClient = require('../clients/aiMedia.client');
 const mediaRepository = require('../repositories/media.repository');
 const mediaAiRepository = require('../repositories/mediaAi.repository');
@@ -49,45 +47,13 @@ async function requirePublicMediaItem(mediaId) {
   return mediaItem;
 }
 
-function isRemoteUrl(value) {
-  return /^https?:\/\//i.test(value);
-}
-
-function resolveSharedUploadPath(mediaFile) {
-  const sharedRoot = String(process.env.AI_MEDIA_SHARED_UPLOAD_ROOT || '').trim();
-  if (!sharedRoot) {
-    return mediaFile.storage_url;
-  }
-
-  const relativePath = String(mediaFile.storage_path || '')
-    .replace(/\\/g, '/')
-    .replace(/^\/+/, '');
-  if (!relativePath || relativePath.split('/').includes('..') || path.posix.isAbsolute(relativePath)) {
+async function resolveAudioInput(mediaId, payload) {
+  if (payload.audioPath || payload.audioUrl) {
     throw createHttpError(
       409,
-      'The selected media file does not have a safe shared storage path',
-      'AI_AUDIO_SOURCE_UNAVAILABLE'
+      'Client-supplied audio paths are disabled; select a stored media file',
+      'AI_AUDIO_PATH_NOT_ALLOWED'
     );
-  }
-
-  return path.posix.join(sharedRoot.replace(/\\/g, '/'), relativePath);
-}
-
-async function resolveAudioInput(mediaId, payload) {
-  if (payload.audioPath) {
-    return payload.audioPath;
-  }
-
-  if (payload.audioUrl) {
-    if (isRemoteUrl(payload.audioUrl)) {
-      throw createHttpError(
-        409,
-        'HTTP audio URLs are not supported until download/upload integration is implemented',
-        'HTTP_AUDIO_URL_NOT_SUPPORTED'
-      );
-    }
-    // Backward-compatible alias for pre-P4.1 clients that passed a local path.
-    return payload.audioUrl;
   }
 
   const mediaFile = payload.mediaFileId
@@ -97,20 +63,12 @@ async function resolveAudioInput(mediaId, payload) {
   if (!mediaFile) {
     throw createHttpError(
       409,
-      'No usable media file was found; provide mediaFileId or an audioPath visible to ai-media-service',
+      'No usable stored audio file was found; provide mediaFileId or upload audio first',
       'AI_AUDIO_INPUT_REQUIRED'
     );
   }
 
-  if (mediaFile.storage_type !== 'LOCAL' || isRemoteUrl(mediaFile.storage_url)) {
-    throw createHttpError(
-      409,
-      'The selected media file is not a local path visible to ai-media-service',
-      'AI_AUDIO_INPUT_UNAVAILABLE'
-    );
-  }
-
-  return resolveSharedUploadPath(mediaFile);
+  return mediaFile;
 }
 
 function outputFilesFrom(response) {
@@ -294,16 +252,16 @@ async function generateLyrics(id, payload) {
     );
   }
 
-  const audioPath = await resolveAudioInput(mediaId, value);
+  const mediaFile = await resolveAudioInput(mediaId, value);
   const localJobId = await mediaAiRepository.createPendingJob({
     mediaId,
-    inputStorageUrl: audioPath,
+    inputStorageUrl: `media-file:${mediaFile.id}`,
     requestedOutputs: value.outputFormats
   });
 
   try {
     const response = await aiMediaClient.createLyricsJob({
-      audioPath,
+      mediaFileId: mediaFile.id,
       title: mediaItem.title,
       sourcePreference: value.sourcePreference,
       outputFormats: value.outputFormats

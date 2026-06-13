@@ -18,6 +18,7 @@ from ai_lyric_system.api_server.main_api import (  # noqa: E402
     app,
     execute_lyrics_job_payload,
     get_job_metadata_store,
+    get_redis_job_state_store,
     get_lyrics_async_enabled,
     get_lyrics_celery_task,
     get_lyrics_job_store,
@@ -65,6 +66,18 @@ class FakeTimelineProvider:
 
     def get_timeline(self, audio_path: Path, *, task_id: str, context):
         return self.timeline
+
+
+class FakeRedisStateStore:
+    def __init__(self) -> None:
+        self.saved = []
+
+    def save(self, metadata):
+        self.saved.append(metadata)
+        return True
+
+    def get(self, task_id):
+        return None
 
 
 def timeline(words: list[tuple[str, float, float]]) -> WhisperWordTimeline:
@@ -161,7 +174,7 @@ def test_async_enqueue_path_returns_task_id_without_running_planner(monkeypatch,
     payload = response.json()
     assert response.status_code == 202
     assert payload["task_id"]
-    assert payload["status"] == "PROCESSING"
+    assert payload["status"] == "QUEUED"
     assert fake_planner.requests == []
     assert len(fake_task.calls) == 1
     assert fake_task.calls[0]["task_id"] == payload["task_id"]
@@ -195,7 +208,7 @@ def test_enabled_config_makes_endpoint_enqueue_with_fake_task(monkeypatch, tmp_p
         clear_overrides()
 
     assert response.status_code == 202
-    assert response.json()["status"] == "PROCESSING"
+    assert response.json()["status"] == "QUEUED"
     assert fake_planner.requests == []
     assert len(fake_task.calls) == 1
 
@@ -223,8 +236,42 @@ def test_async_dependency_can_enable_enqueue_without_form_flag(monkeypatch, tmp_
         clear_overrides()
 
     assert response.status_code == 202
-    assert response.json()["status"] == "PROCESSING"
+    assert response.json()["status"] == "QUEUED"
     assert len(fake_task.calls) == 1
+
+
+def test_media_file_id_enqueues_storage_agnostic_source_without_audio_path(
+    tmp_path: Path,
+) -> None:
+    fake_task = FakeCeleryTask()
+    redis_state = FakeRedisStateStore()
+    app.dependency_overrides[get_lyrics_planning_service] = lambda: FakePlanner()
+    app.dependency_overrides[get_lyrics_job_store] = lambda: InMemoryLyricsJobStore()
+    app.dependency_overrides[get_output_storage] = lambda: OutputStorage(tmp_path / "outputs")
+    app.dependency_overrides[get_job_metadata_store] = lambda: LyricsJobMetadataStore(
+        tmp_path / "jobs.db"
+    )
+    app.dependency_overrides[get_redis_job_state_store] = lambda: redis_state
+    app.dependency_overrides[get_lyrics_celery_task] = lambda: fake_task
+
+    try:
+        response = TestClient(app).post(
+            "/api/ai-media/lyrics/jobs",
+            data={
+                "media_file_id": "42",
+                "title": "Stored song",
+                "requested_outputs": "lrc,srt",
+            },
+        )
+    finally:
+        clear_overrides()
+
+    assert response.status_code == 202
+    assert response.json()["status"] == "QUEUED"
+    task_payload = fake_task.calls[0]["args"][0]
+    assert "audio_path" not in task_payload
+    assert task_payload["input_source"] == {"type": "media_core", "file_id": 42}
+    assert redis_state.saved[0].status == "QUEUED"
 
 
 def test_async_enqueue_failure_returns_controlled_error(monkeypatch, tmp_path: Path) -> None:
@@ -315,10 +362,11 @@ def test_failed_worker_job_persists_failed_metadata(tmp_path: Path) -> None:
 
     metadata = metadata_store.get("worker-failed")
     assert payload["status"] == "FAILED"
-    assert payload["error"] == "planner failed"
+    assert payload["error"] == "AI lyrics processing failed"
     assert metadata is not None
     assert metadata.status == "FAILED"
-    assert metadata.error == "planner failed"
+    assert metadata.error == "AI lyrics processing failed"
+    assert metadata.failure_code == "AI_PROCESSING_FAILED"
 
 
 def test_status_result_and_download_work_from_sqlite_after_worker_completion(tmp_path: Path) -> None:

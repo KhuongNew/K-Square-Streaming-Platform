@@ -9,6 +9,8 @@ from ai_lyric_system.orchestration.lyrics_planner import LyricsPlanResult
 from ai_lyric_system.storage.output_storage import StoredOutputFiles
 
 
+JOB_STATUS_QUEUED = "QUEUED"
+JOB_STATUS_STARTED = "STARTED"
 JOB_STATUS_PROCESSING = "PROCESSING"
 JOB_STATUS_COMPLETED = "COMPLETED"
 JOB_STATUS_FAILED = "FAILED"
@@ -72,12 +74,12 @@ class InMemoryLyricsJobStore:
     def __init__(self) -> None:
         self._jobs: dict[str, LyricsJobRecord] = {}
 
-    def create_processing(self) -> LyricsJobRecord:
+    def create_processing(self, *, queued: bool = False) -> LyricsJobRecord:
         record = LyricsJobRecord(
             task_id=uuid4().hex,
-            status=JOB_STATUS_PROCESSING,
+            status=JOB_STATUS_QUEUED if queued else JOB_STATUS_PROCESSING,
             progress=0,
-            current_stage="task_created",
+            current_stage="queued" if queued else "task_created",
         )
         self._jobs[record.task_id] = record
         return record
@@ -105,7 +107,7 @@ class InMemoryLyricsJobStore:
     def fail(self, task_id: str, error: str) -> LyricsJobRecord:
         record = self._jobs[task_id]
         record.status = JOB_STATUS_FAILED
-        record.progress = 100
+        record.progress = min(record.progress, 99)
         record.current_stage = "task_failed"
         record.error = error
         record.output_files = {}

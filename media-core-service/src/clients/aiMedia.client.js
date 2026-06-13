@@ -85,11 +85,12 @@ async function request(path, options = {}) {
 
 async function createLyricsJob(payload) {
   const form = new URLSearchParams();
-  form.set('audio_path', payload.audioPath);
+  form.set('media_file_id', String(payload.mediaFileId));
   form.set('title', payload.title);
   form.set('requested_outputs', payload.outputFormats.join(','));
   form.set('profile', payload.sourcePreference);
   form.set('cache_hit', 'false');
+  form.set('async_mode', 'true');
 
   return request('/api/ai-media/lyrics/jobs', {
     method: 'POST',

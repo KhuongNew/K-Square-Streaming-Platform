@@ -26,6 +26,7 @@ SETTING_ENV_VARS = [
     "AI_MEDIA_DATABASE_PATH",
     "LYRICS_DB_PATH",
     "ENABLE_LYRICS_ASYNC",
+    "AI_MOCK_PROCESSING_ENABLED",
 ]
 
 
@@ -50,6 +51,7 @@ def test_default_settings_are_safe(monkeypatch) -> None:
     assert settings.output_dir == get_output_dir()
     assert settings.lyrics_db_path == settings.database_path
     assert settings.enable_lyrics_async is False
+    assert settings.mock_processing_enabled is False
 
 
 def test_env_overrides_parse_correctly(monkeypatch, tmp_path: Path) -> None:
