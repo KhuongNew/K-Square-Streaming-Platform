@@ -1,12 +1,13 @@
-const fs = require('fs');
-const path = require('path');
-
 const mediaRepository = require('../repositories/media.repository');
 const mediaFileRepository = require('../repositories/mediaFile.repository');
-const { resolveStoragePath } = require('../config/storage');
 const { validateId } = require('../validators/media.validator');
 const { validateFileId } = require('../validators/mediaFile.validator');
 const entitlementClient = require('../clients/entitlement.client');
+const {
+  getStorageProviderForFile
+} = require('../storage/storageProvider.factory');
+const { StorageObjectNotFoundError } = require('../storage/storage.errors');
+const { parseRange } = require('../utils/httpRange');
 
 function httpError(statusCode, message, code, details) {
   const error = new Error(message);
@@ -59,27 +60,25 @@ async function enforceAccess(mediaItem, headers) {
   }
 }
 
-async function readableLocalFile(file) {
+async function readableStorageFile(file) {
   if (!file || file.status !== 'ACTIVE' || file.file_type === 'COVER_IMAGE') {
     throw httpError(404, 'Playable media file not found', 'PLAYABLE_FILE_NOT_FOUND');
   }
-  if (file.storage_type !== 'LOCAL' || !file.storage_path) {
-    throw httpError(409, 'Playable file is not available in local storage', 'PLAYABLE_FILE_NOT_LOCAL');
-  }
-  const absolutePath = resolveStoragePath(file.storage_path);
-  if (!absolutePath) {
-    throw httpError(409, 'Stored media path is invalid', 'INVALID_STORAGE_PATH');
-  }
-  let stat;
   try {
-    stat = await fs.promises.stat(absolutePath);
-  } catch {
-    throw httpError(404, 'Local media file is missing', 'LOCAL_FILE_MISSING');
+    const descriptor = getStorageProviderForFile(file);
+    const stat = await descriptor.provider.statObject(descriptor.objectKey);
+    return {
+      file,
+      provider: descriptor.provider,
+      objectKey: descriptor.objectKey,
+      size: stat.size
+    };
+  } catch (error) {
+    if (error instanceof StorageObjectNotFoundError) {
+      throw httpError(404, 'Stored media file is missing', 'STORAGE_FILE_MISSING');
+    }
+    throw error;
   }
-  if (!stat.isFile()) {
-    throw httpError(404, 'Local media file is missing', 'LOCAL_FILE_MISSING');
-  }
-  return { file, absolutePath, size: stat.size };
 }
 
 async function getMediaAndFile(mediaIdValue, fileIdValue, headers) {
@@ -96,7 +95,7 @@ async function getMediaAndFile(mediaIdValue, fileIdValue, headers) {
   if (file && Number(file.media_item_id) !== mediaId) {
     throw httpError(404, 'Playable media file not found', 'PLAYABLE_FILE_NOT_FOUND');
   }
-  return { mediaItem, ...(await readableLocalFile(file)) };
+  return { mediaItem, ...(await readableStorageFile(file)) };
 }
 
 async function getPlayback(mediaIdValue, headers) {
@@ -132,34 +131,6 @@ async function getPlayback(mediaIdValue, headers) {
   };
 }
 
-function parseRange(rangeHeader, size) {
-  if (!rangeHeader) return null;
-  const match = /^bytes=(\d*)-(\d*)$/.exec(String(rangeHeader).trim());
-  if (!match || (!match[1] && !match[2]) || size <= 0) {
-    throw httpError(416, 'Requested range is not satisfiable', 'INVALID_RANGE', { size });
-  }
-
-  let start;
-  let end;
-  if (!match[1]) {
-    const suffixLength = Number(match[2]);
-    if (!Number.isSafeInteger(suffixLength) || suffixLength <= 0) {
-      throw httpError(416, 'Requested range is not satisfiable', 'INVALID_RANGE', { size });
-    }
-    start = Math.max(size - suffixLength, 0);
-    end = size - 1;
-  } else {
-    start = Number(match[1]);
-    end = match[2] ? Number(match[2]) : size - 1;
-  }
-
-  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)
-      || start < 0 || start >= size || end < start) {
-    throw httpError(416, 'Requested range is not satisfiable', 'INVALID_RANGE', { size });
-  }
-  return { start, end: Math.min(end, size - 1) };
-}
-
 async function getStream(mediaIdValue, fileIdValue, headers, rangeHeader) {
   let mediaId = mediaIdValue;
   if (mediaId === undefined) {
@@ -168,7 +139,15 @@ async function getStream(mediaIdValue, fileIdValue, headers, rangeHeader) {
     mediaId = file.media_item_id;
   }
   const result = await getMediaAndFile(mediaId, fileIdValue, headers);
-  return { ...result, range: parseRange(rangeHeader, result.size) };
+  const range = parseRange(rangeHeader, result.size);
+  const stream = range
+    ? await result.provider.getRangedObjectStream(
+      result.objectKey,
+      range.start,
+      range.end
+    )
+    : await result.provider.getObjectStream(result.objectKey);
+  return { ...result, range, stream };
 }
 
 async function recordPlayStart(mediaId) {

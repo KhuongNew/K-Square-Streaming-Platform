@@ -7,6 +7,7 @@ The root Compose stack runs the K-Square core web platform:
 - media-core-service
 - payment-service
 - search-service
+- MinIO object storage
 - api-gateway
 - frontend
 
@@ -69,6 +70,8 @@ docker compose up -d mysql
 | Media Core Service | `http://localhost:4002` |
 | Payment Service | `http://localhost:4003` |
 | Search Service | `http://localhost:4004` |
+| MinIO API | `http://localhost:9000` |
+| MinIO Console | `http://localhost:9001` |
 | Frontend | `http://localhost:5173` |
 | Public demo edge | `http://localhost:8080` with profile `public` |
 | AI Media Service | `http://localhost:8000` with profile `ai` |
@@ -177,6 +180,56 @@ Media core also uses the internal URL
 `http://search-service:4004` for best-effort search synchronization. Compose
 waits for search-service health before starting media-core-service. Search
 sync failures do not roll back media metadata changes.
+
+## Media Storage
+
+MinIO runs in the core stack with the persistent named volume
+`k_square_minio_data`. The one-shot `minio-init` service creates the private
+bucket idempotently. MinIO is not routed by `public-edge`; browsers continue
+to upload and stream through Media Core and API Gateway.
+
+Development configuration can be overridden in the local ignored `.env`:
+
+```env
+MEDIA_STORAGE_DRIVER=local
+MINIO_ROOT_USER=ksquare_minio_dev
+MINIO_ROOT_PASSWORD=ksquare_minio_dev_secret
+MINIO_BUCKET=ksquare-media
+MINIO_REGION=us-east-1
+MINIO_API_HOST_PORT=9000
+MINIO_CONSOLE_HOST_PORT=9001
+```
+
+The default driver remains `local`. To run Media Core against MinIO:
+
+```powershell
+$env:MEDIA_STORAGE_DRIVER = "minio"
+docker compose up -d --build minio minio-init media-core-service api-gateway
+```
+
+Return to local storage:
+
+```powershell
+Remove-Item Env:MEDIA_STORAGE_DRIVER
+docker compose up -d --build media-core-service api-gateway
+```
+
+Apply the metadata migration once for an existing database:
+
+```powershell
+Get-Content -Raw media-core-service/database/migrations/005-add-storage-driver-object-key.sql |
+  docker compose exec -T mysql mysql -uroot -pksquare_dev_root
+```
+
+Existing local records continue using `storage_path`; no user file is moved or
+deleted. Verify MinIO health and the private bucket:
+
+```powershell
+Invoke-RestMethod http://localhost:9000/minio/health/live
+docker compose run --rm minio-init
+docker compose run --rm --entrypoint /bin/sh minio-init -c `
+  'mc alias set local http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null && mc ls "local/$MINIO_BUCKET"'
+```
 
 ## Database Initialization
 
@@ -344,6 +397,9 @@ Get-Content -Raw media-core-service/database/migrations/004-add-playback-counter
 The basic counter increments when a full stream or a range beginning at byte
 zero starts. It is not deduplicated by playback session.
 
+Both local and MinIO drivers preserve full streaming, `206 Partial Content`,
+`Content-Range`, and `416 Range Not Satisfiable` behavior.
+
 ## Uploaded Media
 
 Media uploads are stored in the named volume:
@@ -354,6 +410,12 @@ k_square_media_core_uploads
 
 The data survives normal container rebuilds and `docker compose down`. It is
 deleted by `docker compose down -v`.
+
+MinIO objects persist separately in:
+
+```txt
+k_square_minio_data
+```
 
 ## Health Checks
 
@@ -403,6 +465,10 @@ Compose already configures `AI_MEDIA_SERVICE_URL=http://ai-media-service:8000`
 and mounts `media_core_uploads` read-only at `/media-core-uploads` in the AI
 container. Media core sends the translated shared path, not a host-only
 Windows path. HTTP audio fetching is not part of the current AI contract.
+
+AI filesystem handoff currently supports local-storage rows only. MinIO-backed
+media remains uploadable, downloadable, and streamable but is not passed to AI
+processing in this batch.
 
 The AI health endpoint is:
 

@@ -7,7 +7,9 @@ function positiveNumber(value, fallback) {
 }
 
 const serviceRoot = path.resolve(__dirname, '..', '..');
-const configuredRoot = process.env.LOCAL_STORAGE_ROOT || 'storage/uploads';
+const configuredRoot = process.env.MEDIA_STORAGE_LOCAL_ROOT
+  || process.env.LOCAL_STORAGE_ROOT
+  || 'storage/uploads';
 const storageRoot = path.isAbsolute(configuredRoot)
   ? path.resolve(configuredRoot)
   : path.resolve(serviceRoot, configuredRoot);
@@ -23,6 +25,9 @@ const maxImageUploadBytes = Math.floor(
 const publicMediaBaseUrl = String(
   process.env.PUBLIC_MEDIA_BASE_URL || 'http://localhost:4002'
 ).replace(/\/+$/, '');
+const storageDriver = String(process.env.MEDIA_STORAGE_DRIVER || 'local')
+  .trim()
+  .toLowerCase();
 
 for (const directory of [audioDirectory, imageDirectory, temporaryDirectory]) {
   fs.mkdirSync(directory, { recursive: true });
@@ -46,5 +51,6 @@ module.exports = {
   maxImageUploadBytes,
   maxUploadBytes: Math.max(maxAudioUploadBytes, maxImageUploadBytes),
   publicMediaBaseUrl,
+  storageDriver,
   resolveStoragePath
 };

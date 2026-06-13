@@ -84,6 +84,10 @@ CREATE TABLE IF NOT EXISTS media_files (
   codec VARCHAR(50) NULL,
   mime_type VARCHAR(100) NOT NULL,
   storage_type ENUM('LOCAL', 'OBJECT_STORAGE', 'EXTERNAL') NOT NULL DEFAULT 'LOCAL',
+  storage_driver VARCHAR(32) NULL
+    COMMENT 'local, minio, or a future S3-compatible provider identifier',
+  object_key VARCHAR(1024) NULL
+    COMMENT 'Provider-owned relative path or object key; never an absolute Windows path',
   storage_path VARCHAR(1024) NULL COMMENT 'Path relative to the owning storage root',
   storage_url VARCHAR(2048) NOT NULL,
   file_size BIGINT UNSIGNED NULL,
@@ -98,6 +102,7 @@ CREATE TABLE IF NOT EXISTS media_files (
   KEY idx_media_files_variant (media_item_id, file_type, quality),
   KEY idx_media_files_default (media_item_id, is_default),
   KEY idx_media_files_status (media_item_id, status, created_at),
+  KEY idx_media_files_storage (storage_driver, object_key(191)),
   CONSTRAINT fk_media_files_media
     FOREIGN KEY (media_item_id) REFERENCES media_items (id)
     ON DELETE CASCADE

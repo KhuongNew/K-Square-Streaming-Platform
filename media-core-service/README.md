@@ -138,9 +138,13 @@ Get-Content -Raw media-core-service/database/migrations/004-add-playback-counter
 The migration adds `play_count` and `last_played_at` to `media_items`. Fresh
 databases already include these columns through `database/schema.sql`.
 
-## Local File Storage
+## Media Storage Abstraction
 
-Uploaded files are stored under:
+Upload, download, delete, and playback use a provider abstraction. Controllers
+do not call filesystem or MinIO SDK APIs directly. Supported drivers are
+`local` and `minio`.
+
+Local files are stored under:
 
 ```txt
 storage/uploads/audio/
@@ -154,14 +158,42 @@ client filename is stored as metadata.
 Configuration:
 
 ```env
+MEDIA_STORAGE_DRIVER=local
+MEDIA_STORAGE_LOCAL_ROOT=storage/uploads
+# Backward-compatible alias:
 LOCAL_STORAGE_ROOT=storage/uploads
+MINIO_ENDPOINT=localhost
+MINIO_PORT=9000
+MINIO_USE_SSL=false
+MINIO_ACCESS_KEY=ksquare_minio_dev
+MINIO_SECRET_KEY=ksquare_minio_dev_secret
+MINIO_BUCKET=ksquare-media
+MINIO_REGION=us-east-1
 MAX_AUDIO_UPLOAD_MB=100
 MAX_IMAGE_UPLOAD_MB=10
 PUBLIC_MEDIA_BASE_URL=http://localhost:4002
 ```
 
-Local storage is a development foundation. S3, Cloudinary, Firebase Storage,
-MinIO, CDN delivery, transcoding, and HLS are not implemented.
+Uploads are first written to a temporary service-owned file. Media Core
+validates the file signature and computes SHA-256 instead of trusting the
+client MIME type or filename. The provider receives a collision-resistant key
+such as `audio/2026/06/<uuid>.mp3`. If metadata persistence fails after the
+object write, Media Core attempts to remove the object.
+
+Existing local rows remain compatible: `storage_path` is the fallback object
+key and existing files are not moved. New MinIO rows use
+`storage_type=OBJECT_STORAGE`, `storage_driver=minio`, and a relative
+`object_key`; an absolute Windows path is never the canonical MinIO ID.
+
+Apply migration 005 once to an existing database:
+
+```powershell
+Get-Content -Raw media-core-service/database/migrations/005-add-storage-driver-object-key.sql |
+  docker compose exec -T mysql mysql -uroot -pksquare_dev_root
+```
+
+Fresh databases already contain these fields in `database/schema.sql`. Cloud
+S3, CDN delivery, transcoding, and HLS are not implemented.
 
 ## Playback And Streaming
 
@@ -174,10 +206,10 @@ GET /api/media/files/:fileId/stream
 ```
 
 The playback endpoint returns media/file metadata, a relative `streamUrl`, and
-access flags. Stream endpoints use local storage readable streams and do not
-load the complete file into memory.
+access flags. Stream endpoints use provider readable streams and do not load
+the complete file into memory. MinIO ranges use partial-object reads.
 
-The current P9 uploader creates `AUDIO` and `COVER_IMAGE` records. Playback
+The uploader creates `AUDIO` and `COVER_IMAGE` records. Playback
 selects any active non-cover file, so the stream implementation is compatible
 with a future video file type, but video upload/transcoding is not added in
 this batch.
@@ -413,8 +445,10 @@ must be visible to the `ai-media-service` process. `audioUrl` remains a
 backward-compatible alias only when its value is not an HTTP URL.
 
 An `audioUrl` beginning with `http://` or `https://` returns
-`409 HTTP_AUDIO_URL_NOT_SUPPORTED`. Object storage, remote URL download,
-and HTTP audio fetch are not implemented.
+`409 HTTP_AUDIO_URL_NOT_SUPPORTED`. The current AI filesystem contract cannot
+consume MinIO objects. Selecting a MinIO-backed file returns the controlled
+`AI_AUDIO_INPUT_UNAVAILABLE` response until a future internal object-transfer
+contract is implemented.
 
 Docker uses the existing `media_core_uploads` volume as a read-only mount at
 `/media-core-uploads` in the AI container. Media core translates the selected
@@ -439,10 +473,10 @@ unless `AI_MEDIA_INTEGRATION_ENABLED=true` is explicitly set.
 | `GET` | `/api/media/:id/ai-jobs/:jobId/sync` | Fetch AI status/result and update local metadata (gateway ADMIN) |
 | `GET` | `/api/media/:id/lyrics` | List active lyrics metadata |
 | `GET` | `/api/media/:id/subtitles` | List active subtitle metadata |
-| `POST` | `/api/media/:id/files` | Upload local audio or cover image |
+| `POST` | `/api/media/:id/files` | Upload audio or cover image using the configured storage driver |
 | `GET` | `/api/media/:id/files` | List active file metadata |
-| `GET` | `/api/media/files/:fileId/download` | Download a managed local file |
-| `DELETE` | `/api/media/:id/files/:fileId` | Delete file metadata and local file |
+| `GET` | `/api/media/files/:fileId/download` | Download a managed storage object |
+| `DELETE` | `/api/media/:id/files/:fileId` | Delete file metadata and the underlying object |
 
 List filters include `type`, `q`, `limit`, and `offset`.
 

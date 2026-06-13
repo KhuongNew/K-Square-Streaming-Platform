@@ -1,5 +1,3 @@
-const fs = require('fs');
-
 const playbackService = require('../services/playback.service');
 
 async function playback(req, res, next) {
@@ -20,7 +18,7 @@ function streamHandler(fileSpecific) {
         req.headers,
         req.headers.range
       );
-      const { mediaItem, file, absolutePath, size, range } = result;
+      const { mediaItem, file, size, range, stream } = result;
       const headers = {
         'Accept-Ranges': 'bytes',
         'Content-Type': file.mime_type || 'application/octet-stream',
@@ -40,10 +38,6 @@ function streamHandler(fileSpecific) {
         playbackService.recordPlayStart(mediaItem.id);
       }
 
-      const stream = fs.createReadStream(
-        absolutePath,
-        range ? { start: range.start, end: range.end } : undefined
-      );
       stream.on('error', (error) => {
         if (!res.headersSent) next(error);
         else res.destroy(error);

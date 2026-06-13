@@ -1,72 +1,32 @@
 const crypto = require('crypto');
 const fs = require('fs');
-const path = require('path');
 
 const mediaRepository = require('../repositories/media.repository');
 const mediaFileRepository = require('../repositories/mediaFile.repository');
 const {
-  audioDirectory,
-  imageDirectory,
   maxAudioUploadBytes,
   maxImageUploadBytes,
-  publicMediaBaseUrl,
-  resolveStoragePath,
-  storageRoot
+  publicMediaBaseUrl
 } = require('../config/storage');
+const {
+  getStorageProvider,
+  getStorageProviderForFile
+} = require('../storage/storageProvider.factory');
+const { StorageObjectNotFoundError } = require('../storage/storage.errors');
+const { buildObjectKey, sanitizeOriginalName } = require('../storage/objectKey');
+const { putAndPersist } = require('../storage/persistedUpload');
+const { inspectMediaFile } = require('../utils/mediaFileInspection');
 const {
   validateMediaId,
   validateFileId,
   validateFileType
 } = require('../validators/mediaFile.validator');
 
-const MIME_TYPES = {
-  AUDIO: new Set([
-    'audio/mpeg',
-    'audio/wav',
-    'audio/x-wav',
-    'audio/flac',
-    'audio/mp4',
-    'audio/aac',
-    'audio/ogg'
-  ]),
-  COVER_IMAGE: new Set([
-    'image/jpeg',
-    'image/png',
-    'image/webp'
-  ])
-};
-
-const MIME_EXTENSIONS = {
-  'audio/mpeg': '.mp3',
-  'audio/wav': '.wav',
-  'audio/x-wav': '.wav',
-  'audio/flac': '.flac',
-  'audio/mp4': '.m4a',
-  'audio/aac': '.aac',
-  'audio/ogg': '.ogg',
-  'image/jpeg': '.jpg',
-  'image/png': '.png',
-  'image/webp': '.webp'
-};
-
 function createHttpError(statusCode, message, code) {
   const error = new Error(message);
   error.statusCode = statusCode;
   error.code = code;
   return error;
-}
-
-async function removeIfPresent(filePath) {
-  if (!filePath) {
-    return;
-  }
-  try {
-    await fs.promises.unlink(filePath);
-  } catch (error) {
-    if (error.code !== 'ENOENT') {
-      throw error;
-    }
-  }
 }
 
 async function requireMediaItem(mediaId) {
@@ -77,14 +37,15 @@ async function requireMediaItem(mediaId) {
   return mediaItem;
 }
 
-function validateUpload(fileType, file) {
+async function validateUpload(fileType, file) {
   if (!file) {
     throw createHttpError(400, 'Multipart field "file" is required', 'UPLOAD_FILE_REQUIRED');
   }
-  if (!MIME_TYPES[fileType].has(file.mimetype)) {
+  const inspection = await inspectMediaFile(file.path);
+  if (!inspection || inspection.category !== fileType) {
     throw createHttpError(
       415,
-      `${file.mimetype} is not supported for ${fileType}`,
+      `Uploaded file content is not supported for ${fileType}`,
       'UPLOAD_MIME_MISMATCH'
     );
   }
@@ -97,6 +58,7 @@ function validateUpload(fileType, file) {
       'UPLOAD_TOO_LARGE'
     );
   }
+  return inspection;
 }
 
 async function checksum(filePath) {
@@ -108,10 +70,6 @@ async function checksum(filePath) {
   return hash.digest('hex');
 }
 
-function toRelativeStoragePath(absolutePath) {
-  return path.relative(storageRoot, absolutePath).split(path.sep).join('/');
-}
-
 function toApiFile(file) {
   return {
     id: file.id,
@@ -120,6 +78,9 @@ function toApiFile(file) {
     quality: file.quality,
     mime_type: file.mime_type,
     storage_provider: file.storage_type,
+    storage_driver: file.storage_driver || (
+      file.storage_type === 'LOCAL' ? 'local' : null
+    ),
     size_bytes: file.file_size,
     checksum: file.checksum,
     original_name: file.original_name,
@@ -135,36 +96,54 @@ function toApiFile(file) {
 async function uploadMediaFile(id, payload, file) {
   const mediaId = validateMediaId(id);
   const fileType = validateFileType(payload.fileType);
-  let finalPath = null;
+  await requireMediaItem(mediaId);
+
+  let inspection;
+  try {
+    inspection = await validateUpload(fileType, file);
+  } catch (error) {
+    if (file?.path) await fs.promises.unlink(file.path).catch(() => {});
+    throw error;
+  }
 
   try {
-    await requireMediaItem(mediaId);
-    validateUpload(fileType, file);
-
-    const destination = fileType === 'AUDIO' ? audioDirectory : imageDirectory;
-    const safeName = `${crypto.randomUUID()}${MIME_EXTENSIONS[file.mimetype]}`;
-    finalPath = path.join(destination, safeName);
-    await fs.promises.rename(file.path, finalPath);
-
+    const provider = getStorageProvider();
+    const objectKey = buildObjectKey({
+      fileType,
+      extension: inspection.extension
+    });
+    const fileChecksum = await checksum(file.path);
     const isDefault = fileType === 'AUDIO'
       ? !(await mediaFileRepository.hasDefaultAudio(mediaId))
       : false;
-    const created = await mediaFileRepository.create({
-      mediaId,
-      fileType,
-      quality: fileType === 'AUDIO' ? 'ORIGINAL' : null,
-      mimeType: file.mimetype,
-      storagePath: toRelativeStoragePath(finalPath),
-      storageUrl: finalPath,
-      fileSize: file.size,
-      checksum: await checksum(finalPath),
-      originalName: path.basename(file.originalname).slice(0, 255),
-      isDefault
+
+    const created = await putAndPersist({
+      provider,
+      sourcePath: file.path,
+      objectKey,
+      size: file.size,
+      contentType: inspection.mimeType,
+      persist: () => mediaFileRepository.create({
+        mediaId,
+        fileType,
+        quality: fileType === 'AUDIO' ? 'ORIGINAL' : null,
+        mimeType: inspection.mimeType,
+        storageType: provider.storageType,
+        storageDriver: provider.driver,
+        objectKey,
+        storagePath: provider.driver === 'local' ? objectKey : null,
+        storageUrl: provider.storageUrl(objectKey),
+        fileSize: file.size,
+        checksum: fileChecksum,
+        originalName: sanitizeOriginalName(file.originalname),
+        isDefault
+      })
     });
 
+    console.info(`[storage] upload driver=${provider.driver} key=${objectKey}`);
     return toApiFile(created);
   } catch (error) {
-    await removeIfPresent(finalPath || file?.path);
+    await fs.promises.unlink(file.path).catch(() => {});
     throw error;
   }
 }
@@ -182,29 +161,23 @@ async function getDownload(id) {
   if (!file || file.status !== 'ACTIVE') {
     throw createHttpError(404, 'Media file not found', 'MEDIA_FILE_NOT_FOUND');
   }
-  if (file.storage_type !== 'LOCAL' || !file.storage_path) {
-    throw createHttpError(
-      409,
-      'Media file is not managed by local storage',
-      'MEDIA_FILE_NOT_LOCAL'
-    );
-  }
-
-  const absolutePath = resolveStoragePath(file.storage_path);
-  if (!absolutePath) {
-    throw createHttpError(409, 'Stored media path is invalid', 'INVALID_STORAGE_PATH');
-  }
 
   try {
-    await fs.promises.access(absolutePath, fs.constants.R_OK);
-  } catch {
-    throw createHttpError(404, 'Local media file is missing', 'LOCAL_FILE_MISSING');
+    const { provider, objectKey } = getStorageProviderForFile(file);
+    const stat = await provider.statObject(objectKey);
+    const stream = await provider.getObjectStream(objectKey);
+    return {
+      stream,
+      size: stat.size,
+      mimeType: file.mime_type,
+      downloadName: file.original_name || 'media-download'
+    };
+  } catch (error) {
+    if (error instanceof StorageObjectNotFoundError) {
+      throw createHttpError(404, 'Stored media file is missing', 'STORAGE_FILE_MISSING');
+    }
+    throw error;
   }
-
-  return {
-    absolutePath,
-    downloadName: file.original_name || path.basename(absolutePath)
-  };
 }
 
 async function deleteMediaFile(mediaIdValue, fileIdValue) {
@@ -217,21 +190,10 @@ async function deleteMediaFile(mediaIdValue, fileIdValue) {
     throw createHttpError(404, 'Media file not found', 'MEDIA_FILE_NOT_FOUND');
   }
 
-  if (file.storage_type !== 'LOCAL' || !file.storage_path) {
-    throw createHttpError(
-      409,
-      'Media file is not managed by local upload storage',
-      'MEDIA_FILE_NOT_MANAGED'
-    );
-  }
-
-  const absolutePath = resolveStoragePath(file.storage_path);
-  if (!absolutePath) {
-    throw createHttpError(409, 'Stored media path is invalid', 'INVALID_STORAGE_PATH');
-  }
-  await removeIfPresent(absolutePath);
-
+  const { provider, objectKey } = getStorageProviderForFile(file);
+  await provider.deleteObject(objectKey);
   await mediaFileRepository.remove(fileId);
+  console.info(`[storage] delete driver=${provider.driver} key=${objectKey}`);
   return {
     fileId,
     deleted: true,
