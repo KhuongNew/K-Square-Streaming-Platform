@@ -19,3 +19,21 @@ export async function logout(refreshToken) {
   const response = await apiClient.post('/api/auth/logout', refreshToken ? { refreshToken } : {});
   return response.data.data;
 }
+
+export async function requestPasswordReset(email) {
+  const response = await apiClient.post('/api/auth/forgot-password', { email });
+  return response.data;
+}
+
+export async function verifyPasswordResetOtp({ email, otp }) {
+  const response = await apiClient.post('/api/auth/verify-reset-otp', { email, otp });
+  return response.data;
+}
+
+export async function resetPassword({ resetToken, newPassword }) {
+  const response = await apiClient.post('/api/auth/reset-password', {
+    resetToken,
+    newPassword
+  });
+  return response.data;
+}

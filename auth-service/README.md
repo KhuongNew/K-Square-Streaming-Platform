@@ -1,6 +1,8 @@
 # Auth Service
 
-`auth-service` owns user identity data for K-Square Streaming Platform. It handles account registration, login, JWT access tokens, refresh tokens, roles, and authenticated identity lookup.
+`auth-service` owns user identity data for K-Square Streaming Platform. It
+handles registration, login, JWT and refresh tokens, roles, identity lookup,
+and OTP email password recovery.
 
 ## Local Setup
 
@@ -28,6 +30,16 @@ The service starts on `PORT`, defaulting to `4001`.
 | `JWT_EXPIRES_IN` | Access token lifetime | `1h` |
 | `BCRYPT_SALT_ROUNDS` | bcrypt salt rounds | `10` |
 | `REFRESH_TOKEN_EXPIRES_DAYS` | Refresh token lifetime in days | `30` |
+| `SMTP_ENABLED` | Enable password recovery email | `false` |
+| `SMTP_HOST` / `SMTP_PORT` | Generic SMTP server | empty / `587` |
+| `SMTP_SECURE` | Use implicit SMTP TLS | `false` |
+| `SMTP_USER` / `SMTP_PASS` | Optional SMTP credentials | empty |
+| `SMTP_FROM_NAME` / `SMTP_FROM_EMAIL` | Sender identity | `K-Square` / empty |
+| `PASSWORD_RESET_PEPPER` | Secret HMAC key for OTP hashes | required |
+| `PASSWORD_RESET_OTP_TTL_SECONDS` | OTP lifetime | `600` |
+| `PASSWORD_RESET_TOKEN_TTL_SECONDS` | Reset-token lifetime | `600` |
+| `PASSWORD_RESET_RESEND_COOLDOWN_SECONDS` | Resend cooldown | `60` |
+| `PASSWORD_RESET_MAX_ATTEMPTS` | Wrong OTP attempt limit | `5` |
 
 ## Database Setup
 
@@ -37,9 +49,16 @@ Create the MySQL schema and default roles:
 mysql -u root -p < database/schema.sql
 ```
 
-The schema includes `users`, `roles`, `user_roles`, `refresh_tokens`, and a
-reserved `password_reset_tokens` table. Password reset endpoints are not part
-of the current service implementation.
+Fresh databases include `password_reset_requests`. Apply the existing-volume
+migration with:
+
+```powershell
+Get-Content -Raw auth-service/database/migrations/001_password_reset_requests.sql |
+  docker compose exec -T mysql mysql -uroot -pksquare_dev_root auth_db
+```
+
+The legacy reserved `password_reset_tokens` table remains for non-destructive
+compatibility but is not used by this flow.
 
 The current repository queries and schema use the same column contract:
 
@@ -47,6 +66,8 @@ The current repository queries and schema use the same column contract:
 - bcrypt hashes are stored only in `users.password_hash`
 - JWT role claims come from `roles` through `user_roles`
 - refresh tokens are SHA-256 hashed before storage and can be revoked
+- OTP values are HMAC-SHA256 hashed with `PASSWORD_RESET_PEPPER`
+- opaque reset tokens are random, hashed, short-lived, and one-time
 
 API responses are mapped to safe user objects and never include
 `password_hash`, refresh-token hashes, or password-reset-token hashes.
@@ -105,6 +126,22 @@ curl -X POST http://localhost:4001/api/auth/logout \
   -H "Content-Type: application/json" \
   -d "{\"refreshToken\":\"<refresh-token>\"}"
 ```
+
+### Password recovery
+
+```txt
+POST /api/auth/forgot-password
+POST /api/auth/verify-reset-otp
+POST /api/auth/reset-password
+```
+
+Forgot-password returns the same message for known and unknown email addresses.
+A new OTP invalidates the previous active request. Successful reset changes the
+bcrypt password hash and revokes every existing refresh token.
+
+SMTP is provider-neutral and disabled by default. Put real `SMTP_*` values and
+a long random `PASSWORD_RESET_PEPPER` only in an untracked `.env`. Automated
+tests inject a fake mail adapter. Manual SMTP E2E remains pending credentials.
 
 ## Service Boundary
 

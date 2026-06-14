@@ -1,4 +1,5 @@
 const authService = require('../services/auth.service');
+const passwordRecoveryService = require('../services/passwordRecovery.service');
 
 async function register(req, res, next) {
   try {
@@ -59,10 +60,40 @@ async function logout(req, res, next) {
   }
 }
 
+async function forgotPassword(req, res, next) {
+  try {
+    const result = await passwordRecoveryService.forgotPassword(req.body, req.ip);
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function verifyResetOtp(req, res, next) {
+  try {
+    const result = await passwordRecoveryService.verifyResetOtp(req.body);
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function resetPassword(req, res, next) {
+  try {
+    const result = await passwordRecoveryService.resetPassword(req.body);
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+}
+
 module.exports = {
   register,
   login,
   refresh,
   me,
-  logout
+  logout,
+  forgotPassword,
+  verifyResetOtp,
+  resetPassword
 };

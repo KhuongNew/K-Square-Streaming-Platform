@@ -529,6 +529,105 @@ select {
   text-align: center;
 }
 
+.login-help {
+  margin-top: -8px;
+  text-align: right;
+}
+
+.login-help a,
+.text-button {
+  color: #0d704a;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.recovery-panel {
+  width: min(100%, 540px);
+}
+
+.recovery-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 24px;
+  padding: 0;
+  list-style: none;
+}
+
+.recovery-steps li {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+  color: #687570;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.recovery-steps li span {
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  align-items: center;
+  justify-content: center;
+  background: #e8eeeb;
+  border-radius: 50%;
+}
+
+.recovery-steps li.active,
+.recovery-steps li.complete {
+  color: #0d704a;
+}
+
+.recovery-steps li.active span,
+.recovery-steps li.complete span {
+  color: #fff;
+  background: #137f56;
+}
+
+.recovery-email {
+  margin: 0;
+  color: #55635e;
+  overflow-wrap: anywhere;
+}
+
+.recovery-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.text-button {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.text-button:disabled {
+  color: #7a8782;
+  cursor: not-allowed;
+}
+
+.password-visibility {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 600;
+}
+
+.password-visibility input {
+  width: 18px;
+  height: 18px;
+}
+
+.recovery-login {
+  margin-top: 20px;
+}
+
 .back-link {
   display: inline-block;
   margin-bottom: 24px;

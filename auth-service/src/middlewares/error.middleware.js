@@ -12,11 +12,16 @@ function errorHandler(error, req, res, next) {
   const response = {
     error: {
       code: error.code || 'INTERNAL_ERROR',
-      message: statusCode >= 500 ? 'Internal server error' : error.message
+      message: statusCode >= 500 && !error.expose
+        ? 'Internal server error'
+        : error.message
     }
   };
 
-  if (process.env.NODE_ENV !== 'production' && error.stack) {
+  if (
+    String(process.env.INCLUDE_ERROR_STACK || 'false').toLowerCase() === 'true'
+    && error.stack
+  ) {
     response.error.stack = error.stack;
   }
 

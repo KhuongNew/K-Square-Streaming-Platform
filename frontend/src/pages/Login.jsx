@@ -60,6 +60,9 @@ function Login() {
               required
             />
           </label>
+          <div className="login-help">
+            <Link to="/forgot-password">Quên mật khẩu?</Link>
+          </div>
           {status.message && (
             <p className={`form-status ${status.type}`} role="status">{status.message}</p>
           )}

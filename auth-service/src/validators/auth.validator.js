@@ -77,8 +77,44 @@ function validateRefreshPayload(payload) {
   };
 }
 
+function validateForgotPasswordPayload(payload) {
+  assertObject(payload);
+  const email = normalizeEmail(payload.email);
+  if (!validateEmail(email)) {
+    throw createValidationError('A valid email is required');
+  }
+  return { email };
+}
+
+function validateVerifyResetOtpPayload(payload) {
+  const { email } = validateForgotPasswordPayload(payload);
+  const otp = String(payload.otp || '').trim();
+  if (!/^\d{6}$/.test(otp)) {
+    throw createValidationError('OTP must contain exactly 6 digits');
+  }
+  return { email, otp };
+}
+
+function validateResetPasswordPayload(payload) {
+  assertObject(payload);
+  const resetToken = String(payload.resetToken || '').trim();
+  if (resetToken.length < 32) {
+    throw createValidationError('A valid reset token is required');
+  }
+  if (!validatePassword(payload.newPassword)) {
+    throw createValidationError('Password must be between 8 and 128 characters');
+  }
+  return {
+    resetToken,
+    newPassword: payload.newPassword
+  };
+}
+
 module.exports = {
   validateRegisterPayload,
   validateLoginPayload,
-  validateRefreshPayload
+  validateRefreshPayload,
+  validateForgotPasswordPayload,
+  validateVerifyResetOtpPayload,
+  validateResetPasswordPayload
 };
