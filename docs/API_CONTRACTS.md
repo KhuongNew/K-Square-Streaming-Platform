@@ -65,6 +65,8 @@ stored token hashes are never returned.
 | Public | `GET` | `/api/media/files/:fileId/download` | managed download |
 | Public | `GET` | `/api/media/:id/lyrics` | ACTIVE/PUBLIC media |
 | Public | `GET` | `/api/media/:id/subtitles` | ACTIVE/PUBLIC media |
+| Public | `GET` | `/api/media/popular` | `limit`, `mediaType`, `genre` |
+| Public | `GET` | `/api/media/trending` | `window`, `limit`, `mediaType`, `genre` |
 
 ## Playback
 
@@ -128,6 +130,27 @@ matches. With no history it returns `strategy: "COLD_START"` using active
 catalog recency. Only ACTIVE/PUBLIC and entitlement-eligible media are
 returned. This contract does not claim machine learning, fuzzy matching,
 collaborative filtering, or popularity/trending ranking.
+
+## Popularity And Trending
+
+Media Core owns deterministic aggregation over real `play_history` rows:
+
+```txt
+GET /api/media/popular?limit=20&mediaType=AUDIO&genre=Pop
+GET /api/media/trending?window=7d&limit=20&mediaType=AUDIO&genre=Pop
+```
+
+`limit` defaults to 20 and is capped at 50. Trending windows are `24h`, `7d`,
+and `30d`. Items add `rank`, `score`, `metricType`, `strategy`,
+`calculatedAt`, and a high-level reason with bounded engagement counters.
+Only ACTIVE/PUBLIC media is returned.
+
+When no snapshot exists, `strategy` is `RECENT_CATALOG_FALLBACK`, score is
+zero, and no popularity is invented. A last valid snapshot remains usable with
+its calculation timestamp if a later scheduled refresh fails. P28 weights
+starts, meaningful progress, completions, and unique users, applies
+per-user/media caps, and adds recency decay for trending. This is rule-based
+aggregation, not AI or machine learning.
 
 ## Admin Content
 

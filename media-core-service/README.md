@@ -337,7 +337,7 @@ the user has a PREMIUM/ADMIN role or active payment entitlement.
 Users without history receive `strategy: "COLD_START"` with the existing
 recent catalog ordering. This foundation does not use machine learning,
 collaborative filtering, fuzzy matching, personalization history outside Media
-Core, or popularity/trending aggregation.
+Core, or collaborative popularity scoring. Popularity is exposed separately.
 
 Example:
 
@@ -347,6 +347,50 @@ Invoke-RestMethod `
   -Headers @{ Authorization = "Bearer $accessToken" } |
   ConvertTo-Json -Depth 10
 ```
+
+## Popularity And Trending
+
+Media Core materializes deterministic popularity snapshots from the existing
+`play_history` table. It does not use synthetic counters, AI, or machine
+learning.
+
+```txt
+GET /api/media/popular?limit=20&mediaType=AUDIO&genre=Pop
+GET /api/media/trending?window=24h&limit=20&mediaType=AUDIO&genre=Pop
+```
+
+Supported windows are `24h`, `7d`, and `30d`. ACTIVE/PUBLIC rules remain
+mandatory. With no snapshot, the response uses
+`RECENT_CATALOG_FALLBACK` with score `0`; popularity is not fabricated.
+
+`P28_V1` weights starts `1`, meaningful progress `2`, completion `4`, and
+unique users `3`. Per-user/media contributions are capped at five sessions,
+four meaningful events, and three completions. Trending adds deterministic
+recency decay; popularity uses capped all-time engagement.
+
+Apply migration 007 once to an existing database:
+
+```powershell
+Get-Content -Raw media-core-service/database/migrations/007-add-media-popularity-metrics.sql |
+  docker compose exec -T mysql mysql -uroot -pksquare_dev_root media_core_db
+```
+
+Run one refresh explicitly:
+
+```powershell
+cd media-core-service
+npm run aggregate:popularity
+```
+
+```env
+POPULARITY_AGGREGATION_ENABLED=false
+POPULARITY_AGGREGATION_INTERVAL_MS=900000
+POPULARITY_SEARCH_SYNC_BATCH_SIZE=100
+```
+
+Compose enables the scheduler. A MySQL advisory lock prevents overlapping
+runs. Snapshot replacement is transactional and Search synchronization is
+best-effort in bounded batches.
 
 ## Search Synchronization
 
@@ -368,6 +412,7 @@ Configuration:
 SEARCH_SERVICE_URL=http://localhost:4004
 SEARCH_SYNC_ENABLED=true
 SEARCH_SYNC_TIMEOUT_MS=5000
+POPULARITY_SEARCH_SYNC_BATCH_SIZE=100
 ```
 
 Synchronization is best-effort. A successful media database write is not

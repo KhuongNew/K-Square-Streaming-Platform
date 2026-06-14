@@ -7,7 +7,8 @@ const service = require('../src/services/search.service');
 const originals = {
   searchDocuments: repository.searchDocuments,
   countDocuments: repository.countDocuments,
-  fuzzyCandidates: repository.fuzzyCandidates
+  fuzzyCandidates: repository.fuzzyCandidates,
+  updatePopularityBatch: repository.updatePopularityBatch
 };
 
 function document(id, overrides = {}) {
@@ -194,4 +195,34 @@ test('validates limits, long queries, blank discovery, and empty catalog', async
   assert.equal(discovery.query.normalized, null);
   assert.deepEqual(discovery.items, []);
   assert.equal(discovery.pagination.total, 0);
+});
+
+test('updates real popularity metrics in a bounded idempotent batch', async () => {
+  let received;
+  repository.updatePopularityBatch = async (metrics) => {
+    received = metrics;
+    return metrics.length;
+  };
+  const result = await service.updatePopularity({
+    metrics: [
+      { mediaItemId: 1, popularityScore: 42.125 },
+      { mediaItemId: 2, popularityScore: 0 }
+    ]
+  });
+  assert.deepEqual(received, [
+    { mediaItemId: 1, popularityScore: 42.125 },
+    { mediaItemId: 2, popularityScore: 0 }
+  ]);
+  assert.deepEqual(result, { received: 2, updated: 2 });
+});
+
+test('search relevance remains stronger than popularity', async () => {
+  mockSearch({
+    fuzzy: [
+      document(40, { title: 'Demo', popularity_score: 1 }),
+      document(41, { title: 'Demmo', popularity_score: 999999 })
+    ]
+  });
+  const result = await service.search({ q: 'Demo' });
+  assert.deepEqual(result.items.map((item) => item.id), [40, 41]);
 });

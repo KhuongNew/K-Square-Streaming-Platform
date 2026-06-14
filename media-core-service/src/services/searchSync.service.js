@@ -79,8 +79,40 @@ async function removeMedia(mediaId) {
   }
 }
 
+async function syncPopularityMetrics(metrics) {
+  if (!searchClient.isSyncEnabled()) {
+    return skippedResult();
+  }
+  const batchSize = Number(process.env.POPULARITY_SEARCH_SYNC_BATCH_SIZE || 100);
+  if (!Number.isSafeInteger(batchSize) || batchSize < 1 || batchSize > 500) {
+    return {
+      status: 'FAILED',
+      warning: 'POPULARITY_SEARCH_SYNC_BATCH_SIZE must be between 1 and 500',
+      code: 'SEARCH_SYNC_CONFIG_ERROR'
+    };
+  }
+
+  try {
+    let updated = 0;
+    for (let offset = 0; offset < metrics.length; offset += batchSize) {
+      const batch = metrics.slice(offset, offset + batchSize);
+      const response = await searchClient.updatePopularityBatch(batch);
+      updated += Number(response?.data?.updated || 0);
+    }
+    return {
+      status: 'SYNCED',
+      warning: null,
+      sent: metrics.length,
+      updated
+    };
+  } catch (error) {
+    return failedResult('Popularity batch', 'catalog', error);
+  }
+}
+
 module.exports = {
   buildMediaDocument,
   syncMedia,
-  removeMedia
+  removeMedia,
+  syncPopularityMetrics
 };

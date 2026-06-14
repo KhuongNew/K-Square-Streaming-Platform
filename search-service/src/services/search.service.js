@@ -3,7 +3,8 @@ const {
   validateMediaId,
   validateSearchQuery,
   validateSuggestionsQuery,
-  validateIndexMediaPayload
+  validateIndexMediaPayload,
+  validatePopularityBatch
 } = require('../validators/search.validator');
 const {
   normalizeDisplayText,
@@ -265,11 +266,21 @@ async function deleteMedia(mediaIdValue) {
   };
 }
 
+async function updatePopularity(payload) {
+  const metrics = validatePopularityBatch(payload);
+  const updated = await searchRepository.updatePopularityBatch(metrics);
+  return {
+    received: metrics.length,
+    updated
+  };
+}
+
 module.exports = {
   search,
   suggestions,
   indexMedia,
   deleteMedia,
+  updatePopularity,
   internals: {
     scoreDocument,
     stableRelevanceSort

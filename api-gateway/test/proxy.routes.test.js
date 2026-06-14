@@ -79,3 +79,23 @@ test('public search paths remain covered by the search-service proxy', () => {
   assert.equal(proxyLayer.regexp.test('/api/search'), true);
   assert.equal(proxyLayer.regexp.test('/api/search/suggestions'), true);
 });
+
+test('popular and trending media paths remain public through the media proxy', () => {
+  const proxyLayer = router.stack.find(
+    (candidate) => !candidate.route
+      && String(candidate.regexp).includes('\\/api\\/media\\/?')
+      && !String(candidate.regexp).includes('health')
+  );
+  assert.ok(proxyLayer);
+  assert.equal(proxyLayer.regexp.test('/api/media/popular'), true);
+  assert.equal(proxyLayer.regexp.test('/api/media/trending'), true);
+});
+
+test('search popularity batch route requires ADMIN protection', () => {
+  const layer = router.stack.find(
+    (candidate) => candidate.route?.path === '/api/search/index/media/popularity'
+  );
+  assert.ok(layer);
+  assert.equal(layer.route.methods.post, true);
+  assert.equal(layer.route.stack.length, 2);
+});

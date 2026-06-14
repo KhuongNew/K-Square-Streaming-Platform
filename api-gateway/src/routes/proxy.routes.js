@@ -175,6 +175,7 @@ router.get('/api/media/files/:fileId/stream', optionalAuth);
 
 router.use('/api/admin', ...requireAdmin);
 router.post('/api/search/index/media', ...requireAdmin);
+router.post('/api/search/index/media/popularity', ...requireAdmin);
 router.delete('/api/search/index/media/:mediaId', ...requireAdmin);
 
 router.use((req, res, next) => {
