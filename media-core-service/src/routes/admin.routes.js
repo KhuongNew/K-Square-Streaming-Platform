@@ -1,7 +1,9 @@
 const express = require('express');
 const controller = require('../controllers/admin.controller');
+const { requireAdminContext } = require('../middlewares/adminContext.middleware');
 
 const router = express.Router();
+router.use(requireAdminContext);
 
 router.get('/media', controller.listMedia);
 router.post('/media', controller.createMedia);

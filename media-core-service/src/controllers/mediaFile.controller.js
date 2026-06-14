@@ -11,7 +11,7 @@ async function upload(req, res, next) {
 
 async function list(req, res, next) {
   try {
-    const files = await mediaFileService.listMediaFiles(req.params.id);
+    const files = await mediaFileService.listMediaFiles(req.params.id, req.headers);
     res.json({ data: { files } });
   } catch (error) {
     next(error);
@@ -20,7 +20,7 @@ async function list(req, res, next) {
 
 async function download(req, res, next) {
   try {
-    const file = await mediaFileService.getDownload(req.params.fileId);
+    const file = await mediaFileService.getDownload(req.params.fileId, req.headers);
     res.attachment(file.downloadName);
     res.setHeader('Content-Type', file.mimeType || 'application/octet-stream');
     res.setHeader('Content-Length', file.size);

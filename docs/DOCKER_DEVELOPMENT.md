@@ -199,6 +199,7 @@ MinIO runs in the core stack with the persistent named volume
 `k_square_minio_data`. The one-shot `minio-init` service creates the private
 bucket idempotently. MinIO is not routed by `public-edge`; browsers continue
 to upload and stream through Media Core and API Gateway.
+`minio-init` reaching `Exited (0)` is the expected successful state.
 
 Development configuration can be overridden in the local ignored `.env`:
 
@@ -319,6 +320,11 @@ auth-service JWT_SECRET
 
 api-gateway AUTH_CONTEXT_HEADER_SECRET
   == payment-service AUTH_CONTEXT_HEADER_SECRET
+  == media-core-service AUTH_CONTEXT_HEADER_SECRET
+
+api-gateway SEARCH_INTERNAL_SECRET
+  == media-core-service SEARCH_INTERNAL_SECRET
+  == search-service SEARCH_INTERNAL_SECRET
 ```
 
 Do not reuse these values in a deployed environment. Secrets are not exposed

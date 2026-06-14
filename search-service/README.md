@@ -75,7 +75,9 @@ from `schema.sql`.
 | `DELETE` | `/api/search/index/media/:mediaId` | Idempotent media index deletion |
 
 The index-maintenance routes require `ADMIN` through the API Gateway. Direct
-port `4004` access remains for local service development only.
+port `4004` maintenance calls also require
+`x-search-internal-secret: <SEARCH_INTERNAL_SECRET>`. Public search and
+suggestions remain unauthenticated.
 
 Search defaults to document type `MEDIA`, sort `relevance`, limit `20`, and
 offset `0`. Blank `q` is an intentional discovery query ordered by popularity
@@ -172,6 +174,12 @@ Invoke-RestMethod -Method Post `
 
 The service builds `searchable_text` from title, description, artist names,
 album name, and genre names. It does not call `media-core-service`.
+
+Direct local indexing requires:
+
+```env
+SEARCH_INTERNAL_SECRET=dev_search_internal_secret
+```
 
 ## Search and Suggestions
 

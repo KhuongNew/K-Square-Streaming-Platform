@@ -186,7 +186,7 @@ MINIO_BUCKET=ksquare-media
 MINIO_REGION=us-east-1
 MAX_AUDIO_UPLOAD_MB=100
 MAX_IMAGE_UPLOAD_MB=10
-PUBLIC_MEDIA_BASE_URL=http://localhost:4002
+PUBLIC_MEDIA_BASE_URL=
 ```
 
 Uploads are first written to a temporary service-owned file. Media Core
@@ -412,6 +412,7 @@ Configuration:
 SEARCH_SERVICE_URL=http://localhost:4004
 SEARCH_SYNC_ENABLED=true
 SEARCH_SYNC_TIMEOUT_MS=5000
+SEARCH_INTERNAL_SECRET=dev_search_internal_secret
 POPULARITY_SEARCH_SYNC_BATCH_SIZE=100
 ```
 
@@ -584,11 +585,15 @@ Client-supplied `audioPath` and `audioUrl` are rejected for platform jobs.
 | `DELETE` | `/api/media/:id/files/:fileId` | Delete file metadata and the underlying object |
 
 List filters include `type`, `q`, `limit`, and `offset`.
+Writes and AI-job routes require trusted ADMIN context at both Gateway and
+Media Core. File list/download use playback publication and entitlement
+rules; trusted ADMIN context may manage private/draft files.
 
 ### Create Example
 
 ```bash
-curl -X POST http://localhost:4002/api/media \
+curl -X POST http://localhost:4000/api/media \
+  -H "Authorization: Bearer $ADMIN_ACCESS_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"title\":\"K-Square Demo\",\"mediaType\":\"AUDIO\",\"visibility\":\"PUBLIC\",\"accessTier\":\"FREE\"}"
 ```
@@ -734,7 +739,8 @@ $media = @{
 } | ConvertTo-Json
 
 $created = Invoke-RestMethod -Method Post `
-  -Uri http://localhost:4002/api/media `
+  -Uri http://localhost:4000/api/media `
+  -Headers $adminHeaders `
   -ContentType application/json `
   -Body $media
 
@@ -750,7 +756,8 @@ $form = @{
 }
 
 $uploaded = Invoke-RestMethod -Method Post `
-  -Uri "http://localhost:4002/api/media/$mediaId/files" `
+  -Uri "http://localhost:4000/api/media/$mediaId/files" `
+  -Headers $adminHeaders `
   -Form $form
 
 $uploaded | ConvertTo-Json -Depth 10
@@ -764,11 +771,14 @@ type and will reject that fake file. Use a real small MP3 for this smoke test.
 List and download:
 
 ```powershell
-Invoke-RestMethod "http://localhost:4002/api/media/$mediaId/files" |
+Invoke-RestMethod `
+  -Uri "http://localhost:4000/api/media/$mediaId/files" `
+  -Headers $adminHeaders |
   ConvertTo-Json -Depth 10
 
 Invoke-WebRequest `
-  -Uri "http://localhost:4002/api/media/files/$fileId/download" `
+  -Uri "http://localhost:4000/api/media/files/$fileId/download" `
+  -Headers $adminHeaders `
   -OutFile ".\tmp\downloaded-test-audio.mp3"
 ```
 
@@ -776,5 +786,6 @@ Delete the uploaded file:
 
 ```powershell
 Invoke-RestMethod -Method Delete `
-  -Uri "http://localhost:4002/api/media/$mediaId/files/$fileId"
+  -Uri "http://localhost:4000/api/media/$mediaId/files/$fileId" `
+  -Headers $adminHeaders
 ```

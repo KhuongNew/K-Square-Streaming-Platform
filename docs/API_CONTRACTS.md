@@ -61,8 +61,8 @@ stored token hashes are never returned.
 | --- | --- | --- | --- |
 | Public | `GET` | `/api/media` | `type`, `q`, `limit`, `offset` |
 | Public | `GET` | `/api/media/:id` | ACTIVE/PUBLIC media |
-| Public | `GET` | `/api/media/:id/files` | active file metadata |
-| Public | `GET` | `/api/media/files/:fileId/download` | managed download |
+| Optional auth | `GET` | `/api/media/:id/files` | public/free, entitled premium, or ADMIN |
+| Optional auth | `GET` | `/api/media/files/:fileId/download` | same access policy as playback |
 | Public | `GET` | `/api/media/:id/lyrics` | ACTIVE/PUBLIC media |
 | Public | `GET` | `/api/media/:id/subtitles` | ACTIVE/PUBLIC media |
 | Public | `GET` | `/api/media/popular` | `limit`, `mediaType`, `genre` |
@@ -191,6 +191,10 @@ DELETE /api/media/:id/files/:fileId
 Uploads use multipart fields `file` and `fileType` (`AUDIO` or
 `COVER_IMAGE`). Media changes synchronize the derived search index on a
 best-effort basis.
+
+Media Core independently validates trusted gateway context for write/admin
+routes. Calling port `4002` directly without matching context returns `401`;
+a trusted non-ADMIN context returns `403`.
 
 ## AI Lyrics
 

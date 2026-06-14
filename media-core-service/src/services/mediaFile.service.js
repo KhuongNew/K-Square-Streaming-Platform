@@ -16,6 +16,7 @@ const { StorageObjectNotFoundError } = require('../storage/storage.errors');
 const { buildObjectKey, sanitizeOriginalName } = require('../storage/objectKey');
 const { putAndPersist } = require('../storage/persistedUpload');
 const { inspectMediaFile } = require('../utils/mediaFileInspection');
+const playbackService = require('./playback.service');
 const {
   validateMediaId,
   validateFileId,
@@ -27,6 +28,21 @@ function createHttpError(statusCode, message, code) {
   error.statusCode = statusCode;
   error.code = code;
   return error;
+}
+
+function isTrustedAdmin(headers) {
+  const expected = process.env.AUTH_CONTEXT_HEADER_SECRET || 'dev_gateway_internal_secret';
+  const roles = String(headers['x-user-roles'] || '')
+    .split(',')
+    .map((role) => role.trim().toUpperCase());
+  return headers['x-gateway-auth'] === 'true'
+    && headers['x-auth-context-secret'] === expected
+    && roles.includes('ADMIN');
+}
+
+async function enforceFileAccess(mediaItem, headers) {
+  if (isTrustedAdmin(headers)) return;
+  await playbackService.enforceAccess(mediaItem, headers);
 }
 
 async function requireMediaItem(mediaId) {
@@ -148,19 +164,22 @@ async function uploadMediaFile(id, payload, file) {
   }
 }
 
-async function listMediaFiles(id) {
+async function listMediaFiles(id, headers = {}) {
   const mediaId = validateMediaId(id);
-  await requireMediaItem(mediaId);
+  const mediaItem = await requireMediaItem(mediaId);
+  await enforceFileAccess(mediaItem, headers);
   const files = await mediaFileRepository.listByMediaId(mediaId);
   return files.map(toApiFile);
 }
 
-async function getDownload(id) {
+async function getDownload(id, headers = {}) {
   const fileId = validateFileId(id);
   const file = await mediaFileRepository.findById(fileId);
   if (!file || file.status !== 'ACTIVE') {
     throw createHttpError(404, 'Media file not found', 'MEDIA_FILE_NOT_FOUND');
   }
+  const mediaItem = await requireMediaItem(Number(file.media_item_id));
+  await enforceFileAccess(mediaItem, headers);
 
   try {
     const { provider, objectKey } = getStorageProviderForFile(file);

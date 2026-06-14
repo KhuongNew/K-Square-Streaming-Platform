@@ -25,6 +25,11 @@ VNPay Sandbox PAY is supported with HMAC-SHA512 verification. Real production
 credentials, MoMo, auth middleware, refunds, and reconciliation jobs are not
 implemented. `MOCK` endpoints remain available for local development.
 
+Current external status: locally generated and independently compared
+signatures have matched, but VNPay Sandbox currently returns response code
+`70`. VNPay support has been contacted. A true VNPay end-to-end success is
+therefore not claimed; MOCK remains the validated local subscription path.
+
 ## Local Setup
 
 ```powershell
