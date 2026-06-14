@@ -71,6 +71,7 @@ from `schema.sql`.
 | `GET` | `/api/search` | Search active public documents |
 | `GET` | `/api/search/suggestions` | Lightweight suggestions |
 | `POST` | `/api/search/index/media` | Internal/dev media upsert |
+| `POST` | `/api/search/index/media/popularity` | Bounded popularity update |
 | `DELETE` | `/api/search/index/media/:mediaId` | Idempotent media index deletion |
 
 The index-maintenance routes require `ADMIN` through the API Gateway. Direct
@@ -202,9 +203,11 @@ Invoke-RestMethod -Method Delete `
   -Uri http://localhost:4004/api/search/index/media/1
 ```
 
-Media-core sends the current play count as `popularityScore` whenever a media
-document is otherwise re-indexed. It does not re-index after every playback;
-periodic popularity refresh remains deferred.
+Media Core P28 sends the materialized, real `play_history` popularity score in
+batches of at most 500 items. Updates are idempotent and affect existing MEDIA
+projections only. Exact/fuzzy relevance remains primary; popularity is a
+secondary deterministic tie-break and powers `sort=popular` and blank-query
+discovery.
 
 This is rule-based lexical fuzzy matching, not semantic or AI search. It does
 not infer meaning, synonyms, user intent, or personalized ranking.

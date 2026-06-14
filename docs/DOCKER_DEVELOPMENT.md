@@ -181,6 +181,18 @@ Media core also uses the internal URL
 waits for search-service health before starting media-core-service. Search
 sync failures do not roll back media metadata changes.
 
+Media Core runs the P28 popularity scheduler in Compose:
+
+```env
+POPULARITY_AGGREGATION_ENABLED=true
+POPULARITY_AGGREGATION_INTERVAL_MS=900000
+POPULARITY_SEARCH_SYNC_BATCH_SIZE=100
+```
+
+It derives materialized snapshots from real `play_history`, uses a MySQL
+advisory lock to prevent overlap, and sends authoritative popularity values to
+Search Service in bounded batches.
+
 ## Media Storage
 
 MinIO runs in the core stack with the persistent named volume
@@ -266,6 +278,19 @@ Get-Content -Raw search-service/database/schema.sql |
 
 The schemas use `CREATE ... IF NOT EXISTS`, but service migration files must
 still be applied separately when upgrading an older table definition.
+
+Apply P28 to an existing Media Core database once:
+
+```powershell
+Get-Content -Raw media-core-service/database/migrations/007-add-media-popularity-metrics.sql |
+  docker compose exec -T mysql mysql -uroot -pksquare_dev_root media_core_db
+```
+
+Run an immediate refresh:
+
+```powershell
+docker compose run --rm media-core-service npm run aggregate:popularity
+```
 
 For an existing search database, apply the Batch P20 discovery indexes once:
 

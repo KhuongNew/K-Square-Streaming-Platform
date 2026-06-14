@@ -89,6 +89,8 @@ GET /api/media/files/:fileId/download
 GET /api/media/:id/playback
 GET /api/media/:id/stream
 GET /api/media/files/:fileId/stream
+GET /api/media/popular
+GET /api/media/trending
 GET /api/search/*
 GET /api/payment/plans
 POST /api/auth/register
@@ -107,6 +109,11 @@ Both require a valid bearer token. The gateway strips spoofed identity headers,
 forwards the verified user context and preserves the normal request ID/proxy
 behavior. Clients cannot request recommendations or record history for another
 user ID.
+
+Popular and trending catalog routes are public through the normal Media Core
+proxy. `POST /api/search/index/media/popularity` is ADMIN-protected when used
+through the gateway; Media Core normally calls Search Service directly on the
+internal network.
 
 Media content-management routes require a valid access token with the
 `ADMIN` role:

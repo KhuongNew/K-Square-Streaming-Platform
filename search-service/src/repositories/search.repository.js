@@ -274,6 +274,25 @@ async function recordIndexEvent({ sourceType, sourceId, eventType, status }) {
   );
 }
 
+async function updatePopularityBatch(metrics) {
+  if (!metrics.length) return 0;
+  const cases = metrics.map(() => 'WHEN ? THEN ?').join(' ');
+  const ids = metrics.map(() => '?').join(', ');
+  const parameters = metrics.flatMap((metric) => [
+    metric.mediaItemId,
+    metric.popularityScore
+  ]);
+  parameters.push(...metrics.map((metric) => metric.mediaItemId));
+  const [result] = await pool.execute(
+    `UPDATE search_documents
+     SET popularity_score = CASE source_id ${cases} ELSE popularity_score END,
+         last_indexed_at = UTC_TIMESTAMP()
+     WHERE source_type = 'MEDIA' AND source_id IN (${ids})`,
+    parameters
+  );
+  return result.affectedRows;
+}
+
 module.exports = {
   searchDocuments,
   countDocuments,
@@ -282,5 +301,6 @@ module.exports = {
   upsertMediaDocument,
   findMediaDocument,
   deleteMediaDocument,
-  recordIndexEvent
+  recordIndexEvent,
+  updatePopularityBatch
 };

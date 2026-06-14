@@ -74,8 +74,19 @@ async function deleteMedia(mediaId) {
   });
 }
 
+async function updatePopularityBatch(metrics) {
+  return request('/api/search/index/media/popularity', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ metrics })
+  });
+}
+
 module.exports = {
   isSyncEnabled,
   indexMedia,
-  deleteMedia
+  deleteMedia,
+  updatePopularityBatch
 };

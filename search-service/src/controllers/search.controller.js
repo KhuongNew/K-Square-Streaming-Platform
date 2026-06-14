@@ -36,9 +36,18 @@ async function deleteMedia(req, res, next) {
   }
 }
 
+async function updatePopularity(req, res, next) {
+  try {
+    res.json({ data: await searchService.updatePopularity(req.body) });
+  } catch (error) {
+    next(error);
+  }
+}
+
 module.exports = {
   search,
   suggestions,
   indexMedia,
-  deleteMedia
+  deleteMedia,
+  updatePopularity
 };

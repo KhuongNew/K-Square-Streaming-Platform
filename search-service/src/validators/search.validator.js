@@ -171,9 +171,35 @@ function validateIndexMediaPayload(payload) {
   };
 }
 
+function validatePopularityBatch(payload) {
+  if (!payload || !Array.isArray(payload.metrics)) {
+    throw createValidationError('metrics must be an array');
+  }
+  if (payload.metrics.length > 500) {
+    throw createValidationError('metrics must contain at most 500 items');
+  }
+  const seen = new Set();
+  return payload.metrics.map((metric) => {
+    const mediaItemId = positiveInteger(metric?.mediaItemId, 'mediaItemId');
+    const popularityScore = Number(metric?.popularityScore);
+    if (!Number.isFinite(popularityScore) || popularityScore < 0) {
+      throw createValidationError('popularityScore must be a non-negative number');
+    }
+    if (seen.has(mediaItemId)) {
+      throw createValidationError('metrics must not contain duplicate mediaItemId values');
+    }
+    seen.add(mediaItemId);
+    return {
+      mediaItemId,
+      popularityScore: Number(popularityScore.toFixed(6))
+    };
+  });
+}
+
 module.exports = {
   validateMediaId: (value) => positiveInteger(value, 'mediaId'),
   validateSearchQuery,
   validateSuggestionsQuery,
-  validateIndexMediaPayload
+  validateIndexMediaPayload,
+  validatePopularityBatch
 };
