@@ -41,3 +41,14 @@ export async function syncAiJob(id, jobId) {
   const response = await apiClient.get(`/api/media/${id}/ai-jobs/${jobId}/sync`);
   return response.data.data;
 }
+
+export async function downloadAiJobOutput(mediaId, jobId, format) {
+  const response = await apiClient.get(
+    `/api/media/${mediaId}/ai-jobs/${jobId}/outputs/${format}`,
+    { responseType: 'blob' }
+  );
+  return {
+    blob: response.data,
+    filename: `media-${mediaId}-job-${jobId}.${format}`
+  };
+}

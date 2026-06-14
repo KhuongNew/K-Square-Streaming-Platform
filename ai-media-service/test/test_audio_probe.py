@@ -22,6 +22,7 @@ class FakeStream:
     duration = 441_000
     time_base = Fraction(1, 44_100)
     codec_context = FakeCodecContext()
+    type = "audio"
 
 
 class FakeStreams:
@@ -31,6 +32,7 @@ class FakeStreams:
 class FakeContainer:
     streams = FakeStreams()
     duration = 10_000_000
+    format = type("Format", (), {"name": "mp3"})()
 
     @property
     def metadata(self) -> dict[str, str]:
@@ -55,6 +57,8 @@ def test_probe_audio_reads_technical_stream_fields(monkeypatch: object, tmp_path
     assert result.sample_rate == 44_100
     assert result.channels == 2
     assert result.codec == "mp3"
+    assert result.codec_type == "audio"
+    assert result.format_name == "mp3"
 
 
 def test_probe_audio_falls_back_to_container_duration(

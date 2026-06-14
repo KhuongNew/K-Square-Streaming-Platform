@@ -397,9 +397,9 @@ AI response already contains completed output files.
 The handoff and sync flow is:
 
 1. Media core creates a local `PENDING` job with requested output formats.
-2. A registered active audio file is selected when `mediaFileId`/`audioPath`
-   is omitted.
-3. It submits form fields `audio_path`, `title`, `requested_outputs`, and
+2. A registered active audio file is selected by `mediaFileId`, or the default
+   active audio file is used when the field is omitted.
+3. It submits form fields `media_file_id`, `title`, `requested_outputs`, and
    `profile` to `POST /api/ai-media/lyrics/jobs`.
 4. It stores the returned `task_id`, normalized status, route, progress,
    warning, and output paths.
@@ -436,26 +436,20 @@ The default AI API assumption comes from the existing AI service contract:
 AI_MEDIA_SERVICE_URL=http://localhost:8000
 AI_MEDIA_TIMEOUT_MS=10000
 AI_MEDIA_INTEGRATION_ENABLED=false
-AI_MEDIA_SHARED_UPLOAD_ROOT=
+AI_MEDIA_INTERNAL_SECRET=change_me_ai_internal_secret
 ```
 
-The current AI endpoint accepts a filesystem `audio_path`, not a downloadable
-HTTP URL. The media-core request field is therefore `audioPath`, and its value
-must be visible to the `ai-media-service` process. `audioUrl` remains a
-backward-compatible alias only when its value is not an HTTP URL.
+Media Core sends a trusted `mediaFileId`, not a filesystem path. The worker
+retrieves the source through:
 
-An `audioUrl` beginning with `http://` or `https://` returns
-`409 HTTP_AUDIO_URL_NOT_SUPPORTED`. The current AI filesystem contract cannot
-consume MinIO objects. Selecting a MinIO-backed file returns the controlled
-`AI_AUDIO_INPUT_UNAVAILABLE` response until a future internal object-transfer
-contract is implemented.
+```text
+GET /internal/media/files/:fileId/ai-source
+```
 
-Docker uses the existing `media_core_uploads` volume as a read-only mount at
-`/media-core-uploads` in the AI container. Media core translates the selected
-file's relative `storage_path` using
-`AI_MEDIA_SHARED_UPLOAD_ROOT=/media-core-uploads`; it never sends a Windows
-host path to the AI container. The core stack keeps AI integration disabled
-unless `AI_MEDIA_INTEGRATION_ENABLED=true` is explicitly set.
+The route requires `x-ai-media-secret` matching `AI_MEDIA_INTERNAL_SECRET` and
+is not exposed by API Gateway or public-edge. It streams through the P24
+storage provider, so local and private MinIO objects use the same handoff.
+Client-supplied `audioPath` and `audioUrl` are rejected for platform jobs.
 
 ## Endpoints
 
@@ -471,6 +465,7 @@ unless `AI_MEDIA_INTEGRATION_ENABLED=true` is explicitly set.
 | `GET` | `/api/media/:id/ai-jobs` | List platform AI job metadata (gateway ADMIN) |
 | `GET` | `/api/media/:id/ai-jobs/:jobId` | Read local job metadata without calling AI (gateway ADMIN) |
 | `GET` | `/api/media/:id/ai-jobs/:jobId/sync` | Fetch AI status/result and update local metadata (gateway ADMIN) |
+| `GET` | `/api/media/:id/ai-jobs/:jobId/outputs/:format` | Download a completed LRC/SRT/VTT/JSON artifact through Media Core (gateway ADMIN) |
 | `GET` | `/api/media/:id/lyrics` | List active lyrics metadata |
 | `GET` | `/api/media/:id/subtitles` | List active subtitle metadata |
 | `POST` | `/api/media/:id/files` | Upload audio or cover image using the configured storage driver |
@@ -554,16 +549,6 @@ curl -X POST http://localhost:4002/api/media/1/lyrics/generate \
   -d "{\"mediaFileId\":1,\"sourcePreference\":\"quality\",\"outputFormats\":[\"lrc\",\"srt\",\"vtt\",\"json\"]}"
 ```
 
-Using a shared local path visible to `ai-media-service`:
-
-```bash
-curl -X POST http://localhost:4002/api/media/1/lyrics/generate \
-  -H "Content-Type: application/json" \
-  -d "{\"audioPath\":\"input/song.mp3\",\"outputFormats\":[\"lrc\",\"srt\"]}"
-```
-
-`audioPath` is translated to the existing AI service form field `audio_path`.
-
 ### Run Both Services Locally
 
 Start `ai-media-service` from its directory:
@@ -579,13 +564,10 @@ cd media-core-service
 npm start
 ```
 
-The `audioPath` must resolve to a file visible from the AI service's filesystem.
-HTTP audio fetch and automatic file copying are not implemented.
-
-For the current repository layout, place local smoke audio under
-`ai-media-service/input/` and pass a path that resolves from the AI service,
-for example `input/short_test.mp3`. Successful API artifacts are expected under
-`ai-media-service/outputs/<task_id>/`.
+The AI worker retrieves the selected source from Media Core's protected
+internal stream. Clients do not submit local paths, and local or MinIO-backed
+media use the same `mediaFileId` contract. Successful API artifacts are
+expected under `ai-media-service/outputs/<task_id>/`.
 
 ### Read and Sync a Job
 

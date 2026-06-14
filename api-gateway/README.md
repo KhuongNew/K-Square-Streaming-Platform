@@ -109,6 +109,7 @@ POST   /api/media/:id/lyrics/generate
 GET    /api/media/:id/ai-jobs
 GET    /api/media/:id/ai-jobs/:jobId
 GET    /api/media/:id/ai-jobs/:jobId/sync
+GET    /api/media/:id/ai-jobs/:jobId/outputs/:format
 ```
 
 AI job reads are protected because they can contain internal orchestration

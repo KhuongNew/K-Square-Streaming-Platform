@@ -36,6 +36,32 @@ async function syncJob(req, res, next) {
   }
 }
 
+async function getJobOutput(req, res, next) {
+  try {
+    const artifact = await mediaAiService.getJobOutput(
+      req.params.id,
+      req.params.jobId,
+      req.params.format
+    );
+    if (artifact.contentDisposition) {
+      res.setHeader('Content-Disposition', artifact.contentDisposition);
+    } else {
+      res.attachment(artifact.filename);
+    }
+    res.setHeader('Content-Type', artifact.contentType);
+    if (artifact.contentLength) {
+      res.setHeader('Content-Length', artifact.contentLength);
+    }
+    artifact.stream.on('error', (error) => {
+      if (!res.headersSent) next(error);
+      else res.destroy(error);
+    });
+    artifact.stream.pipe(res);
+  } catch (error) {
+    next(error);
+  }
+}
+
 async function listLyrics(req, res, next) {
   try {
     const lyrics = await mediaAiService.listLyrics(req.params.id);
@@ -59,6 +85,7 @@ module.exports = {
   listJobs,
   getJob,
   syncJob,
+  getJobOutput,
   listLyrics,
   listSubtitles
 };

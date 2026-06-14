@@ -23,11 +23,13 @@ class EngineWhisperTimelineProvider(WhisperTimelineProvider):
         transcribe_func: TranscribeFunc,
         *,
         adapter: WhisperResultAdapter | None = None,
+        raise_errors: bool = False,
     ) -> None:
         if transcribe_func is None:
             raise ValueError("transcribe_func is required")
         self.transcribe_func = transcribe_func
         self.adapter = adapter or WhisperResultAdapter()
+        self.raise_errors = raise_errors
 
     def get_timeline(
         self,
@@ -43,6 +45,8 @@ class EngineWhisperTimelineProvider(WhisperTimelineProvider):
         try:
             engine_result = self.transcribe_func(audio_path, context)
         except Exception as exc:
+            if self.raise_errors:
+                raise
             context.warnings.append(f"Whisper timeline engine failed: {exc}")
             return None
 

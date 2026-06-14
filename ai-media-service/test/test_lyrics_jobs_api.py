@@ -451,7 +451,7 @@ def test_nonexistent_audio_path_returns_400(monkeypatch, tmp_path: Path) -> None
         clear_overrides()
 
     assert response.status_code == 400
-    assert response.json()["detail"] == "audio_path does not exist or is not a file"
+    assert response.json()["detail"] == "audio_path is outside the managed AI input directory"
 
 
 def test_failed_job_is_stored_and_result_returns_409(monkeypatch, tmp_path: Path) -> None:

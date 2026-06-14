@@ -40,6 +40,9 @@ class LyricsJobMetadata:
     quality_report_path: str | None = None
     warnings: list[str] = field(default_factory=list)
     error: str | None = None
+    failure_code: str | None = None
+    started_at: str | None = None
+    attempt_count: int = 0
     created_at: str = field(default_factory=_utc_now_iso)
     updated_at: str = field(default_factory=_utc_now_iso)
     completed_at: str | None = None
@@ -78,11 +81,14 @@ class LyricsJobMetadataStore:
                     quality_report_path,
                     warnings_json,
                     error,
+                    failure_code,
+                    started_at,
+                    attempt_count,
                     created_at,
                     updated_at,
                     completed_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(task_id) DO UPDATE SET
                     status = excluded.status,
                     progress = excluded.progress,
@@ -103,6 +109,9 @@ class LyricsJobMetadataStore:
                     quality_report_path = excluded.quality_report_path,
                     warnings_json = excluded.warnings_json,
                     error = excluded.error,
+                    failure_code = excluded.failure_code,
+                    started_at = COALESCE({TABLE_NAME}.started_at, excluded.started_at),
+                    attempt_count = MAX({TABLE_NAME}.attempt_count, excluded.attempt_count),
                     created_at = {TABLE_NAME}.created_at,
                     updated_at = excluded.updated_at,
                     completed_at = excluded.completed_at
@@ -128,6 +137,9 @@ class LyricsJobMetadataStore:
                     metadata.quality_report_path,
                     _json_dumps_or_none(metadata.warnings),
                     metadata.error,
+                    metadata.failure_code,
+                    metadata.started_at,
+                    metadata.attempt_count,
                     created_at,
                     metadata.updated_at,
                     metadata.completed_at,
@@ -162,6 +174,9 @@ class LyricsJobMetadataStore:
                     quality_report_path,
                     warnings_json,
                     error,
+                    failure_code,
+                    started_at,
+                    attempt_count,
                     created_at,
                     updated_at,
                     completed_at
@@ -195,10 +210,94 @@ class LyricsJobMetadataStore:
             quality_report_path=row[17],
             warnings=_json_loads(row[18], default=[]),
             error=row[19],
-            created_at=row[20],
-            updated_at=row[21],
-            completed_at=row[22],
+            failure_code=row[20],
+            started_at=row[21],
+            attempt_count=row[22],
+            created_at=row[23],
+            updated_at=row[24],
+            completed_at=row[25],
         )
+
+    def claim_for_execution(self, task_id: str, *, allow_reclaim: bool = False) -> str:
+        self._ensure_parent_dir()
+        with closing(sqlite3.connect(str(self.database_path), timeout=30)) as connection:
+            _create_table(connection)
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                f"SELECT status FROM {TABLE_NAME} WHERE task_id = ?",
+                (task_id,),
+            ).fetchone()
+            if row is None:
+                connection.rollback()
+                return "missing"
+            if row[0] == "COMPLETED":
+                connection.rollback()
+                return "completed"
+            if row[0] in {"STARTED", "PROCESSING"} and not allow_reclaim:
+                connection.rollback()
+                return "running"
+            now = _utc_now_iso()
+            connection.execute(
+                f"""
+                UPDATE {TABLE_NAME}
+                SET status = 'STARTED',
+                    current_stage = 'started',
+                    progress = CASE WHEN progress < 1 THEN 1 ELSE progress END,
+                    started_at = COALESCE(started_at, ?),
+                    attempt_count = attempt_count + 1,
+                    error = NULL,
+                    failure_code = NULL,
+                    updated_at = ?
+                WHERE task_id = ?
+                """,
+                (now, now, task_id),
+            )
+            connection.commit()
+            return "claimed"
+
+    def update_progress(
+        self,
+        task_id: str,
+        *,
+        status: str,
+        stage: str,
+        progress: int,
+        error: str | None = None,
+        failure_code: str | None = None,
+    ) -> None:
+        self._ensure_parent_dir()
+        bounded = max(0, min(100 if status == "COMPLETED" else 99, int(progress)))
+        with closing(sqlite3.connect(str(self.database_path), timeout=30)) as connection:
+            _create_table(connection)
+            connection.execute(
+                f"""
+                UPDATE {TABLE_NAME}
+                SET status = ?,
+                    current_stage = ?,
+                    progress = CASE WHEN progress > ? THEN progress ELSE ? END,
+                    error = ?,
+                    failure_code = ?,
+                    updated_at = ?,
+                    completed_at = CASE
+                        WHEN ? IN ('COMPLETED', 'FAILED') THEN COALESCE(completed_at, ?)
+                        ELSE completed_at
+                    END
+                WHERE task_id = ?
+                """,
+                (
+                    status,
+                    stage,
+                    bounded,
+                    bounded,
+                    error,
+                    failure_code,
+                    _utc_now_iso(),
+                    status,
+                    _utc_now_iso(),
+                    task_id,
+                ),
+            )
+            connection.commit()
 
     def find_completed_by_signature(
         self,
@@ -261,6 +360,9 @@ def _create_table(connection: sqlite3.Connection) -> None:
             quality_report_path TEXT,
             warnings_json TEXT,
             error TEXT,
+            failure_code TEXT,
+            started_at TEXT,
+            attempt_count INTEGER NOT NULL DEFAULT 0,
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL,
             completed_at TEXT
@@ -287,6 +389,9 @@ def _ensure_columns(connection: sqlite3.Connection) -> None:
         "request_signature": "ALTER TABLE {table} ADD COLUMN request_signature TEXT",
         "cache_hit": "ALTER TABLE {table} ADD COLUMN cache_hit INTEGER NOT NULL DEFAULT 0",
         "source_task_id": "ALTER TABLE {table} ADD COLUMN source_task_id TEXT",
+        "failure_code": "ALTER TABLE {table} ADD COLUMN failure_code TEXT",
+        "started_at": "ALTER TABLE {table} ADD COLUMN started_at TEXT",
+        "attempt_count": "ALTER TABLE {table} ADD COLUMN attempt_count INTEGER NOT NULL DEFAULT 0",
     }
     for column_name, statement in migrations.items():
         if column_name not in columns:

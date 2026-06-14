@@ -5,6 +5,7 @@ import ErrorState from '../components/ErrorState';
 import LoadingState from '../components/LoadingState';
 import { getMediaFileDownloadUrl } from '../services/mediaFileApi';
 import {
+  downloadAiJobOutput,
   generateLyrics,
   getMedia,
   getMediaAiJobs,
@@ -35,15 +36,23 @@ function jobHasArtifacts(job) {
   );
 }
 
+function jobArtifacts(job) {
+  if (!job || job.status !== 'COMPLETED') {
+    return [];
+  }
+  return OUTPUT_FORMATS.filter((format) => job[`output_${format}_url`]);
+}
+
 function MediaDetail() {
   const { id } = useParams();
   const [data, setData] = useState({ media: null, jobs: [], lyrics: [], subtitles: [] });
   const [selectedJobId, setSelectedJobId] = useState(null);
-  const [audioPath, setAudioPath] = useState('');
+  const [selectedMediaFileId, setSelectedMediaFileId] = useState('');
   const [outputFormats, setOutputFormats] = useState(OUTPUT_FORMATS);
   const [operation, setOperation] = useState(null);
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
+  const [polling, setPolling] = useState(false);
   const [error, setError] = useState(null);
   const [uploadFile, setUploadFile] = useState(null);
   const [uploadType, setUploadType] = useState('AUDIO');
@@ -60,6 +69,16 @@ function MediaDetail() {
   const selectedJob = useMemo(
     () => data.jobs.find((job) => String(job.id) === String(selectedJobId)) || data.jobs[0] || null,
     [data.jobs, selectedJobId]
+  );
+  const activeAudioFiles = useMemo(
+    () => mediaFiles.filter(
+      (file) => file.file_type === 'AUDIO' && file.status === 'ACTIVE'
+    ),
+    [mediaFiles]
+  );
+  const selectedJobArtifacts = useMemo(
+    () => jobArtifacts(selectedJob),
+    [selectedJob]
   );
 
   const loadDetail = useCallback(async () => {
@@ -90,6 +109,73 @@ function MediaDetail() {
     return clearFiles;
   }, [clearFiles, fetchFiles, id]);
 
+  useEffect(() => {
+    setSelectedMediaFileId((current) => {
+      if (activeAudioFiles.some((file) => String(file.id) === String(current))) {
+        return current;
+      }
+      return activeAudioFiles[0] ? String(activeAudioFiles[0].id) : '';
+    });
+  }, [activeAudioFiles]);
+
+  useEffect(() => {
+    if (
+      !selectedJob
+      || !selectedJob.ai_task_id
+      || ['COMPLETED', 'FAILED', 'CANCELLED'].includes(selectedJob.status)
+    ) {
+      return undefined;
+    }
+
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      setPolling(true);
+      try {
+        const result = await syncAiJob(id, selectedJob.id);
+        const [jobs, lyrics, subtitles] = await Promise.all([
+          getMediaAiJobs(id),
+          getMediaLyrics(id),
+          getMediaSubtitles(id)
+        ]);
+        if (!cancelled) {
+          setData((current) => ({ ...current, jobs, lyrics, subtitles }));
+          if (result.status === 'FAILED') {
+            setOperation({
+              type: 'error',
+              code: 'AI_JOB_FAILED',
+              message: result.error || result.warning || 'AI processing failed.',
+              jobId: result.jobId
+            });
+          }
+        }
+      } catch (requestError) {
+        if (!cancelled) {
+          setOperation({
+            type: 'error',
+            code: requestError.code,
+            message: requestError.message,
+            jobId: selectedJob.id
+          });
+        }
+      } finally {
+        if (!cancelled) {
+          setPolling(false);
+        }
+      }
+    }, 2500);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [
+    id,
+    selectedJob?.ai_task_id,
+    selectedJob?.id,
+    selectedJob?.progress_percent,
+    selectedJob?.status
+  ]);
+
   function toggleFormat(format) {
     setOutputFormats((current) => (
       current.includes(format)
@@ -104,17 +190,30 @@ function MediaDetail() {
       setOperation({ type: 'error', message: 'Select at least one output format.' });
       return;
     }
+    if (!selectedMediaFileId) {
+      setOperation({
+        type: 'error',
+        code: 'AI_AUDIO_INPUT_REQUIRED',
+        message: 'Upload or select an active audio file first.'
+      });
+      return;
+    }
 
     setWorking(true);
     setOperation(null);
     try {
-      const result = await generateLyrics(id, { audioPath, outputFormats });
+      const result = await generateLyrics(id, {
+        mediaFileId: Number(selectedMediaFileId),
+        outputFormats
+      });
       const jobs = await getMediaAiJobs(id);
       setData((current) => ({ ...current, jobs }));
-      setSelectedJobId(result.job?.id || jobs[0]?.id || null);
+      setSelectedJobId(result.jobId || result.job?.id || jobs[0]?.id || null);
       setOperation({
         type: 'success',
-        message: 'AI job was handed off successfully.',
+        message: 'AI job was queued and status polling has started.',
+        jobId: result.jobId || result.job?.id || null,
+        taskId: result.taskId || null,
         aiResponse: result.aiResponse || null
       });
     } catch (requestError) {
@@ -142,12 +241,40 @@ function MediaDetail() {
       setOperation({
         type: 'success',
         message: 'AI job status synchronized.',
+        jobId: result.jobId || selectedJob.id,
+        taskId: result.taskId || selectedJob.ai_task_id,
         aiResponse: result.aiResponse || null
       });
     } catch (requestError) {
       setOperation({ type: 'error', message: requestError.message, code: requestError.code });
     } finally {
       setWorking(false);
+    }
+  }
+
+  async function handleArtifactDownload(format) {
+    if (!selectedJob) {
+      return;
+    }
+
+    setOperation(null);
+    try {
+      const artifact = await downloadAiJobOutput(id, selectedJob.id, format);
+      const url = window.URL.createObjectURL(artifact.blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = artifact.filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (requestError) {
+      setOperation({
+        type: 'error',
+        code: requestError.code,
+        message: requestError.message,
+        jobId: selectedJob.id
+      });
     }
   }
 
@@ -336,16 +463,30 @@ function MediaDetail() {
             <h2 id="ai-tools-title">Generate lyrics and subtitles</h2>
           </div>
           <form className="ai-form" onSubmit={handleGenerate}>
-            <label>
-              Audio path visible to ai-media-service
-              <input
-                type="text"
-                value={audioPath}
-                onChange={(event) => setAudioPath(event.target.value)}
-                placeholder="C:\shared\input\sample.wav"
-                required
-              />
-            </label>
+            {activeAudioFiles.length === 0 ? (
+              <p className="form-status error">
+                No active uploaded audio file is available for AI processing.
+              </p>
+            ) : activeAudioFiles.length === 1 ? (
+              <div className="selected-audio-file">
+                <span>Audio source</span>
+                <strong>{activeAudioFiles[0].original_name || `File #${activeAudioFiles[0].id}`}</strong>
+              </div>
+            ) : (
+              <label>
+                Active audio file
+                <select
+                  value={selectedMediaFileId}
+                  onChange={(event) => setSelectedMediaFileId(event.target.value)}
+                >
+                  {activeAudioFiles.map((file) => (
+                    <option key={file.id} value={file.id}>
+                      {file.original_name || `File #${file.id}`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <fieldset>
               <legend>Output formats</legend>
               <div className="checkbox-row">
@@ -369,9 +510,9 @@ function MediaDetail() {
                 className="button button-secondary"
                 type="button"
                 onClick={handleSync}
-                disabled={working || !selectedJob}
+                disabled={working || polling || !selectedJob}
               >
-                Sync selected job
+                {polling ? 'Polling...' : 'Sync selected job'}
               </button>
             </div>
           </form>
@@ -380,6 +521,8 @@ function MediaDetail() {
             <div className={`operation-result ${operation.type}`} role="status">
               <strong>{operation.code || (operation.type === 'success' ? 'Request complete' : 'Request failed')}</strong>
               <p>{operation.message}</p>
+              {operation.jobId && <p><strong>Local job ID:</strong> {operation.jobId}</p>}
+              {operation.taskId && <p><strong>AI task ID:</strong> {operation.taskId}</p>}
               {operation.aiResponse && (
                 <dl className="result-facts">
                   <div>
@@ -430,17 +573,41 @@ function MediaDetail() {
             </div>
           )}
           {selectedJob && (
-            <dl className="job-detail">
-              <div><dt>AI task</dt><dd>{selectedJob.ai_task_id || 'Pending handoff'}</dd></div>
-              <div><dt>Route</dt><dd>{labelFromEnum(selectedJob.route_type)}</dd></div>
-              <div><dt>Updated</dt><dd>{formatDate(selectedJob.updated_at)}</dd></div>
-              <div><dt>Artifacts available</dt><dd>{String(jobHasArtifacts(selectedJob))}</dd></div>
-              <div>
-                <dt>Output status</dt>
-                <dd>{jobHasArtifacts(selectedJob) ? 'AVAILABLE' : selectedJob.status === 'COMPLETED' ? 'NOT_GENERATED' : 'PENDING'}</dd>
+            <>
+              <div className="job-progress" aria-live="polite">
+                <div>
+                  <strong>{labelFromEnum(selectedJob.status)}</strong>
+                  <span>{selectedJob.progress_percent ?? 0}%</span>
+                </div>
+                <progress max="100" value={selectedJob.progress_percent ?? 0} />
               </div>
-              <div><dt>Output warning</dt><dd>{selectedJob.error_summary || 'None'}</dd></div>
-            </dl>
+              <dl className="job-detail">
+                <div><dt>Local job</dt><dd>#{selectedJob.id}</dd></div>
+                <div><dt>AI task</dt><dd>{selectedJob.ai_task_id || 'Pending handoff'}</dd></div>
+                <div><dt>Route</dt><dd>{labelFromEnum(selectedJob.route_type)}</dd></div>
+                <div><dt>Updated</dt><dd>{formatDate(selectedJob.updated_at)}</dd></div>
+                <div><dt>Artifacts available</dt><dd>{String(jobHasArtifacts(selectedJob))}</dd></div>
+                <div>
+                  <dt>Output status</dt>
+                  <dd>{jobHasArtifacts(selectedJob) ? 'AVAILABLE' : selectedJob.status === 'COMPLETED' ? 'NOT_GENERATED' : 'PENDING'}</dd>
+                </div>
+                <div><dt>Output warning</dt><dd>{selectedJob.error_summary || 'None'}</dd></div>
+              </dl>
+              {selectedJobArtifacts.length > 0 && (
+                <div className="artifact-links">
+                  {selectedJobArtifacts.map((format) => (
+                    <button
+                      className="button button-secondary button-small"
+                      key={format}
+                      onClick={() => handleArtifactDownload(format)}
+                      type="button"
+                    >
+                      Download {format.toUpperCase()}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
           )}
         </section>
       </div>

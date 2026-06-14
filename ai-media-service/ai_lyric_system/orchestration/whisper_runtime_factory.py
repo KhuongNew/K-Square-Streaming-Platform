@@ -3,7 +3,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
+import logging
 
+from ai_lyric_system.ai_worker.errors import AIJobError
 from ai_lyric_system.config.settings import ServiceSettings, load_settings
 from ai_lyric_system.orchestration.lyrics_runtime_services import (
     TimelineProviderContext,
@@ -21,6 +23,7 @@ from ai_lyric_system.orchestration.whisper_timeline_provider import (
 
 TranscribeFunc = Callable[[Path, TimelineProviderContext], Any]
 EngineBuilder = Callable[["WhisperRuntimeConfig"], TranscribeFunc]
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -71,33 +74,38 @@ def build_whisper_timeline_provider(
             "Whisper runtime is enabled but no engine builder is configured"
         )
 
-    try:
-        built_transcribe_func = engine_builder(config)
-    except Exception as exc:
-        return ConfiguredUnavailableWhisperTimelineProvider(
-            f"Whisper runtime engine builder failed: {exc}"
-        )
+    built_transcribe_func: TranscribeFunc | None = None
 
-    return EngineWhisperTimelineProvider(built_transcribe_func)
+    def lazy_transcribe(audio_path: Path, context: TimelineProviderContext):
+        nonlocal built_transcribe_func
+        if built_transcribe_func is None:
+            built_transcribe_func = engine_builder(config)
+        return built_transcribe_func(audio_path, context)
+
+    return EngineWhisperTimelineProvider(lazy_transcribe, raise_errors=True)
 
 
 def build_faster_whisper_transcribe_func(config: WhisperRuntimeConfig) -> TranscribeFunc:
     profile = get_whisper_profile(config.profile)
+    device = _resolve_device(config.device)
     try:
         from faster_whisper import WhisperModel  # type: ignore
     except Exception as exc:
-        raise RuntimeError(
-            "Could not import faster_whisper. Install/enable the existing Whisper runtime "
-            "before enabling the lyrics Whisper provider."
+        raise AIJobError(
+            "MODEL_LOAD_FAILED",
+            "Faster-Whisper runtime is not available",
         ) from exc
 
     try:
-        model_kwargs: dict[str, Any] = {"device": config.device}
+        model_kwargs: dict[str, Any] = {"device": device}
         if config.compute_type:
             model_kwargs["compute_type"] = config.compute_type
         whisper_model = WhisperModel(config.model, **model_kwargs)
     except Exception as exc:
-        raise RuntimeError(f"Could not load Whisper model '{config.model}': {exc}") from exc
+        raise AIJobError(
+            "MODEL_LOAD_FAILED",
+            f"Could not load configured Whisper model '{config.model}'",
+        ) from exc
 
     profile_config = profile.to_dict()
 
@@ -105,7 +113,36 @@ def build_faster_whisper_transcribe_func(config: WhisperRuntimeConfig) -> Transc
         options = dict(profile_config)
         if config.language:
             options["language"] = config.language
-        segments, _info = whisper_model.transcribe(str(audio_path), **options)
-        return segments
+        try:
+            segments, _info = whisper_model.transcribe(str(audio_path), **options)
+            return segments
+        except Exception as exc:
+            raise AIJobError(
+                "TRANSCRIPTION_FAILED",
+                "Whisper transcription failed",
+            ) from exc
 
     return transcribe
+
+
+def _resolve_device(requested: str) -> str:
+    normalized = str(requested or "auto").strip().lower()
+    try:
+        import torch
+
+        cuda_available = bool(torch.cuda.is_available())
+        gpu_name = torch.cuda.get_device_name(0) if cuda_available else None
+    except Exception:
+        cuda_available = False
+        gpu_name = None
+
+    if normalized == "cuda" and not cuda_available:
+        raise AIJobError(
+            "CUDA_UNAVAILABLE",
+            "AI_DEVICE=cuda was requested but PyTorch cannot access CUDA",
+        )
+    selected = "cuda" if normalized == "auto" and cuda_available else normalized
+    if selected == "auto":
+        selected = "cpu"
+    logger.info("Whisper device selected: %s%s", selected, f" ({gpu_name})" if gpu_name else "")
+    return selected

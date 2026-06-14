@@ -130,10 +130,12 @@ POST /api/media/:id/lyrics/generate
 GET  /api/media/:id/ai-jobs
 GET  /api/media/:id/ai-jobs/:jobId
 GET  /api/media/:id/ai-jobs/:jobId/sync
+GET  /api/media/:id/ai-jobs/:jobId/outputs/:format
 ```
 
-Generate accepts optional `mediaFileId`, `audioPath`, `sourcePreference`,
-`outputFormats`, and `forceRegenerate`. HTTP audio URLs are unsupported.
+Generate accepts `mediaFileId`, optional `sourcePreference`, `outputFormats`,
+and `forceRegenerate`. Client-supplied filesystem paths and HTTP audio URLs are
+rejected. Output download supports `lrc`, `srt`, `vtt`, and `json`.
 Stable job statuses are `PENDING`, `QUEUED`, `PROCESSING`, `COMPLETED`,
 `FAILED`, and `CANCELLED`. `COMPLETED` with `outputStatus=NOT_GENERATED` is a
 valid safe-runtime result.
@@ -148,6 +150,12 @@ GET  /api/ai-media/lyrics/jobs/:taskId
 GET  /api/ai-media/lyrics/jobs/:taskId/result
 GET  /api/ai-media/lyrics/jobs/:taskId/outputs/:format
 ```
+
+Media Core submits `media_file_id`, title, requested outputs, profile, and
+`async_mode=true`. Async jobs expose `QUEUED`, `STARTED`/`PROCESSING`,
+`COMPLETED`, or `FAILED`, plus `current_stage`, monotonic `progress`, safe
+`failure_code`, timestamps, route, and artifact paths. Only successful jobs
+report progress `100`.
 
 ## Payment
 

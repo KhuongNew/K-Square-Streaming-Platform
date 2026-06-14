@@ -6,6 +6,7 @@ import logging
 import os
 import shutil
 from dataclasses import replace
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -27,6 +28,7 @@ from fastapi.responses import FileResponse, JSONResponse
 import redis.asyncio as aioredis
 
 from ai_lyric_system.ai_worker.celery_app import celery_app
+from ai_lyric_system.ai_worker.errors import AIJobError
 from ai_lyric_system.ai_worker.tasks import process_audio_task
 from ai_lyric_system.api_server.lyrics_jobs import (
     InMemoryLyricsJobStore,
@@ -74,9 +76,14 @@ from ai_lyric_system.orchestration.lyrics_runtime_services import (
     WhisperTimelineProvider,
 )
 from ai_lyric_system.orchestration.whisper_runtime_factory import (
+    build_faster_whisper_transcribe_func,
     build_whisper_runtime_config_from_settings,
     build_whisper_timeline_provider,
 )
+from ai_lyric_system.orchestration.demucs_whisper_provider import (
+    DemucsWhisperTimelineProvider,
+)
+from ai_lyric_system.database.redis_job_state import RedisJobStateStore
 from ai_lyric_system.orchestration.whisper_runtime_selection import (
     WhisperRuntimeSelectionService,
     WhisperTimelineCandidate,
@@ -91,6 +98,7 @@ lyrics_job_store = InMemoryLyricsJobStore()
 filename_query_policy = FilenameQueryPolicy()
 output_storage = OutputStorage()
 job_metadata_store = LyricsJobMetadataStore()
+redis_job_state_store = RedisJobStateStore()
 external_alignment_service = ExternalLyricsAlignmentService()
 whisper_runtime_selection_service = WhisperRuntimeSelectionService()
 ai_only_transcription_service = AIOnlyTranscriptionService()
@@ -103,7 +111,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-INPUT_DIR = resolve_service_path("input")
+INPUT_DIR = load_settings().input_dir
 INPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 
@@ -139,10 +147,25 @@ def get_job_metadata_store() -> LyricsJobMetadataStore:
     return job_metadata_store
 
 
+def get_redis_job_state_store() -> RedisJobStateStore:
+    return redis_job_state_store
+
+
+@lru_cache(maxsize=1)
 def get_whisper_timeline_provider() -> WhisperTimelineProvider:
-    return build_whisper_timeline_provider(
-        build_whisper_runtime_config_from_settings(load_settings())
+    settings = load_settings()
+    provider = build_whisper_timeline_provider(
+        build_whisper_runtime_config_from_settings(settings),
+        engine_builder=build_faster_whisper_transcribe_func,
     )
+    if settings.enable_demucs:
+        return DemucsWhisperTimelineProvider(
+            provider,
+            temp_root=settings.temp_root,
+            model=settings.demucs_model,
+            device=settings.demucs_device,
+        )
+    return provider
 
 
 def get_external_lyrics_alignment_service() -> ExternalLyricsAlignmentService:
@@ -416,6 +439,22 @@ def _metadata_from_cache_hit(
     )
 
 
+def _metadata_from_redis_state(
+    state: dict[str, Any],
+    metadata_store: LyricsJobMetadataStore,
+) -> LyricsJobMetadata:
+    allowed_fields = LyricsJobMetadata.__dataclass_fields__
+    metadata = LyricsJobMetadata(
+        **{
+            key: value
+            for key, value in state.items()
+            if key in allowed_fields
+        }
+    )
+    metadata_store.save(metadata)
+    return metadata
+
+
 def _status_payload_from_metadata(metadata: LyricsJobMetadata) -> dict[str, Any]:
     confidence_score = None
     if metadata.selected_candidate is not None:
@@ -445,6 +484,10 @@ def _status_payload_from_metadata(metadata: LyricsJobMetadata) -> dict[str, Any]
         "selection_confidence": None,
         "selection_reason": None,
         "error": metadata.error,
+        "failure_code": metadata.failure_code,
+        "started_at": metadata.started_at,
+        "completed_at": metadata.completed_at,
+        "attempt_count": metadata.attempt_count,
         "created_at": metadata.created_at,
         "updated_at": metadata.updated_at,
     }
@@ -478,6 +521,9 @@ def _result_payload_from_metadata(metadata: LyricsJobMetadata) -> dict[str, Any]
         "selected_profile": None,
         "selection_confidence": None,
         "selection_reason": None,
+        "failure_code": metadata.failure_code,
+        "started_at": metadata.started_at,
+        "completed_at": metadata.completed_at,
     }
 
 
@@ -748,6 +794,13 @@ def _apply_ai_only_transcription_if_available(
                 context=context,
             )
         except Exception as exc:
+            if isinstance(exc, AIJobError):
+                raise
+            if load_settings().enable_real_whisper:
+                raise AIJobError(
+                    "TRANSCRIPTION_FAILED",
+                    "Whisper transcription failed",
+                ) from exc
             context.warnings.append(f"AI_ONLY timeline provider failed: {exc}")
             timeline = None
         warnings.extend(context.warnings)
@@ -861,6 +914,7 @@ def _resolve_planning_audio_path(
     *,
     file: UploadFile | None,
     audio_path: str | None,
+    allow_external_path: bool = True,
 ) -> tuple[Path, Path | None]:
     if file is not None:
         safe_filename = Path(file.filename or "upload.bin").name
@@ -871,6 +925,14 @@ def _resolve_planning_audio_path(
 
     if audio_path:
         resolved_audio_path = resolve_service_path(audio_path)
+        if not allow_external_path:
+            try:
+                resolved_audio_path.relative_to(INPUT_DIR.resolve())
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="audio_path is outside the managed AI input directory",
+                ) from exc
         if not resolved_audio_path.exists() or not resolved_audio_path.is_file():
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -904,12 +966,23 @@ def _output_files_for_task(
     task_id: str,
     job_store: InMemoryLyricsJobStore,
     metadata_store: LyricsJobMetadataStore,
+    redis_state_store: RedisJobStateStore | None = None,
 ) -> dict[str, str] | None:
+    if redis_state_store is not None:
+        redis_state = redis_state_store.get(task_id)
+        if redis_state is not None:
+            output_files = redis_state.get("output_files")
+            if isinstance(output_files, dict):
+                return output_files
+
+    metadata = metadata_store.get(task_id)
+    if metadata is not None and metadata.output_files:
+        return metadata.output_files
+
     record = job_store.get(task_id)
     if record is not None:
         return record.output_files
 
-    metadata = metadata_store.get(task_id)
     if metadata is not None:
         return metadata.output_files
     return None
@@ -1138,15 +1211,30 @@ def execute_lyrics_job_payload(
         return job_status_payload(record)
     except Exception as exc:
         logger.exception("Lyrics job task failed")
-        record = store.fail(record.task_id, str(exc))
-        metadata_store.save(_metadata_from_record(record))
+        try:
+            storage.cleanup_job_outputs(record.task_id)
+        except Exception:
+            logger.warning("Could not remove incomplete job outputs", exc_info=True)
+        if isinstance(exc, AIJobError):
+            failure_code = exc.code
+            safe_error = exc.safe_message
+        else:
+            failure_code = "AI_PROCESSING_FAILED"
+            safe_error = "AI lyrics processing failed"
+        record = store.fail(record.task_id, safe_error)
+        metadata_store.save(
+            replace(
+                _metadata_from_record(record),
+                failure_code=failure_code,
+            )
+        )
         _emit_progress(
             progress_emitter,
             task_id=record.task_id,
             stage=ProgressStage.TASK_FAILED,
-            progress=100,
-            message=str(exc),
-            data={"error": str(exc)},
+            progress=99,
+            message=safe_error,
+            data={"error": safe_error, "failure_code": failure_code},
         )
         return job_status_payload(record)
     finally:
@@ -1162,6 +1250,7 @@ def execute_lyrics_job_payload(
 async def create_lyrics_job(
     file: UploadFile | None = File(default=None),
     audio_path: str | None = Form(default=None),
+    media_file_id: int | None = Form(default=None),
     title: str | None = Form(default=None),
     artist: str | None = Form(default=None),
     requested_outputs: str | None = Form(default=None),
@@ -1174,6 +1263,7 @@ async def create_lyrics_job(
     job_store: InMemoryLyricsJobStore = Depends(get_lyrics_job_store),
     storage: OutputStorage = Depends(get_output_storage),
     metadata_store: LyricsJobMetadataStore = Depends(get_job_metadata_store),
+    redis_state_store: RedisJobStateStore = Depends(get_redis_job_state_store),
     timeline_provider: WhisperTimelineProvider = Depends(get_whisper_timeline_provider),
     alignment_service: ExternalLyricsAlignmentService = Depends(get_external_lyrics_alignment_service),
     runtime_selection_service: WhisperRuntimeSelectionService = Depends(get_whisper_runtime_selection_service),
@@ -1184,7 +1274,8 @@ async def create_lyrics_job(
     lyrics_celery_task: Any = Depends(get_lyrics_celery_task),
 ) -> JSONResponse:
     temp_file_path: Path | None = None
-    record = job_store.create_processing()
+    wants_async = async_mode or async_enabled or media_file_id is not None
+    record = job_store.create_processing(queued=wants_async)
     _emit_progress(
         progress_emitter,
         task_id=record.task_id,
@@ -1194,11 +1285,25 @@ async def create_lyrics_job(
     )
 
     try:
-        resolved_audio_path, temp_file_path = _resolve_planning_audio_path(
-            file=file,
-            audio_path=audio_path,
-        )
-        if async_mode or async_enabled:
+        if media_file_id is not None:
+            if file is not None or audio_path:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Provide media_file_id without file or audio_path",
+                )
+            if media_file_id <= 0:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="media_file_id must be a positive integer",
+                )
+            resolved_audio_path = Path(f"media-file-{media_file_id}.audio")
+        else:
+            resolved_audio_path, temp_file_path = _resolve_planning_audio_path(
+                file=file,
+                audio_path=audio_path,
+                allow_external_path=False,
+            )
+        if wants_async:
             query_decision = query_policy.resolve(
                 title=title,
                 artist=artist,
@@ -1208,13 +1313,16 @@ async def create_lyrics_job(
             record.artist = query_decision.artist
             record.query_source = query_decision.source
             record.query_confidence = query_decision.confidence
-            record.audio_sha256 = generate_audio_sha256(resolved_audio_path)
+            if media_file_id is None:
+                record.audio_sha256 = generate_audio_sha256(resolved_audio_path)
             record.request_signature = _build_job_request_signature(
                 requested_outputs=requested_outputs,
                 profile=profile,
                 query_decision=query_decision,
             )
-            metadata_store.save(_metadata_from_record(record))
+            queued_metadata = _metadata_from_record(record)
+            metadata_store.save(queued_metadata)
+            redis_state_store.save(queued_metadata)
             payload = _build_async_lyrics_payload(
                 task_id=record.task_id,
                 audio_path=resolved_audio_path,
@@ -1225,6 +1333,13 @@ async def create_lyrics_job(
                 profile=profile,
                 cache_hit=cache_hit,
             )
+            payload["execution_spec_version"] = 1
+            if media_file_id is not None:
+                payload.pop("audio_path", None)
+                payload["input_source"] = {
+                    "type": "media_core",
+                    "file_id": media_file_id,
+                }
             try:
                 lyrics_celery_task.apply_async(args=[payload], task_id=record.task_id)
             except Exception as exc:
@@ -1235,7 +1350,7 @@ async def create_lyrics_job(
                     progress_emitter,
                     task_id=record.task_id,
                     stage=ProgressStage.TASK_FAILED,
-                    progress=100,
+                    progress=99,
                     message=record.error,
                     data={"error": record.error},
                 )
@@ -1536,7 +1651,12 @@ async def get_lyrics_job_status(
     task_id: str,
     job_store: InMemoryLyricsJobStore = Depends(get_lyrics_job_store),
     metadata_store: LyricsJobMetadataStore = Depends(get_job_metadata_store),
+    redis_state_store: RedisJobStateStore = Depends(get_redis_job_state_store),
 ) -> dict[str, Any]:
+    redis_state = redis_state_store.get(task_id)
+    if redis_state is not None:
+        metadata = _metadata_from_redis_state(redis_state, metadata_store)
+        return _status_payload_from_metadata(metadata)
     record = job_store.get(task_id)
     if record is not None:
         return job_status_payload(record)
@@ -1551,7 +1671,31 @@ async def get_lyrics_job_result(
     task_id: str,
     job_store: InMemoryLyricsJobStore = Depends(get_lyrics_job_store),
     metadata_store: LyricsJobMetadataStore = Depends(get_job_metadata_store),
+    redis_state_store: RedisJobStateStore = Depends(get_redis_job_state_store),
 ) -> dict[str, Any]:
+    redis_state = redis_state_store.get(task_id)
+    if redis_state is not None:
+        metadata = _metadata_from_redis_state(redis_state, metadata_store)
+        if metadata.status == JOB_STATUS_FAILED:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "task_id": metadata.task_id,
+                    "status": metadata.status,
+                    "error": metadata.error,
+                    "failure_code": metadata.failure_code,
+                },
+            )
+        if metadata.status != "COMPLETED":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "task_id": metadata.task_id,
+                    "status": metadata.status,
+                    "error": "Lyrics job result is not ready",
+                },
+            )
+        return _result_payload_from_metadata(metadata)
     record = job_store.get(task_id)
     if record is None:
         metadata = metadata_store.get(task_id)
@@ -1624,6 +1768,7 @@ async def get_lyrics_job_output_file(
     output_format: str,
     job_store: InMemoryLyricsJobStore = Depends(get_lyrics_job_store),
     metadata_store: LyricsJobMetadataStore = Depends(get_job_metadata_store),
+    redis_state_store: RedisJobStateStore = Depends(get_redis_job_state_store),
     storage: OutputStorage = Depends(get_output_storage),
 ) -> FileResponse:
     normalized_format = output_format.strip().lower()
@@ -1637,6 +1782,7 @@ async def get_lyrics_job_output_file(
         task_id=task_id,
         job_store=job_store,
         metadata_store=metadata_store,
+        redis_state_store=redis_state_store,
     )
     if output_files is None:
         raise _job_not_found(task_id)

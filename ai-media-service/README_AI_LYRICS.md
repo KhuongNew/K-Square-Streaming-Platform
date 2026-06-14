@@ -30,9 +30,14 @@ with sufficient confidence, DIRECT_LRC formatted outputs.
 Creates a lightweight lyrics job. By default this runs synchronously in-process
 and returns `202` after the current lightweight job work is complete.
 
-When `async_mode=true` is sent or `ENABLE_LYRICS_ASYNC=true` is configured, the
-endpoint enqueues the dedicated Celery lyrics task and returns quickly with
-`status=PROCESSING`.
+When `async_mode=true`, `ENABLE_LYRICS_ASYNC=true`, or a trusted
+`media_file_id` is supplied, the endpoint enqueues
+`ai_media.process_lyrics_job` and returns quickly with `status=QUEUED`.
+
+`media_file_id` is the normal Media Core integration contract. The worker
+fetches that file through Media Core's private internal source endpoint using
+`AI_MEDIA_INTERNAL_SECRET`. Media Core streams through its storage provider, so
+the same contract works for local files and private MinIO objects.
 
 ### `GET /api/ai-media/lyrics/jobs/{task_id}`
 
@@ -133,6 +138,9 @@ continues.
 Common stages include:
 
 - `task_created`
+- `queued`
+- `started`
+- `fetching_input`
 - `cache_check_started`
 - `cache_hit`
 - `cache_miss`
@@ -150,6 +158,9 @@ Common stages include:
 - `subtitle_done`
 - `task_failed`
 
+Progress is monotonic. Failed jobs stop at at most `99`; only a completed job
+reports `100`.
+
 Progress payloads should contain small JSON-safe metadata only, not full lyrics
 or subtitle bodies.
 
@@ -160,6 +171,18 @@ Defaults are conservative.
 | Variable | Default | Notes |
 | --- | --- | --- |
 | `ENABLE_LYRICS_ASYNC` | `false` | Enqueue new lyrics jobs to Celery when true. |
+| `CELERY_BROKER_URL` | Redis DB 0 | Celery broker. |
+| `CELERY_RESULT_BACKEND` | Redis DB 1 | Temporary Celery result metadata. |
+| `AI_DEVICE` | `auto` | `auto`, `cpu`, or `cuda`. |
+| `AI_WORKER_CONCURRENCY` | `1` | Keep at one for the GPU worker. |
+| `AI_JOB_SOFT_TIME_LIMIT` | `3300` | Soft task time limit in seconds. |
+| `AI_JOB_HARD_TIME_LIMIT` | `3600` | Hard task time limit in seconds. |
+| `AI_MAX_AUDIO_BYTES` | `104857600` | Maximum acquired input size. |
+| `AI_MAX_AUDIO_DURATION_SECONDS` | `1800` | Maximum probed duration. |
+| `AI_TEMP_ROOT` | managed input temp | Staged input and Demucs work. |
+| `MEDIA_CORE_INTERNAL_URL` | `http://localhost:4002` | Host worker Media Core URL. |
+| `AI_MEDIA_INTERNAL_SECRET` | unset | Must match Media Core. |
+| `AI_MOCK_PROCESSING_ENABLED` | `false` | Explicit contract-smoke artifacts; never enable for normal processing. |
 | `ENABLE_REAL_WHISPER` | `false` | Allows config construction only; real provider still needs explicit engine wiring. |
 | `WHISPER_MODEL` | `medium` | Manual/runtime Whisper model name. |
 | `WHISPER_DEVICE` | `auto` | Manual/runtime Whisper device. |
@@ -220,18 +243,23 @@ Docker settings are documented in `.env.docker.example`. Compose uses:
 REDIS_URL=redis://redis:6379/0
 AI_MEDIA_INPUT_DIR=/app/input
 AI_MEDIA_OUTPUT_DIR=/app/outputs
+AI_MEDIA_OUTPUT_HOST_PATH=./ai-media-service/outputs
 AI_MEDIA_MODELS_DIR=/app/cache/models
 AI_MEDIA_DATABASE_PATH=/app/cache/local_transcripts.db
 ENABLE_REAL_WHISPER=false
 ENABLE_DEMUCS=false
-ENABLE_LYRICS_ASYNC=false
+ENABLE_LYRICS_ASYNC=true
 ```
 
-Inputs, outputs, and cache/SQLite metadata persist in named Docker volumes.
-The media-core upload volume is additionally mounted read-only at
-`/media-core-uploads`. A media-core request can therefore pass an `audio_path`
-such as `/media-core-uploads/audio/<generated-file-name>` without relying on a
-host Windows path. The AI service never writes to that shared upload mount.
+Inputs and cache/SQLite metadata persist in named Docker volumes. Outputs use
+the configurable host bind mount `AI_MEDIA_OUTPUT_HOST_PATH`, safely defaulting
+to `./ai-media-service/outputs`. Compose maps that directory to `/app/outputs`.
+The Windows worker started from `ai-media-service` uses
+`AI_MEDIA_OUTPUT_DIR=outputs`, so the API and worker share the same physical
+artifact directory. Do not point the two settings at different host folders.
+Media Core supplies `media_file_id`; the worker fetches the private internal
+Media Core stream using the shared internal secret. Local and MinIO-backed
+media therefore use the same contract.
 Whisper and Demucs model weights are not downloaded during image build. Any
 explicit runtime download is stored in the cache volume.
 
@@ -240,9 +268,7 @@ PyTorch and Demucs dependencies even while those processing paths are
 disabled.
 
 This profile does not configure GPU access. Demucs and real Whisper remain
-disabled by default, matching the existing safety behavior. A separate Celery
-worker container is deferred because synchronous lightweight API jobs are the
-current default; the existing manual worker command remains documented below.
+disabled in the container. The Windows host worker is the primary GPU path.
 
 To connect Docker media-core-service to this container:
 
@@ -251,7 +277,7 @@ $env:AI_MEDIA_INTEGRATION_ENABLED = "true"
 docker compose --profile ai up -d --build
 ```
 
-Compose already supplies the internal AI URL and shared upload mount. Real
+Compose already supplies the internal AI URL and source secret. Real
 Whisper and Demucs remain disabled, so a valid contract smoke job may complete
 with `output_status=NOT_GENERATED` and a warning instead of artifacts.
 
@@ -271,21 +297,63 @@ cd .\ai-media-service
 .\.venv\Scripts\python.exe -m uvicorn ai_lyric_system.api_server.main_api:app --reload --port 8000
 ```
 
-### Start Celery Worker For Async Lyrics Jobs
+### Primary Windows RTX 4050 Worker
 
-Requires the broker already used by the project, for example Redis configured
-with `REDIS_URL`.
+Start Redis and activate the existing environment:
 
 ```powershell
+docker compose --profile ai up -d redis
 cd .\ai-media-service
-.\.venv\Scripts\celery.exe -A ai_lyric_system.ai_worker.celery_app worker --loglevel=info --pool=solo
+.\.venv\Scripts\Activate.ps1
+python -m ai_lyric_system.hardware.gpu_diagnostics
 ```
 
-Enable async jobs only where intended:
+The preflight must report `cuda_available: true`. Configure the host worker
+locally; do not commit these values:
 
 ```powershell
+$env:CELERY_BROKER_URL = "redis://localhost:6379/0"
+$env:CELERY_RESULT_BACKEND = "redis://localhost:6379/1"
+$env:REDIS_URL = "redis://localhost:6379/0"
+$env:MEDIA_CORE_INTERNAL_URL = "http://localhost:4002"
+$env:AI_MEDIA_INTERNAL_SECRET = "<same local secret as media-core>"
 $env:ENABLE_LYRICS_ASYNC = "true"
+$env:ENABLE_REAL_WHISPER = "true"
+$env:AI_DEVICE = "cuda"
+$env:WHISPER_MODEL = "medium"
+$env:WHISPER_COMPUTE_TYPE = "float16"
+$env:ENABLE_DEMUCS = "false"
 ```
+
+The Docker API and Windows worker intentionally use separate SQLite files.
+Every Celery message contains a versioned execution specification with the
+task ID, Media Core file ID, requested outputs, profile, and query metadata.
+Redis carries cross-runtime status, monotonic progress, failure and artifact
+metadata, plus the duplicate-execution lock. API polling mirrors Redis state
+into the API container's local SQLite record.
+
+The API may still be run locally for debugging:
+
+```powershell
+python -m uvicorn ai_lyric_system.api_server.main_api:app --host 0.0.0.0 --port 8000
+```
+
+Run the Windows-safe worker in another activated terminal:
+
+```powershell
+celery -A ai_lyric_system.ai_worker.celery_app:celery_app worker --loglevel=info --pool=solo --concurrency=1
+```
+
+Celery uses late acknowledgement, worker-lost rejection, prefetch `1`, two
+retries for transient Media Core failures, and no retry for deterministic input
+errors. Completed/running jobs are protected from duplicate execution.
+Temporary inputs and Demucs work are removed after success/failure. Artifacts
+are written atomically and incomplete output directories are removed.
+
+For a short CPU/Celery contract smoke without model downloads, explicitly set
+`AI_MOCK_PROCESSING_ENABLED=true`. The input is still fetched, size-limited,
+and probed before deterministic non-production artifacts are written. This
+mode is disabled by default and must not be used as real transcription.
 
 ### Focused Backend Tests
 

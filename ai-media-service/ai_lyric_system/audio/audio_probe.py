@@ -12,6 +12,8 @@ class AudioProbeResult:
     sample_rate: int | None
     channels: int | None
     codec: str | None
+    codec_type: str | None = None
+    format_name: str | None = None
 
 
 def _stream_duration_seconds(stream: object) -> float | None:
@@ -37,4 +39,6 @@ def probe_audio(audio_path: Path) -> AudioProbeResult:
             sample_rate=getattr(codec_context, "sample_rate", None),
             channels=getattr(codec_context, "channels", None),
             codec=getattr(codec_context, "name", None),
+            codec_type=getattr(stream, "type", None),
+            format_name=getattr(getattr(container, "format", None), "name", None),
         )

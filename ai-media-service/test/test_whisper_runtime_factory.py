@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import builtins
 import sys
+from types import SimpleNamespace
 from pathlib import Path
+
+import pytest
 
 
 SERVICE_ROOT = Path(__file__).resolve().parents[1]
@@ -13,6 +16,7 @@ from ai_lyric_system.orchestration.lyrics_runtime_services import (  # noqa: E40
     TimelineProviderContext,
     UnavailableWhisperTimelineProvider,
 )
+from ai_lyric_system.ai_worker.errors import AIJobError  # noqa: E402
 from ai_lyric_system.orchestration.whisper_runtime_factory import (  # noqa: E402
     ConfiguredUnavailableWhisperTimelineProvider,
     WhisperRuntimeConfig,
@@ -143,7 +147,7 @@ def test_enabled_config_without_builder_returns_controlled_unavailable_provider(
     ]
 
 
-def test_builder_error_returns_controlled_unavailable_provider(tmp_path: Path) -> None:
+def test_builder_error_is_deferred_until_first_transcription(tmp_path: Path) -> None:
     audio_path = make_audio(tmp_path)
 
     def failing_builder(config: WhisperRuntimeConfig):
@@ -155,13 +159,10 @@ def test_builder_error_returns_controlled_unavailable_provider(tmp_path: Path) -
     )
     context = TimelineProviderContext()
 
-    timeline = provider.get_timeline(audio_path, task_id="task-1", context=context)
+    with pytest.raises(RuntimeError, match="model unavailable"):
+        provider.get_timeline(audio_path, task_id="task-1", context=context)
 
-    assert isinstance(provider, ConfiguredUnavailableWhisperTimelineProvider)
-    assert timeline is None
-    assert context.warnings == [
-        "Whisper runtime engine builder failed: model unavailable"
-    ]
+    assert isinstance(provider, EngineWhisperTimelineProvider)
 
 
 def test_factory_import_and_default_build_do_not_import_faster_whisper(monkeypatch) -> None:
@@ -194,8 +195,9 @@ def test_real_builder_import_is_lazy_and_controlled(monkeypatch) -> None:
 
     try:
         build_faster_whisper_transcribe_func(WhisperRuntimeConfig(enabled=True))
-    except RuntimeError as exc:
-        assert "Could not import faster_whisper" in str(exc)
+    except AIJobError as exc:
+        assert exc.code == "MODEL_LOAD_FAILED"
+        assert "Faster-Whisper runtime is not available" in str(exc)
     else:
         raise AssertionError("expected controlled RuntimeError")
 
@@ -220,3 +222,20 @@ def test_unknown_profile_fails_before_faster_whisper_import(monkeypatch) -> None
         raise AssertionError("expected controlled ValueError")
 
     assert "faster_whisper" not in imports
+
+
+def test_cuda_request_fails_before_model_load_when_pytorch_cuda_is_unavailable(
+    monkeypatch,
+) -> None:
+    monkeypatch.setitem(
+        sys.modules,
+        "torch",
+        SimpleNamespace(cuda=SimpleNamespace(is_available=lambda: False)),
+    )
+
+    with pytest.raises(AIJobError) as error:
+        build_faster_whisper_transcribe_func(
+            WhisperRuntimeConfig(enabled=True, device="cuda")
+        )
+
+    assert error.value.code == "CUDA_UNAVAILABLE"

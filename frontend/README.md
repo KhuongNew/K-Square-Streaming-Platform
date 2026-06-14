@@ -10,7 +10,7 @@ media metadata, and payment workflows. All backend requests go through
 - Browse and filter public media records.
 - View media details, AI processing jobs, lyrics metadata, and subtitle metadata.
 - Upload, list, download, and delete local media files from media detail.
-- Start and synchronize development AI lyrics jobs using a filesystem `audioPath`.
+- Start and synchronize AI lyrics jobs using an active uploaded Media Core audio file.
 - Browse plans, use authenticated MOCK or VNPay Sandbox checkout, and inspect
   the signed-in user's subscription.
 - Search indexed media by title, artist, album, or genre.
@@ -88,8 +88,11 @@ npm run dev
 ```
 
 Open `http://localhost:5173`, register or log in, browse `/media`, and open a media item.
-The AI form is development-only. Its `audioPath` must be a filesystem path visible to
-`ai-media-service`; HTTP upload and download are not implemented.
+The AI form submits the selected active uploaded file as `mediaFileId` through
+API Gateway. One active audio file is selected automatically; multiple files
+use a selector. Job status is polled through Media Core and completed artifacts
+are downloaded through Media Core. The browser never submits filesystem paths
+or calls `ai-media-service` directly.
 
 For the mock payment flow:
 
