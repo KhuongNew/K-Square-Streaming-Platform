@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -13,7 +14,12 @@ if str(SERVICE_ROOT) not in sys.path:
 from ai_lyric_system.alignment.whisper_normalizer import NormalizedWhisperWord  # noqa: E402
 from ai_lyric_system.alignment.whisper_result_adapter import WhisperWordTimeline  # noqa: E402
 from ai_lyric_system.api_server import main_api  # noqa: E402
-from ai_lyric_system.api_server.lyrics_jobs import InMemoryLyricsJobStore  # noqa: E402
+from ai_lyric_system.api_server.lyrics_jobs import (  # noqa: E402
+    InMemoryLyricsJobStore,
+    LyricsJobRecord,
+)
+from ai_lyric_system.ai_worker.input_acquisition import AcquiredInput  # noqa: E402
+from ai_lyric_system.ai_worker.job_runner import run_lyrics_job  # noqa: E402
 from ai_lyric_system.api_server.main_api import (  # noqa: E402
     app,
     execute_lyrics_job_payload,
@@ -71,13 +77,28 @@ class FakeTimelineProvider:
 class FakeRedisStateStore:
     def __init__(self) -> None:
         self.saved = []
+        self.values = {}
+        self.claimed = set()
 
     def save(self, metadata):
         self.saved.append(metadata)
+        self.values[metadata.task_id] = vars(metadata).copy()
         return True
 
     def get(self, task_id):
-        return None
+        return self.values.get(task_id)
+
+    def claim_execution(self, task_id):
+        state = self.get(task_id)
+        if state and state.get("status") == "COMPLETED":
+            return "completed"
+        if task_id in self.claimed:
+            return "running"
+        self.claimed.add(task_id)
+        return "claimed"
+
+    def release_execution(self, task_id):
+        self.claimed.discard(task_id)
 
 
 def timeline(words: list[tuple[str, float, float]]) -> WhisperWordTimeline:
@@ -179,6 +200,7 @@ def test_async_enqueue_path_returns_task_id_without_running_planner(monkeypatch,
     assert len(fake_task.calls) == 1
     assert fake_task.calls[0]["task_id"] == payload["task_id"]
     task_payload = fake_task.calls[0]["args"][0]
+    assert task_payload["execution_spec_version"] == 1
     assert task_payload["task_id"] == payload["task_id"]
     assert task_payload["cleanup_audio"] is True
     assert metadata_store.get(payload["task_id"]) is not None
@@ -269,9 +291,92 @@ def test_media_file_id_enqueues_storage_agnostic_source_without_audio_path(
     assert response.status_code == 202
     assert response.json()["status"] == "QUEUED"
     task_payload = fake_task.calls[0]["args"][0]
+    assert task_payload["execution_spec_version"] == 1
     assert "audio_path" not in task_payload
     assert task_payload["input_source"] == {"type": "media_core", "file_id": 42}
     assert redis_state.saved[0].status == "QUEUED"
+
+
+def test_api_dispatch_executes_with_separate_worker_sqlite(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    fake_task = FakeCeleryTask()
+    shared_state = FakeRedisStateStore()
+    api_store = LyricsJobMetadataStore(tmp_path / "api.db")
+    worker_store = LyricsJobMetadataStore(tmp_path / "worker.db")
+    app.dependency_overrides[get_lyrics_planning_service] = lambda: FakePlanner()
+    app.dependency_overrides[get_lyrics_job_store] = lambda: InMemoryLyricsJobStore()
+    app.dependency_overrides[get_output_storage] = lambda: OutputStorage(tmp_path / "outputs")
+    app.dependency_overrides[get_job_metadata_store] = lambda: api_store
+    app.dependency_overrides[get_redis_job_state_store] = lambda: shared_state
+    app.dependency_overrides[get_lyrics_celery_task] = lambda: fake_task
+
+    try:
+        response = TestClient(app).post(
+            "/api/ai-media/lyrics/jobs",
+            data={
+                "media_file_id": "42",
+                "title": "Cross runtime",
+                "requested_outputs": "lrc,json",
+            },
+        )
+    finally:
+        clear_overrides()
+
+    task_id = response.json()["task_id"]
+    dispatched = fake_task.calls[0]["args"][0]
+    audio = tmp_path / "input.wav"
+    audio.write_bytes(b"audio")
+
+    class Acquirer:
+        def acquire(self, payload):
+            assert payload["input_source"] == {"type": "media_core", "file_id": 42}
+            return AcquiredInput(audio, True, "media_core")
+
+    monkeypatch.setattr(
+        "ai_lyric_system.ai_worker.job_runner.validate_audio_input",
+        lambda path, settings: type(
+            "Probe",
+            (),
+            {"duration_seconds": 1.0, "codec": "pcm_s16le"},
+        )(),
+    )
+    settings = replace(
+        load_settings(),
+        output_dir=tmp_path / "outputs",
+        temp_root=tmp_path / "temp",
+        mock_processing_enabled=True,
+    )
+
+    assert response.status_code == 202
+    assert api_store.get(task_id) is not None
+    assert worker_store.get(task_id) is None
+    result = run_lyrics_job(
+        dispatched,
+        settings=settings,
+        metadata_store=worker_store,
+        state_store=shared_state,
+        acquirer=Acquirer(),
+    )
+
+    assert result["status"] == "COMPLETED"
+    assert worker_store.get(task_id).status == "COMPLETED"
+    assert shared_state.get(task_id)["status"] == "COMPLETED"
+
+    app.dependency_overrides[get_lyrics_job_store] = lambda: InMemoryLyricsJobStore()
+    app.dependency_overrides[get_job_metadata_store] = lambda: api_store
+    app.dependency_overrides[get_redis_job_state_store] = lambda: shared_state
+    try:
+        status_response = TestClient(app).get(
+            f"/api/ai-media/lyrics/jobs/{task_id}"
+        )
+    finally:
+        clear_overrides()
+
+    assert status_response.status_code == 200
+    assert status_response.json()["status"] == "COMPLETED"
+    assert api_store.get(task_id).status == "COMPLETED"
 
 
 def test_async_enqueue_failure_returns_controlled_error(monkeypatch, tmp_path: Path) -> None:
@@ -401,6 +506,49 @@ def test_status_result_and_download_work_from_sqlite_after_worker_completion(tmp
     assert result_response.json()["output_files"] == {"lrc": "outputs/worker-download/result.lrc"}
     assert download_response.status_code == 200
     assert "Hello" in download_response.text
+
+
+def test_download_prefers_redis_artifacts_over_stale_api_memory(tmp_path: Path) -> None:
+    task_id = "fa1e1fb865724800802a40dce652ce3e"
+    output_dir = tmp_path / "outputs"
+    artifact_dir = output_dir / task_id
+    artifact_dir.mkdir(parents=True)
+    (artifact_dir / "result.json").write_text('{"ok": true}', encoding="utf-8")
+
+    job_store = InMemoryLyricsJobStore()
+    job_store._jobs[task_id] = LyricsJobRecord(
+        task_id=task_id,
+        status="QUEUED",
+        progress=0,
+        current_stage="queued",
+        output_files={},
+    )
+    redis_state = FakeRedisStateStore()
+    redis_state.values[task_id] = {
+        "task_id": task_id,
+        "status": "COMPLETED",
+        "progress": 100,
+        "current_stage": "subtitle_done",
+        "output_files": {
+            "json": f"outputs/{task_id}/result.json",
+        },
+    }
+    app.dependency_overrides[get_lyrics_job_store] = lambda: job_store
+    app.dependency_overrides[get_job_metadata_store] = lambda: LyricsJobMetadataStore(
+        tmp_path / "api.db"
+    )
+    app.dependency_overrides[get_redis_job_state_store] = lambda: redis_state
+    app.dependency_overrides[get_output_storage] = lambda: OutputStorage(output_dir)
+    try:
+        response = TestClient(app).get(
+            f"/api/ai-media/lyrics/jobs/{task_id}/outputs/json"
+        )
+    finally:
+        clear_overrides()
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+    assert "result.json" in response.headers["content-disposition"]
 
 
 def test_sync_fallback_still_works(monkeypatch, tmp_path: Path) -> None:

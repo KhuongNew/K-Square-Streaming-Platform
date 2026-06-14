@@ -17,6 +17,8 @@ function errorHandler(error, req, res, next) {
     'AI_MEDIA_INVALID_RESPONSE',
     'AI_MEDIA_TIMEOUT',
     'AI_MEDIA_UNAVAILABLE',
+    'AI_ARTIFACT_NOT_FOUND',
+    'AI_OUTPUT_UNAVAILABLE',
     'STORAGE_UNAVAILABLE'
   ]);
   let message = statusCode >= 500 && !safeOperationalCodes.has(code)

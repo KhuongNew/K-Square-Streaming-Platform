@@ -130,10 +130,12 @@ POST /api/media/:id/lyrics/generate
 GET  /api/media/:id/ai-jobs
 GET  /api/media/:id/ai-jobs/:jobId
 GET  /api/media/:id/ai-jobs/:jobId/sync
+GET  /api/media/:id/ai-jobs/:jobId/outputs/:format
 ```
 
-Generate accepts optional `mediaFileId`, `audioPath`, `sourcePreference`,
-`outputFormats`, and `forceRegenerate`. HTTP audio URLs are unsupported.
+Generate accepts `mediaFileId`, optional `sourcePreference`, `outputFormats`,
+and `forceRegenerate`. Client-supplied filesystem paths and HTTP audio URLs are
+rejected. Output download supports `lrc`, `srt`, `vtt`, and `json`.
 Stable job statuses are `PENDING`, `QUEUED`, `PROCESSING`, `COMPLETED`,
 `FAILED`, and `CANCELLED`. `COMPLETED` with `outputStatus=NOT_GENERATED` is a
 valid safe-runtime result.

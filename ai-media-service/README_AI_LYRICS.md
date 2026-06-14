@@ -325,7 +325,14 @@ $env:WHISPER_COMPUTE_TYPE = "float16"
 $env:ENABLE_DEMUCS = "false"
 ```
 
-Run the API locally when API and worker must share SQLite and artifacts:
+The Docker API and Windows worker intentionally use separate SQLite files.
+Every Celery message contains a versioned execution specification with the
+task ID, Media Core file ID, requested outputs, profile, and query metadata.
+Redis carries cross-runtime status, monotonic progress, failure and artifact
+metadata, plus the duplicate-execution lock. API polling mirrors Redis state
+into the API container's local SQLite record.
+
+The API may still be run locally for debugging:
 
 ```powershell
 python -m uvicorn ai_lyric_system.api_server.main_api:app --host 0.0.0.0 --port 8000

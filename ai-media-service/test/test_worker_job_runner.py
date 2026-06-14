@@ -38,6 +38,41 @@ class FailingAcquirer:
         raise AIJobError("INPUT_NOT_FOUND", "Audio source was not found")
 
 
+class FakeSharedState:
+    def __init__(self) -> None:
+        self.values = {}
+        self.claimed = set()
+
+    def save(self, metadata):
+        self.values[metadata.task_id] = vars(metadata).copy()
+        return True
+
+    def get(self, task_id):
+        return self.values.get(task_id)
+
+    def claim_execution(self, task_id):
+        state = self.get(task_id)
+        if state and state.get("status") == "COMPLETED":
+            return "completed"
+        if task_id in self.claimed:
+            return "running"
+        self.claimed.add(task_id)
+        return "claimed"
+
+    def release_execution(self, task_id):
+        self.claimed.discard(task_id)
+
+
+def execution_payload(task_id: str = "job-1") -> dict:
+    return {
+        "execution_spec_version": 1,
+        "task_id": task_id,
+        "input_source": {"type": "media_core", "file_id": 42},
+        "requested_outputs": "lrc,json",
+        "profile": "quality",
+    }
+
+
 def make_store(tmp_path: Path, task_id: str = "job-1") -> LyricsJobMetadataStore:
     store = LyricsJobMetadataStore(tmp_path / "jobs.db")
     store.save(LyricsJobMetadata(task_id=task_id, status="QUEUED"))
@@ -69,7 +104,7 @@ def test_runner_persists_monotonic_progress_and_cleans_temporary_input(
         return {"task_id": "job-1", "status": "COMPLETED", "progress": 100}
 
     result = run_lyrics_job(
-        {"task_id": "job-1"},
+        execution_payload(),
         settings=replace(load_settings(), temp_root=tmp_path),
         metadata_store=store,
         acquirer=FakeAcquirer(audio),
@@ -95,7 +130,7 @@ def test_runner_skips_completed_duplicate(monkeypatch, tmp_path: Path) -> None:
     acquirer = FakeAcquirer(tmp_path / "unused")
 
     result = run_lyrics_job(
-        {"task_id": "job-1"},
+        execution_payload(),
         metadata_store=store,
         acquirer=acquirer,
         execute_job=lambda *args, **kwargs: pytest.fail("must not execute"),
@@ -110,7 +145,7 @@ def test_runner_persists_safe_failure_code(tmp_path: Path) -> None:
 
     with pytest.raises(AIJobError):
         run_lyrics_job(
-            {"task_id": "job-1"},
+            execution_payload(),
             metadata_store=store,
             acquirer=FailingAcquirer(),
         )
@@ -139,7 +174,12 @@ def test_audio_validation_rejects_unsupported_and_overlong_audio(
         lambda path: type(
             "Probe",
             (),
-            {"duration_seconds": 11.0, "codec": "mp3"},
+            {
+                "duration_seconds": 11.0,
+                "codec": "mp3",
+                "codec_type": "audio",
+                "format_name": "mp3",
+            },
         )(),
     )
 
@@ -153,12 +193,17 @@ def test_audio_validation_rejects_unsupported_and_overlong_audio(
         lambda path: type(
             "Probe",
             (),
-            {"duration_seconds": 1.0, "codec": "exe"},
+            {
+                "duration_seconds": 1.0,
+                "codec": "exe",
+                "codec_type": "audio",
+                "format_name": "data",
+            },
         )(),
     )
     with pytest.raises(AIJobError) as error:
         audio_validation.validate_audio_input(audio, settings)
-    assert error.value.code == "UNSUPPORTED_AUDIO"
+    assert error.value.code == "AUDIO_UNSUPPORTED"
 
 
 def test_contract_smoke_mode_persists_requested_artifacts(
@@ -184,7 +229,7 @@ def test_contract_smoke_mode_persists_requested_artifacts(
     )
 
     result = run_lyrics_job(
-        {"task_id": "smoke-job", "requested_outputs": "lrc,json"},
+        execution_payload("smoke-job"),
         settings=settings,
         metadata_store=store,
         acquirer=FakeAcquirer(audio),
@@ -194,3 +239,73 @@ def test_contract_smoke_mode_persists_requested_artifacts(
     assert set(result["output_files"]) == {"lrc", "json"}
     assert (tmp_path / "outputs" / "smoke-job" / "result.lrc").is_file()
     assert not audio.exists()
+
+
+def test_worker_seeds_separate_sqlite_from_execution_spec_and_shared_state(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    task_id = "cross-runtime-job"
+    api_store = LyricsJobMetadataStore(tmp_path / "api.db")
+    worker_store = LyricsJobMetadataStore(tmp_path / "worker.db")
+    shared_state = FakeSharedState()
+    api_metadata = LyricsJobMetadata(
+        task_id=task_id,
+        status="QUEUED",
+        title="Stored song",
+    )
+    api_store.save(api_metadata)
+    shared_state.save(api_metadata)
+    audio = tmp_path / "input.wav"
+    audio.write_bytes(b"audio")
+    settings = replace(
+        load_settings(),
+        temp_root=tmp_path,
+        output_dir=tmp_path / "outputs",
+        mock_processing_enabled=True,
+    )
+    monkeypatch.setattr(
+        "ai_lyric_system.ai_worker.job_runner.validate_audio_input",
+        lambda path, settings: type(
+            "Probe",
+            (),
+            {"duration_seconds": 1.0, "codec": "pcm_s16le"},
+        )(),
+    )
+
+    assert worker_store.get(task_id) is None
+    result = run_lyrics_job(
+        execution_payload(task_id),
+        settings=settings,
+        metadata_store=worker_store,
+        state_store=shared_state,
+        acquirer=FakeAcquirer(audio),
+    )
+
+    assert result["status"] == "COMPLETED"
+    assert worker_store.get(task_id).status == "COMPLETED"
+    assert api_store.get(task_id).status == "QUEUED"
+    assert shared_state.get(task_id)["status"] == "COMPLETED"
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"task_id": "missing-source", "requested_outputs": "lrc"},
+        {
+            "task_id": "bad-output",
+            "input_source": {"type": "media_core", "file_id": 42},
+            "requested_outputs": "exe",
+        },
+        {
+            "task_id": "bad-file",
+            "input_source": {"type": "media_core", "file_id": 0},
+            "requested_outputs": "lrc",
+        },
+    ],
+)
+def test_runner_rejects_missing_or_malformed_execution_spec(payload) -> None:
+    with pytest.raises(AIJobError) as error:
+        run_lyrics_job(payload)
+
+    assert error.value.code == "EXECUTION_SPEC_INVALID"

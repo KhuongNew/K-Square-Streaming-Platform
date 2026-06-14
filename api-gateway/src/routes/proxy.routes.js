@@ -136,6 +136,7 @@ router.post('/api/media/:id/lyrics/generate', ...requireAdmin);
 router.get('/api/media/:id/ai-jobs', ...requireAdmin);
 router.get('/api/media/:id/ai-jobs/:jobId', ...requireAdmin);
 router.get('/api/media/:id/ai-jobs/:jobId/sync', ...requireAdmin);
+router.get('/api/media/:id/ai-jobs/:jobId/outputs/:format', ...requireAdmin);
 
 router.get('/api/media/:id/playback', optionalAuth);
 router.get('/api/media/:id/stream', optionalAuth);

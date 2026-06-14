@@ -19,6 +19,7 @@ class RedisJobStateStore:
         settings: ServiceSettings | None = None,
     ) -> None:
         settings = settings or load_settings()
+        self.execution_lock_seconds = max(60, settings.job_hard_time_limit + 300)
         self.client = client or redis.Redis.from_url(
             settings.redis_url,
             decode_responses=True,
@@ -52,6 +53,31 @@ class RedisJobStateStore:
             return None
         return value if isinstance(value, dict) else None
 
+    def claim_execution(self, task_id: str) -> str:
+        state = self.get(task_id)
+        if state is not None and state.get("status") == "COMPLETED":
+            return "completed"
+        try:
+            claimed = self.client.set(
+                self._execution_key(task_id),
+                "1",
+                nx=True,
+                ex=self.execution_lock_seconds,
+            )
+        except Exception:
+            return "unavailable"
+        return "claimed" if claimed else "running"
+
+    def release_execution(self, task_id: str) -> None:
+        try:
+            self.client.delete(self._execution_key(task_id))
+        except Exception:
+            pass
+
     @staticmethod
     def _key(task_id: str) -> str:
         return f"ai:lyrics:job:{task_id}"
+
+    @staticmethod
+    def _execution_key(task_id: str) -> str:
+        return f"ai:lyrics:execution:{task_id}"

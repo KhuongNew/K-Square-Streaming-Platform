@@ -9,7 +9,7 @@ from redis.retry import Retry
 from ai_lyric_system.ai_worker.errors import AIJobError, TransientAIJobError
 from ai_lyric_system.ai_worker.job_runner import run_lyrics_job
 from ai_lyric_system.config.settings import load_settings
-from ai_lyric_system.database.job_metadata import LyricsJobMetadataStore
+from ai_lyric_system.database.job_metadata import LyricsJobMetadata, LyricsJobMetadataStore
 from ai_lyric_system.database.redis_job_state import RedisJobStateStore
 from ai_lyric_system.progress.redis_emitter import RedisProgressEmitter
 
@@ -23,7 +23,7 @@ from .celery_app import celery_app
     default_retry_delay=10,
 )
 def process_lyrics_job_task(self: Any, payload: dict[str, Any]) -> dict[str, Any]:
-    payload = dict(payload)
+    payload = dict(payload) if isinstance(payload, dict) else {}
     payload.setdefault("task_id", self.request.id)
     settings = load_settings()
     publisher = redis.Redis.from_url(
@@ -80,6 +80,12 @@ def process_lyrics_job_task(self: Any, payload: dict[str, Any]) -> dict[str, Any
             state_store.save(metadata)
         raise self.retry(exc=exc, countdown=min(60, 10 * (2 ** self.request.retries)))
     except AIJobError as exc:
+        _persist_failure(
+            metadata_store,
+            state_store,
+            payload["task_id"],
+            exc,
+        )
         return {
             "task_id": payload["task_id"],
             "status": "FAILED",
@@ -87,3 +93,24 @@ def process_lyrics_job_task(self: Any, payload: dict[str, Any]) -> dict[str, Any
             "failure_code": exc.code,
             "error": exc.safe_message,
         }
+
+
+def _persist_failure(
+    metadata_store: LyricsJobMetadataStore,
+    state_store: RedisJobStateStore,
+    task_id: str,
+    error: AIJobError,
+) -> None:
+    if metadata_store.get(task_id) is None:
+        metadata_store.save(LyricsJobMetadata(task_id=task_id, status="QUEUED"))
+    metadata_store.update_progress(
+        task_id,
+        status="FAILED",
+        stage="task_failed",
+        progress=99,
+        error=error.safe_message,
+        failure_code=error.code,
+    )
+    metadata = metadata_store.get(task_id)
+    if metadata is not None:
+        state_store.save(metadata)

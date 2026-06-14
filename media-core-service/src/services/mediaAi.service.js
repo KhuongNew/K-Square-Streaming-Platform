@@ -20,6 +20,7 @@ const AI_ROUTES = new Set([
   'ALIGN_EXTERNAL_LYRICS',
   'AI_ONLY'
 ]);
+const OUTPUT_FORMATS = new Set(['lrc', 'srt', 'vtt', 'json']);
 
 function createHttpError(statusCode, message, code, details) {
   const error = new Error(message);
@@ -364,6 +365,35 @@ async function syncJob(id, localJobId) {
   return aiResult(await mediaAiRepository.findJobById(jobId), metadata);
 }
 
+async function getJobOutput(id, localJobId, requestedFormat) {
+  const mediaId = validateMediaId(id);
+  const jobId = validateJobId(localJobId);
+  const format = String(requestedFormat || '').trim().toLowerCase();
+  if (!OUTPUT_FORMATS.has(format)) {
+    throw createHttpError(400, 'Unsupported AI output format', 'AI_OUTPUT_FORMAT_INVALID');
+  }
+
+  await requireMediaItem(mediaId);
+  const job = await requireLocalJob(mediaId, jobId);
+  if (job.status !== 'COMPLETED') {
+    throw createHttpError(409, 'AI job output is not ready', 'AI_JOB_NOT_COMPLETED');
+  }
+  if (!job.ai_task_id) {
+    throw createHttpError(409, 'AI task id is missing', 'AI_TASK_ID_MISSING');
+  }
+
+  const outputColumn = `output_${format}_url`;
+  if (!job[outputColumn]) {
+    throw createHttpError(404, 'Requested AI output was not generated', 'AI_OUTPUT_NOT_FOUND');
+  }
+
+  const artifact = await aiMediaClient.getLyricsJobOutput(job.ai_task_id, format);
+  return {
+    ...artifact,
+    filename: `media-${mediaId}-job-${jobId}.${format}`
+  };
+}
+
 function publicTrack(track) {
   const storageUrl = String(track.storage_url || '');
   const safeUrl = /^https?:\/\//i.test(storageUrl) || storageUrl.startsWith('/api/')
@@ -405,6 +435,7 @@ module.exports = {
   listJobs,
   getJob,
   syncJob,
+  getJobOutput,
   listLyrics,
   listSubtitles
 };

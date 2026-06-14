@@ -8,9 +8,10 @@ from typing import Any, Callable
 
 from ai_lyric_system.ai_worker.audio_validation import validate_audio_input
 from ai_lyric_system.ai_worker.errors import AIJobError
+from ai_lyric_system.ai_worker.execution_spec import LyricsExecutionSpec
 from ai_lyric_system.ai_worker.input_acquisition import MediaInputAcquirer
 from ai_lyric_system.config.settings import ServiceSettings, load_settings
-from ai_lyric_system.database.job_metadata import LyricsJobMetadataStore
+from ai_lyric_system.database.job_metadata import LyricsJobMetadata, LyricsJobMetadataStore
 from ai_lyric_system.database.redis_job_state import RedisJobStateStore
 from ai_lyric_system.progress.durable_emitter import DurableProgressEmitter
 from ai_lyric_system.progress.events import ProgressEvent, ProgressStage
@@ -38,14 +39,30 @@ def run_lyrics_job(
     metadata_store = metadata_store or LyricsJobMetadataStore(settings.database_path)
     acquirer = acquirer or MediaInputAcquirer(settings)
     execute_job = execute_job or execute_lyrics_job_payload
-    task_id = str(payload["task_id"])
+    spec = LyricsExecutionSpec.from_payload(payload)
+    payload = spec.as_payload()
+    task_id = spec.task_id
+
+    shared_claim = "unavailable"
+    if state_store is not None and hasattr(state_store, "claim_execution"):
+        shared_claim = state_store.claim_execution(task_id)
+        if shared_claim == "completed":
+            return _state_payload(state_store.get(task_id))
+        if shared_claim == "running":
+            return _state_payload(state_store.get(task_id))
+
+    if metadata_store.get(task_id) is None:
+        shared_state = state_store.get(task_id) if state_store is not None else None
+        metadata_store.save(_initial_metadata(spec, shared_state))
 
     claim = metadata_store.claim_for_execution(task_id, allow_reclaim=allow_reclaim)
     if claim == "completed":
         metadata = metadata_store.get(task_id)
+        _release_shared_claim(state_store, task_id, shared_claim)
         return _metadata_payload(metadata)
     if claim == "running":
         metadata = metadata_store.get(task_id)
+        _release_shared_claim(state_store, task_id, shared_claim)
         return _metadata_payload(metadata)
     if claim == "missing":
         raise AIJobError("JOB_NOT_FOUND", "AI job metadata was not found")
@@ -122,6 +139,7 @@ def run_lyrics_job(
     finally:
         if acquired is not None and acquired.temporary:
             acquired.path.unlink(missing_ok=True)
+        _release_shared_claim(state_store, task_id, shared_claim)
         _release_gpu_memory()
 
 
@@ -138,6 +156,59 @@ def _metadata_payload(metadata: Any) -> dict[str, Any]:
         "error": metadata.error,
         "failure_code": metadata.failure_code,
     }
+
+
+def _state_payload(state: dict[str, Any] | None) -> dict[str, Any]:
+    if not state:
+        return {
+            "status": "PROCESSING",
+            "progress": 1,
+            "current_stage": "started",
+        }
+    return {
+        "task_id": state.get("task_id"),
+        "status": state.get("status"),
+        "progress": state.get("progress", 0),
+        "current_stage": state.get("current_stage"),
+        "route": state.get("selected_route"),
+        "output_files": state.get("output_files") or {},
+        "error": state.get("error"),
+        "failure_code": state.get("failure_code"),
+    }
+
+
+def _initial_metadata(
+    spec: LyricsExecutionSpec,
+    shared_state: dict[str, Any] | None,
+) -> LyricsJobMetadata:
+    values = shared_state or {}
+    allowed_fields = LyricsJobMetadata.__dataclass_fields__
+    compatible = {
+        key: value
+        for key, value in values.items()
+        if key in allowed_fields
+    }
+    compatible.update(
+        task_id=spec.task_id,
+        status=str(values.get("status") or "QUEUED"),
+        title=values.get("title") or spec.title,
+        artist=values.get("artist") or spec.artist,
+        cache_hit=bool(values.get("cache_hit", spec.cache_hit)),
+    )
+    return LyricsJobMetadata(**compatible)
+
+
+def _release_shared_claim(
+    state_store: RedisJobStateStore | None,
+    task_id: str,
+    claim: str,
+) -> None:
+    if (
+        state_store is not None
+        and claim == "claimed"
+        and hasattr(state_store, "release_execution")
+    ):
+        state_store.release_execution(task_id)
 
 
 def _release_gpu_memory() -> None:

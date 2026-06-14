@@ -511,3 +511,9 @@ celery -A ai_lyric_system.ai_worker.celery_app:celery_app worker --loglevel=info
 The host worker uses `redis://localhost:6379/0` and
 `http://localhost:4002`. Containers use `redis://redis:6379/0` and
 `http://media-core-service:4002`.
+
+Do not bind-mount or otherwise share the AI SQLite file between Windows and
+Docker. Celery dispatch includes a versioned execution specification. Redis is
+the shared cross-runtime job state and duplicate-execution lock; each runtime
+may keep its own SQLite metadata, and API polling mirrors Redis updates into
+the API container's local record.

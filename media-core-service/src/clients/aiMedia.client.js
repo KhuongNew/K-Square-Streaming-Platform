@@ -1,3 +1,5 @@
+const { Readable } = require('stream');
+
 function isIntegrationEnabled() {
   return String(process.env.AI_MEDIA_INTEGRATION_ENABLED || 'false').toLowerCase() === 'true';
 }
@@ -109,8 +111,65 @@ async function getLyricsJobResult(taskId) {
   return request(`/api/ai-media/lyrics/jobs/${encodeURIComponent(taskId)}/result`);
 }
 
+async function getLyricsJobOutput(taskId, format) {
+  if (!isIntegrationEnabled()) {
+    throw createClientError(
+      503,
+      'AI media integration is disabled',
+      'AI_MEDIA_INTEGRATION_DISABLED'
+    );
+  }
+
+  const { baseUrl, timeoutMs } = getConfig();
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const response = await fetch(
+      `${baseUrl}/api/ai-media/lyrics/jobs/${encodeURIComponent(taskId)}/outputs/${encodeURIComponent(format)}`,
+      { signal: controller.signal }
+    );
+
+    if (!response.ok) {
+      const contentType = response.headers.get('content-type') || '';
+      const body = contentType.includes('application/json')
+        ? await response.json()
+        : await response.text();
+      throw createClientError(
+        response.status >= 500 ? 502 : response.status,
+        'AI output artifact is unavailable',
+        response.status === 404 ? 'AI_ARTIFACT_NOT_FOUND' : 'AI_OUTPUT_UNAVAILABLE',
+        body && typeof body === 'object' ? body.detail || body : body
+      );
+    }
+
+    return {
+      stream: Readable.fromWeb(response.body),
+      contentType: response.headers.get('content-type') || 'application/octet-stream',
+      contentLength: response.headers.get('content-length'),
+      contentDisposition: response.headers.get('content-disposition')
+    };
+  } catch (error) {
+    if (error.code === 'AI_OUTPUT_UNAVAILABLE' || error.code === 'AI_ARTIFACT_NOT_FOUND') {
+      throw error;
+    }
+    if (error.name === 'AbortError') {
+      throw createClientError(504, 'AI output request timed out', 'AI_MEDIA_TIMEOUT');
+    }
+    throw createClientError(
+      502,
+      'AI media service is unavailable',
+      'AI_MEDIA_UNAVAILABLE',
+      error.message
+    );
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 module.exports = {
   createLyricsJob,
   getLyricsJobStatus,
-  getLyricsJobResult
+  getLyricsJobResult,
+  getLyricsJobOutput
 };

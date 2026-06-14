@@ -439,6 +439,22 @@ def _metadata_from_cache_hit(
     )
 
 
+def _metadata_from_redis_state(
+    state: dict[str, Any],
+    metadata_store: LyricsJobMetadataStore,
+) -> LyricsJobMetadata:
+    allowed_fields = LyricsJobMetadata.__dataclass_fields__
+    metadata = LyricsJobMetadata(
+        **{
+            key: value
+            for key, value in state.items()
+            if key in allowed_fields
+        }
+    )
+    metadata_store.save(metadata)
+    return metadata
+
+
 def _status_payload_from_metadata(metadata: LyricsJobMetadata) -> dict[str, Any]:
     confidence_score = None
     if metadata.selected_candidate is not None:
@@ -950,12 +966,23 @@ def _output_files_for_task(
     task_id: str,
     job_store: InMemoryLyricsJobStore,
     metadata_store: LyricsJobMetadataStore,
+    redis_state_store: RedisJobStateStore | None = None,
 ) -> dict[str, str] | None:
+    if redis_state_store is not None:
+        redis_state = redis_state_store.get(task_id)
+        if redis_state is not None:
+            output_files = redis_state.get("output_files")
+            if isinstance(output_files, dict):
+                return output_files
+
+    metadata = metadata_store.get(task_id)
+    if metadata is not None and metadata.output_files:
+        return metadata.output_files
+
     record = job_store.get(task_id)
     if record is not None:
         return record.output_files
 
-    metadata = metadata_store.get(task_id)
     if metadata is not None:
         return metadata.output_files
     return None
@@ -1306,6 +1333,7 @@ async def create_lyrics_job(
                 profile=profile,
                 cache_hit=cache_hit,
             )
+            payload["execution_spec_version"] = 1
             if media_file_id is not None:
                 payload.pop("audio_path", None)
                 payload["input_source"] = {
@@ -1627,7 +1655,8 @@ async def get_lyrics_job_status(
 ) -> dict[str, Any]:
     redis_state = redis_state_store.get(task_id)
     if redis_state is not None:
-        return _status_payload_from_metadata(LyricsJobMetadata(**redis_state))
+        metadata = _metadata_from_redis_state(redis_state, metadata_store)
+        return _status_payload_from_metadata(metadata)
     record = job_store.get(task_id)
     if record is not None:
         return job_status_payload(record)
@@ -1646,7 +1675,7 @@ async def get_lyrics_job_result(
 ) -> dict[str, Any]:
     redis_state = redis_state_store.get(task_id)
     if redis_state is not None:
-        metadata = LyricsJobMetadata(**redis_state)
+        metadata = _metadata_from_redis_state(redis_state, metadata_store)
         if metadata.status == JOB_STATUS_FAILED:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -1739,6 +1768,7 @@ async def get_lyrics_job_output_file(
     output_format: str,
     job_store: InMemoryLyricsJobStore = Depends(get_lyrics_job_store),
     metadata_store: LyricsJobMetadataStore = Depends(get_job_metadata_store),
+    redis_state_store: RedisJobStateStore = Depends(get_redis_job_state_store),
     storage: OutputStorage = Depends(get_output_storage),
 ) -> FileResponse:
     normalized_format = output_format.strip().lower()
@@ -1752,6 +1782,7 @@ async def get_lyrics_job_output_file(
         task_id=task_id,
         job_store=job_store,
         metadata_store=metadata_store,
+        redis_state_store=redis_state_store,
     )
     if output_files is None:
         raise _job_not_found(task_id)
