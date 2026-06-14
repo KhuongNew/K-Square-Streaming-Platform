@@ -23,7 +23,7 @@ const maxImageUploadBytes = Math.floor(
   positiveNumber(process.env.MAX_IMAGE_UPLOAD_MB, 10) * 1024 * 1024
 );
 const publicMediaBaseUrl = String(
-  process.env.PUBLIC_MEDIA_BASE_URL || 'http://localhost:4002'
+  process.env.PUBLIC_MEDIA_BASE_URL || ''
 ).replace(/\/+$/, '');
 const storageDriver = String(process.env.MEDIA_STORAGE_DRIVER || 'local')
   .trim()

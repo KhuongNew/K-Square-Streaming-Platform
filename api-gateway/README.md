@@ -61,6 +61,7 @@ PAYMENT_SERVICE_URL=http://localhost:4003
 SEARCH_SERVICE_URL=http://localhost:4004
 JWT_ACCESS_SECRET=change-me
 AUTH_CONTEXT_HEADER_SECRET=dev_gateway_internal_secret
+SEARCH_INTERNAL_SECRET=dev_search_internal_secret
 JSON_BODY_LIMIT=1mb
 CORS_ORIGIN=http://localhost:5173
 TRUST_PROXY_HOPS=0
@@ -114,6 +115,11 @@ Popular and trending catalog routes are public through the normal Media Core
 proxy. `POST /api/search/index/media/popularity` is ADMIN-protected when used
 through the gateway; Media Core normally calls Search Service directly on the
 internal network.
+
+The gateway strips incoming `x-search-internal-secret` values and injects its
+configured value only after ADMIN authorization. Media file list/download
+routes use optional JWT context so PREMIUM entitlement and ADMIN catalog
+access are preserved.
 
 Media content-management routes require a valid access token with the
 `ADMIN` role:

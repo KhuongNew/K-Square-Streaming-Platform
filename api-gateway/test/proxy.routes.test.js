@@ -10,7 +10,8 @@ test('gateway strips spoofed user context before route authentication', () => {
       'x-user-email': 'spoof@example.test',
       'x-user-roles': 'ADMIN',
       'x-gateway-auth': 'true',
-      'x-auth-context-secret': 'spoofed'
+      'x-auth-context-secret': 'spoofed',
+      'x-search-internal-secret': 'spoofed-search-secret'
     }
   };
   let continued = false;
@@ -24,6 +25,7 @@ test('gateway strips spoofed user context before route authentication', () => {
   assert.equal(request.headers['x-user-roles'], undefined);
   assert.equal(request.headers['x-gateway-auth'], undefined);
   assert.equal(request.headers['x-auth-context-secret'], undefined);
+  assert.equal(request.headers['x-search-internal-secret'], undefined);
 });
 
 test('AI artifact route is registered as a protected GET route', () => {
@@ -98,4 +100,18 @@ test('search popularity batch route requires ADMIN protection', () => {
   assert.ok(layer);
   assert.equal(layer.route.methods.post, true);
   assert.equal(layer.route.stack.length, 2);
+});
+
+test('file list and download routes apply optional authentication', () => {
+  for (const path of [
+    '/api/media/:id/files',
+    '/api/media/files/:fileId/download'
+  ]) {
+    const layer = router.stack.find(
+      (candidate) => candidate.route?.path === path && candidate.route.methods.get
+    );
+    assert.ok(layer);
+    assert.equal(layer.route.methods.get, true);
+    assert.equal(layer.route.stack.length, 1);
+  }
 });

@@ -23,9 +23,11 @@ const USER_CONTEXT_HEADERS = [
   'x-gateway-auth',
   'x-auth-context-secret'
 ];
+const INTERNAL_SEARCH_HEADER = 'x-search-internal-secret';
 
 router.use((req, res, next) => {
   USER_CONTEXT_HEADERS.forEach((header) => delete req.headers[header]);
+  delete req.headers[INTERNAL_SEARCH_HEADER];
   next();
 });
 
@@ -172,11 +174,19 @@ router.get('/api/media/:id/ai-jobs/:jobId/outputs/:format', ...requireAdmin);
 router.get('/api/media/:id/playback', optionalAuth);
 router.get('/api/media/:id/stream', optionalAuth);
 router.get('/api/media/files/:fileId/stream', optionalAuth);
+router.get('/api/media/:id/files', optionalAuth);
+router.get('/api/media/files/:fileId/download', optionalAuth);
 
 router.use('/api/admin', ...requireAdmin);
 router.post('/api/search/index/media', ...requireAdmin);
 router.post('/api/search/index/media/popularity', ...requireAdmin);
 router.delete('/api/search/index/media/:mediaId', ...requireAdmin);
+
+router.use('/api/search/index', (req, res, next) => {
+  req.headers[INTERNAL_SEARCH_HEADER] = process.env.SEARCH_INTERNAL_SECRET
+    || 'dev_search_internal_secret';
+  next();
+});
 
 router.use((req, res, next) => {
   if (req.user) {

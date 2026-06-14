@@ -23,6 +23,11 @@ async function request(path, options) {
   try {
     const response = await fetch(`${baseUrl}${path}`, {
       ...options,
+      headers: {
+        ...options.headers,
+        'x-search-internal-secret': process.env.SEARCH_INTERNAL_SECRET
+          || 'dev_search_internal_secret'
+      },
       signal: controller.signal
     });
     const contentType = response.headers.get('content-type') || '';

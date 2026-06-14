@@ -159,6 +159,7 @@ async function recordPlayStart(mediaId) {
 }
 
 module.exports = {
+  enforceAccess,
   getPlayback,
   getStream,
   recordPlayStart
