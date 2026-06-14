@@ -49,11 +49,18 @@ GET /api/search/health
 | Public | `POST` | `/api/auth/register` | `email`, `password`, `displayName` |
 | Public | `POST` | `/api/auth/login` | `email`, `password` |
 | Public | `POST` | `/api/auth/refresh` | `refreshToken` |
+| Public | `POST` | `/api/auth/forgot-password` | `email` |
+| Public | `POST` | `/api/auth/verify-reset-otp` | `email`, six-digit `otp` |
+| Public | `POST` | `/api/auth/reset-password` | `resetToken`, `newPassword` |
 | USER | `GET` | `/api/auth/me` | none |
 | Public | `POST` | `/api/auth/logout` | `refreshToken` |
 
 Auth responses expose safe user fields and roles only. Password hashes and
 stored token hashes are never returned.
+
+Password recovery never reveals whether an email exists. OTP and reset-token
+lifetimes default to 600 seconds. Reset tokens are opaque, one-time values.
+Successful reset revokes all refresh tokens and does not log the user in.
 
 ## Public Media
 

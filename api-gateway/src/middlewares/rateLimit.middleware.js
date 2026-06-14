@@ -15,7 +15,8 @@ function sendRateLimited(req, res) {
 }
 
 function isStrictAuthRoute(req) {
-  return /^\/api\/auth\/(login|register|refresh)\/?$/.test(req.originalUrl.split('?')[0]);
+  return /^\/api\/auth\/(login|register|refresh|forgot-password|verify-reset-otp|reset-password)\/?$/
+    .test(req.originalUrl.split('?')[0]);
 }
 
 const generalApiRateLimiter = rateLimit({
@@ -35,7 +36,20 @@ const authRateLimiter = rateLimit({
   handler: sendRateLimited
 });
 
+const passwordRecoveryRateLimiter = rateLimit({
+  windowMs: positiveInteger(
+    process.env.PASSWORD_RESET_RATE_LIMIT_WINDOW_MS,
+    60000
+  ),
+  limit: positiveInteger(process.env.PASSWORD_RESET_RATE_LIMIT_MAX, 10),
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: sendRateLimited
+});
+
 module.exports = {
   generalApiRateLimiter,
-  authRateLimiter
+  authRateLimiter,
+  passwordRecoveryRateLimiter,
+  isStrictAuthRoute
 };

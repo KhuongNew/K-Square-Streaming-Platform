@@ -2,6 +2,9 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 
 const router = require('../src/routes/proxy.routes');
+const {
+  isStrictAuthRoute
+} = require('../src/middlewares/rateLimit.middleware');
 
 test('gateway strips spoofed user context before route authentication', () => {
   const request = {
@@ -113,5 +116,22 @@ test('file list and download routes apply optional authentication', () => {
     assert.ok(layer);
     assert.equal(layer.route.methods.get, true);
     assert.equal(layer.route.stack.length, 1);
+  }
+});
+
+test('password recovery routes use the public auth proxy and strict limiter', () => {
+  const proxyLayer = router.stack.find(
+    (candidate) => !candidate.route
+      && String(candidate.regexp).includes('\\/api\\/auth\\/?')
+      && !String(candidate.regexp).includes('health')
+  );
+  assert.ok(proxyLayer);
+  for (const path of [
+    '/api/auth/forgot-password',
+    '/api/auth/verify-reset-otp',
+    '/api/auth/reset-password'
+  ]) {
+    assert.equal(proxyLayer.regexp.test(path), true);
+    assert.equal(isStrictAuthRoute({ originalUrl: path }), true);
   }
 });

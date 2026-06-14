@@ -7,6 +7,7 @@ media metadata, and payment workflows. All backend requests go through
 ## Responsibilities
 
 - Register, log in, inspect the current local session, and log out.
+- Recover passwords at `/forgot-password` through one three-step page.
 - Browse and filter public media records.
 - View media details, AI processing jobs, lyrics metadata, and subtitle metadata.
 - Upload, list, download, and delete local media files from media detail.
@@ -15,6 +16,9 @@ media metadata, and payment workflows. All backend requests go through
   the signed-in user's subscription.
 - Search indexed media by title, artist, album, or genre.
 - Keep an initial player state store for later playback work.
+
+Password recovery calls API Gateway only. OTP, password, and reset token are
+not written to `localStorage`; refreshing the page restarts the flow.
 
 Production VNPay/MoMo checkout, advanced search/recommendations, production object
 storage, streaming playback, route protection, and the final player UI are not

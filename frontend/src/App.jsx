@@ -2,6 +2,7 @@ import { Route, Routes } from 'react-router-dom';
 
 import Layout from './components/Layout';
 import Home from './pages/Home';
+import ForgotPassword from './pages/ForgotPassword';
 import Login from './pages/Login';
 import MediaDetail from './pages/MediaDetail';
 import MediaList from './pages/MediaList';
@@ -17,6 +18,7 @@ function App() {
       <Route element={<Layout />}>
         <Route path="/" element={<Home />} />
         <Route path="/login" element={<Login />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/register" element={<Register />} />
         <Route path="/media" element={<MediaList />} />
         <Route path="/media/:id" element={<MediaDetail />} />

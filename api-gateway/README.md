@@ -69,7 +69,13 @@ RATE_LIMIT_WINDOW_MS=60000
 RATE_LIMIT_MAX=300
 AUTH_RATE_LIMIT_WINDOW_MS=60000
 AUTH_RATE_LIMIT_MAX=20
+PASSWORD_RESET_RATE_LIMIT_WINDOW_MS=60000
+PASSWORD_RESET_RATE_LIMIT_MAX=10
 ```
+
+The password recovery routes remain public through `/api/auth/*` and use the
+dedicated per-IP limiter above. Auth Service separately enforces durable
+per-account resend cooldown and OTP attempt limits.
 
 `JWT_ACCESS_SECRET` must equal auth-service `JWT_SECRET`. The gateway verifies
 the access token and forwards trusted `x-user-id`, `x-user-email`, and

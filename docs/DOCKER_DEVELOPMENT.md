@@ -355,10 +355,41 @@ RATE_LIMIT_WINDOW_MS=60000
 RATE_LIMIT_MAX=300
 AUTH_RATE_LIMIT_WINDOW_MS=60000
 AUTH_RATE_LIMIT_MAX=20
+PASSWORD_RESET_RATE_LIMIT_WINDOW_MS=60000
+PASSWORD_RESET_RATE_LIMIT_MAX=10
 ```
 
 The stricter auth limit applies to login, register, and refresh. Rate-limit
 state is stored in the gateway process and is not shared across replicas.
+Password recovery uses its own per-IP limit. Auth Service stores per-account
+resend cooldown and OTP attempts durably in MySQL.
+
+## Password Recovery SMTP
+
+Password recovery email is disabled until the operator sets generic SMTP
+credentials in the untracked root `.env`:
+
+```env
+SMTP_ENABLED=true
+SMTP_HOST=smtp.example.test
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=
+SMTP_PASS=
+SMTP_FROM_NAME=K-Square
+SMTP_FROM_EMAIL=no-reply@example.test
+PASSWORD_RESET_PEPPER=replace-with-a-long-random-secret
+```
+
+Apply the Auth migration to an existing volume without recreating it:
+
+```powershell
+Get-Content -Raw auth-service/database/migrations/001_password_reset_requests.sql |
+  docker compose exec -T mysql mysql -uroot -pksquare_dev_root auth_db
+```
+
+The frontend route `/forgot-password` contains all three steps. Automated tests
+mock SMTP; manual email delivery remains pending operator credentials.
 
 To give an existing development user the seeded `ADMIN` role:
 

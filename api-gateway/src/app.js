@@ -9,7 +9,8 @@ const proxyRoutes = require('./routes/proxy.routes');
 const requestLogger = require('./middlewares/requestLogger.middleware');
 const {
   generalApiRateLimiter,
-  authRateLimiter
+  authRateLimiter,
+  passwordRecoveryRateLimiter
 } = require('./middlewares/rateLimit.middleware');
 const { enforceBodySize } = require('./middlewares/bodyLimit.middleware');
 const { errorHandler, notFoundHandler } = require('./middlewares/error.middleware');
@@ -34,6 +35,9 @@ app.use(enforceBodySize);
 app.post('/api/auth/login', authRateLimiter);
 app.post('/api/auth/register', authRateLimiter);
 app.post('/api/auth/refresh', authRateLimiter);
+app.post('/api/auth/forgot-password', passwordRecoveryRateLimiter);
+app.post('/api/auth/verify-reset-otp', passwordRecoveryRateLimiter);
+app.post('/api/auth/reset-password', passwordRecoveryRateLimiter);
 app.use('/api', generalApiRateLimiter);
 
 app.use(healthRoutes);
