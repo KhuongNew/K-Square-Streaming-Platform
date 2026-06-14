@@ -16,6 +16,19 @@ const {
 
 const router = express.Router();
 
+const USER_CONTEXT_HEADERS = [
+  'x-user-id',
+  'x-user-email',
+  'x-user-roles',
+  'x-gateway-auth',
+  'x-auth-context-secret'
+];
+
+router.use((req, res, next) => {
+  USER_CONTEXT_HEADERS.forEach((header) => delete req.headers[header]);
+  next();
+});
+
 function sendProxyError(res, serviceName) {
   if (res.headersSent) {
     return;
@@ -38,11 +51,15 @@ function createServiceProxy({ target, serviceName, pathRewrite }) {
     pathRewrite,
     on: {
       proxyReq(proxyReq, req) {
-        proxyReq.removeHeader('x-user-id');
-        proxyReq.removeHeader('x-user-email');
-        proxyReq.removeHeader('x-user-roles');
-        proxyReq.removeHeader('x-gateway-auth');
-        proxyReq.removeHeader('x-auth-context-secret');
+        const trustedHeaders = req.headers['x-gateway-auth'] === 'true'
+          ? {
+              id: req.headers['x-user-id'],
+              email: req.headers['x-user-email'],
+              roles: req.headers['x-user-roles'],
+              secret: req.headers['x-auth-context-secret']
+            }
+          : null;
+        USER_CONTEXT_HEADERS.forEach((header) => proxyReq.removeHeader(header));
 
         if (req.user) {
           proxyReq.setHeader('x-user-id', String(req.user.id));
@@ -53,6 +70,12 @@ function createServiceProxy({ target, serviceName, pathRewrite }) {
             'x-auth-context-secret',
             process.env.AUTH_CONTEXT_HEADER_SECRET || 'dev_gateway_internal_secret'
           );
+        } else if (trustedHeaders) {
+          proxyReq.setHeader('x-user-id', trustedHeaders.id);
+          proxyReq.setHeader('x-user-email', trustedHeaders.email);
+          proxyReq.setHeader('x-user-roles', trustedHeaders.roles);
+          proxyReq.setHeader('x-gateway-auth', 'true');
+          proxyReq.setHeader('x-auth-context-secret', trustedHeaders.secret);
         }
       },
       error(error, req, res) {
@@ -126,6 +149,14 @@ router.get('/api/payment/users/me/subscription', requireAuth);
 router.get('/api/payment/users/me/entitlements', requireAuth);
 
 const requireAdmin = [requireAuth, requireRole('ADMIN')];
+const mediaCoreProxy = createServiceProxy({
+  target: mediaCoreServiceUrl,
+  serviceName: 'media-core-service',
+  pathRewrite: (path) => restoreApiPrefix('/api/media', path)
+});
+
+router.get('/api/media/recommendations', requireAuth);
+router.post('/api/media/:id/interactions', requireAuth);
 
 router.post('/api/media', ...requireAdmin);
 router.put('/api/media/:id', ...requireAdmin);
@@ -146,6 +177,18 @@ router.use('/api/admin', ...requireAdmin);
 router.post('/api/search/index/media', ...requireAdmin);
 router.delete('/api/search/index/media/:mediaId', ...requireAdmin);
 
+router.use((req, res, next) => {
+  if (req.user) {
+    req.headers['x-user-id'] = String(req.user.id);
+    req.headers['x-user-email'] = req.user.email;
+    req.headers['x-user-roles'] = req.user.roles.join(',');
+    req.headers['x-gateway-auth'] = 'true';
+    req.headers['x-auth-context-secret'] = process.env.AUTH_CONTEXT_HEADER_SECRET
+      || 'dev_gateway_internal_secret';
+  }
+  next();
+});
+
 router.use(
   '/api/admin',
   createServiceProxy({
@@ -157,11 +200,7 @@ router.use(
 
 router.use(
   '/api/media',
-  createServiceProxy({
-    target: mediaCoreServiceUrl,
-    serviceName: 'media-core-service',
-    pathRewrite: (path) => restoreApiPrefix('/api/media', path)
-  })
+  mediaCoreProxy
 );
 
 router.use(

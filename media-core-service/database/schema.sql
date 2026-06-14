@@ -191,6 +191,7 @@ CREATE TABLE IF NOT EXISTS play_history (
   device_info VARCHAR(255) NULL,
   session_id VARCHAR(100) NULL,
   PRIMARY KEY (id),
+  UNIQUE KEY uq_play_history_session (user_id, media_item_id, session_id),
   KEY idx_play_history_user_time (user_id, played_at),
   KEY idx_play_history_media (media_item_id),
   CONSTRAINT fk_play_history_media

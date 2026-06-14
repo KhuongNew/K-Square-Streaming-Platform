@@ -3,6 +3,29 @@ const test = require('node:test');
 
 const router = require('../src/routes/proxy.routes');
 
+test('gateway strips spoofed user context before route authentication', () => {
+  const request = {
+    headers: {
+      'x-user-id': '999',
+      'x-user-email': 'spoof@example.test',
+      'x-user-roles': 'ADMIN',
+      'x-gateway-auth': 'true',
+      'x-auth-context-secret': 'spoofed'
+    }
+  };
+  let continued = false;
+
+  router.stack[0].handle(request, {}, () => {
+    continued = true;
+  });
+
+  assert.equal(continued, true);
+  assert.equal(request.headers['x-user-id'], undefined);
+  assert.equal(request.headers['x-user-roles'], undefined);
+  assert.equal(request.headers['x-gateway-auth'], undefined);
+  assert.equal(request.headers['x-auth-context-secret'], undefined);
+});
+
 test('AI artifact route is registered as a protected GET route', () => {
   const layer = router.stack.find(
     (candidate) => candidate.route?.path
@@ -12,4 +35,35 @@ test('AI artifact route is registered as a protected GET route', () => {
   assert.ok(layer);
   assert.equal(layer.route.methods.get, true);
   assert.equal(layer.route.stack.length, 2);
+});
+
+test('recommendation and interaction routes require authentication before proxying', () => {
+  for (const [method, path] of [
+    ['get', '/api/media/recommendations'],
+    ['post', '/api/media/:id/interactions']
+  ]) {
+    const layer = router.stack.find((candidate) => candidate.route?.path === path);
+    assert.ok(layer);
+    assert.equal(layer.route.methods[method], true);
+    assert.equal(layer.route.stack.length, 1);
+
+    let statusCode;
+    let body;
+    layer.route.stack[0].handle(
+      { headers: {} },
+      {
+        status(value) {
+          statusCode = value;
+          return this;
+        },
+        json(value) {
+          body = value;
+          return this;
+        }
+      },
+      () => assert.fail('unauthenticated request should not continue')
+    );
+    assert.equal(statusCode, 401);
+    assert.equal(body.error.code, 'UNAUTHORIZED');
+  }
 });
