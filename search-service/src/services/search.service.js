@@ -5,6 +5,24 @@ const {
   validateSuggestionsQuery,
   validateIndexMediaPayload
 } = require('../validators/search.validator');
+const {
+  normalizeDisplayText,
+  normalizeSearchText,
+  damerauLevenshtein,
+  fuzzyThreshold,
+  candidateAnchors
+} = require('../utils/searchText');
+
+const FUZZY_CANDIDATE_LIMIT = 300;
+
+const FIELD_CONFIG = [
+  ['title', 'TITLE', 160],
+  ['artist_names', 'ARTIST', 155],
+  ['album_name', 'ALBUM', 145],
+  ['genre_names', 'GENRE', 140],
+  ['description', 'DESCRIPTION', 130],
+  ['searchable_text', 'SEARCHABLE_TEXT', 125]
+];
 
 function buildSearchableText(document) {
   return [
@@ -21,21 +39,186 @@ function buildSearchableText(document) {
     .slice(0, 10000);
 }
 
+function fieldSegments(value) {
+  const normalized = normalizeSearchText(value);
+  if (!normalized) return [];
+  return [...new Set([normalized, ...normalized.split(' ').filter(Boolean)])];
+}
+
+function bestFieldMatch(query, originalQuery, value, field, baseScore) {
+  if (!value) return null;
+  const normalizedValue = normalizeSearchText(value);
+  const displayValue = normalizeDisplayText(value);
+  const displayQuery = normalizeDisplayText(originalQuery);
+  if (displayValue === displayQuery) {
+    return { searchScore: baseScore, matchType: 'EXACT', matchedField: field };
+  }
+  if (normalizedValue === query) {
+    return { searchScore: baseScore - 10, matchType: 'NORMALIZED_EXACT', matchedField: field };
+  }
+  if (normalizedValue.startsWith(query)) {
+    return { searchScore: baseScore - 20, matchType: 'PREFIX', matchedField: field };
+  }
+  if (normalizedValue.includes(query)) {
+    return { searchScore: baseScore - 35, matchType: 'PARTIAL', matchedField: field };
+  }
+
+  const threshold = fuzzyThreshold(query);
+  if (!threshold) return null;
+  let best = null;
+  for (const segment of fieldSegments(value)) {
+    const distance = damerauLevenshtein(query, segment, threshold.maxDistance);
+    const similarity = 1 - (distance / Math.max(query.length, segment.length));
+    if (distance <= threshold.maxDistance && similarity >= threshold.minSimilarity) {
+      if (!best || similarity > best.similarity) best = { distance, similarity };
+    }
+  }
+  if (!best) return null;
+  return {
+    searchScore: Number((baseScore - 80 + (best.similarity * 10)).toFixed(4)),
+    matchType: 'FUZZY',
+    matchedField: field
+  };
+}
+
+function scoreDocument(document, filters) {
+  let best = null;
+  for (const [column, field, baseScore] of FIELD_CONFIG) {
+    const match = bestFieldMatch(
+      filters.normalizedQuery,
+      filters.q,
+      document[column],
+      field,
+      baseScore
+    );
+    if (match && (!best || match.searchScore > best.searchScore)) best = match;
+  }
+  return best;
+}
+
+function stableRelevanceSort(left, right) {
+  return right.searchScore - left.searchScore
+    || Number(right.popularity_score) - Number(left.popularity_score)
+    || new Date(right.updated_at).getTime() - new Date(left.updated_at).getTime()
+    || Number(right.id) - Number(left.id);
+}
+
+function decorate(document, match, normalizedQuery, fuzzyFallbackUsed) {
+  const { searchable_text: searchableText, ...publicDocument } = document;
+  return {
+    ...publicDocument,
+    searchScore: match.searchScore,
+    matchType: match.matchType,
+    matchedField: match.matchedField,
+    normalizedQuery,
+    fuzzyFallbackUsed
+  };
+}
+
+function eligibleDocument(document) {
+  return document.status === 'ACTIVE' && document.visibility === 'PUBLIC';
+}
+
 async function search(query) {
   const filters = validateSearchQuery(query);
-  const [items, total] = await Promise.all([
-    searchRepository.searchDocuments(filters),
-    searchRepository.countDocuments(filters)
-  ]);
+  if (!filters.q || filters.sort !== 'relevance') {
+    const [rawItems, total] = await Promise.all([
+      searchRepository.searchDocuments(filters),
+      searchRepository.countDocuments(filters)
+    ]);
+    const items = rawItems.filter(eligibleDocument);
+    return {
+      items,
+      pagination: {
+        limit: filters.limit,
+        offset: filters.offset,
+        count: items.length,
+        total,
+        hasMore: filters.offset + items.length < total
+      },
+      query: {
+        original: filters.q,
+        normalized: filters.normalizedQuery,
+        fuzzyFallbackUsed: false
+      }
+    };
+  }
 
+  const windowSize = filters.offset + filters.limit;
+  if (windowSize > FUZZY_CANDIDATE_LIMIT || !fuzzyThreshold(filters.normalizedQuery)) {
+    const [rawItems, total] = await Promise.all([
+      searchRepository.searchDocuments(filters),
+      searchRepository.countDocuments(filters)
+    ]);
+    const items = rawItems.filter(eligibleDocument);
+    return {
+      items: items.map((item) => {
+        const match = scoreDocument(item, filters) || {
+          searchScore: Number(item.relevance_score || 0),
+          matchType: 'TOKEN',
+          matchedField: 'SEARCHABLE_TEXT'
+        };
+        return decorate(item, match, filters.normalizedQuery, false);
+      }),
+      pagination: {
+        limit: filters.limit,
+        offset: filters.offset,
+        count: items.length,
+        total,
+        hasMore: filters.offset + items.length < total
+      },
+      query: {
+        original: filters.q,
+        normalized: filters.normalizedQuery,
+        fuzzyFallbackUsed: false
+      }
+    };
+  }
+
+  const exactFilters = { ...filters, limit: Math.min(FUZZY_CANDIDATE_LIMIT, windowSize), offset: 0 };
+  const [exactItems, exactTotal, fuzzyItems] = await Promise.all([
+    searchRepository.searchDocuments(exactFilters),
+    searchRepository.countDocuments(filters),
+    searchRepository.fuzzyCandidates(
+      filters,
+      candidateAnchors(filters.normalizedQuery),
+      FUZZY_CANDIDATE_LIMIT
+    )
+  ]);
+  const exactIds = new Set(exactItems.map((item) => Number(item.id)));
+  const ranked = [];
+  for (const item of exactItems.filter(eligibleDocument)) {
+    const match = scoreDocument(item, filters) || {
+      searchScore: Number(item.relevance_score || 0),
+      matchType: 'TOKEN',
+      matchedField: 'SEARCHABLE_TEXT'
+    };
+    ranked.push(decorate(item, match, filters.normalizedQuery, false));
+  }
+  let fallbackMatchCount = 0;
+  for (const item of fuzzyItems.filter(eligibleDocument)) {
+    if (exactIds.has(Number(item.id))) continue;
+    const match = scoreDocument(item, filters);
+    if (match) {
+      ranked.push(decorate(item, match, filters.normalizedQuery, true));
+      fallbackMatchCount += 1;
+    }
+  }
+  ranked.sort(stableRelevanceSort);
+  const items = ranked.slice(filters.offset, filters.offset + filters.limit);
   return {
     items,
     pagination: {
       limit: filters.limit,
       offset: filters.offset,
       count: items.length,
-      total,
-      hasMore: filters.offset + items.length < total
+      total: exactTotal + fallbackMatchCount,
+      hasMore: filters.offset + items.length < exactTotal + fallbackMatchCount
+    },
+    query: {
+      original: filters.q,
+      normalized: filters.normalizedQuery,
+      fuzzyFallbackUsed: items.some((item) => item.fuzzyFallbackUsed)
     }
   };
 }
@@ -86,5 +269,9 @@ module.exports = {
   search,
   suggestions,
   indexMedia,
-  deleteMedia
+  deleteMedia,
+  internals: {
+    scoreDocument,
+    stableRelevanceSort
+  }
 };

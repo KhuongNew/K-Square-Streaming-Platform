@@ -8,6 +8,7 @@ not the source of truth. Media catalog state remains owned by
 
 - store searchable projections of media and future artist, album, and playlist data
 - return public, active search results
+- provide deterministic accent-insensitive and typo-tolerant fuzzy fallback
 - provide ranked, deduplicated title/artist/album/genre suggestions
 - accept internal development indexing and deletion requests
 - record basic index events for later synchronization work
@@ -16,7 +17,7 @@ This service must not edit media-core data, read another service's database, or
 run recommendation logic. IDs such as `source_id` are logical references only;
 there are no cross-database foreign keys.
 
-Elasticsearch, OpenSearch, Meilisearch, typo correction, personalization, and
+Elasticsearch, OpenSearch, Meilisearch, semantic search, personalization, and
 production authorization for internal indexing endpoints are not implemented.
 Media-core performs best-effort automatic media indexing.
 
@@ -84,7 +85,7 @@ Supported search parameters:
 
 | Parameter | Values |
 | --- | --- |
-| `q` | Optional text, trimmed with repeated whitespace collapsed |
+| `q` | Optional text, normalized and limited to 120 characters |
 | `type` | `MEDIA`, `ARTIST`, `ALBUM`, `PLAYLIST`; default `MEDIA` |
 | `mediaType` | `AUDIO`, `VIDEO`, `PODCAST` |
 | `accessTier` | `FREE`, `PREMIUM` |
@@ -97,10 +98,51 @@ Supported search parameters:
 
 Public results always require `status=ACTIVE` and `visibility=PUBLIC`.
 
-Relevance ranking is deterministic: exact title, title prefix, title contains,
-artist, album, genre, description, then general searchable text. Popularity
-and update time break ties. Items include `relevance_score`; pagination
-includes `count`, `total`, and `hasMore`.
+Relevance ranking remains deterministic. Exact title/artist matches rank first,
+followed by accent-insensitive normalized exact matches, prefixes,
+partial/token matches, then bounded fuzzy matches. Title and artist fuzzy
+matches carry more weight than album, genre, or description matches.
+Popularity, update time, and document ID are stable tie-breakers.
+
+Query normalization lowercases text, applies Unicode normalization, removes
+Vietnamese diacritics (`đ` becomes `d`), treats punctuation, hyphens, and
+underscores as spaces, collapses repeated whitespace, and retains the original
+query in response metadata.
+
+Fuzzy fallback uses bounded Damerau-Levenshtein comparison, including adjacent
+transpositions. Queries shorter than three normalized characters do not use
+fuzzy matching. Normal queries allow one or two edits depending on length,
+with stricter similarity for short and long queries. SQL first selects at most
+300 candidates using deterministic 2-3 character anchors and all existing
+catalog filters; the service never loads the entire index.
+
+Search result items preserve existing fields and may add:
+
+```json
+{
+  "searchScore": 93,
+  "matchType": "FUZZY",
+  "matchedField": "TITLE",
+  "normalizedQuery": "duong mua",
+  "fuzzyFallbackUsed": true
+}
+```
+
+The response also includes:
+
+```json
+{
+  "query": {
+    "original": "Đuong-mua",
+    "normalized": "duong mua",
+    "fuzzyFallbackUsed": true
+  }
+}
+```
+
+Existing `relevance_score` and pagination fields remain compatible. Blank `q`
+still uses discovery mode. Fuzzy expansion applies to relevance sorting and
+does not bypass ACTIVE/PUBLIC or media/access/artist/album/genre filters.
 
 ## Index a Media Document
 
@@ -136,6 +178,12 @@ album name, and genre names. It does not call `media-core-service`.
 Invoke-RestMethod "http://localhost:4004/api/search?q=demo" |
   ConvertTo-Json -Depth 10
 
+Invoke-RestMethod "http://localhost:4004/api/search?q=demmo" |
+  ConvertTo-Json -Depth 10
+
+Invoke-RestMethod "http://localhost:4004/api/search?q=duong%20mua" |
+  ConvertTo-Json -Depth 10
+
 Invoke-RestMethod "http://localhost:4004/api/search?q=demo&mediaType=AUDIO&accessTier=FREE&genre=Pop&sort=relevance&limit=20&offset=0" |
   ConvertTo-Json -Depth 10
 
@@ -157,3 +205,6 @@ Invoke-RestMethod -Method Delete `
 Media-core sends the current play count as `popularityScore` whenever a media
 document is otherwise re-indexed. It does not re-index after every playback;
 periodic popularity refresh remains deferred.
+
+This is rule-based lexical fuzzy matching, not semantic or AI search. It does
+not infer meaning, synonyms, user intent, or personalized ranking.

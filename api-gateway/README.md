@@ -166,6 +166,8 @@ GET  /api/payment/users/me/entitlements
 Order detail is owner-only. Search discovery and suggestions remain public,
 while `POST /api/search/index/media` and
 `DELETE /api/search/index/media/:mediaId` require `ADMIN` through the gateway.
+The gateway forwards fuzzy search query parameters and additive response
+metadata unchanged; fuzzy matching remains owned by search-service.
 
 Payment plans, payment health, and VNPay return/IPN remain public. Missing
 tokens return `401 UNAUTHORIZED`, invalid or expired tokens return

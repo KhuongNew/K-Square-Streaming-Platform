@@ -67,3 +67,15 @@ test('recommendation and interaction routes require authentication before proxyi
     assert.equal(body.error.code, 'UNAUTHORIZED');
   }
 });
+
+test('public search paths remain covered by the search-service proxy', () => {
+  const proxyLayer = router.stack.find(
+    (candidate) => !candidate.route
+      && String(candidate.regexp).includes('\\/api\\/search\\/?')
+      && !String(candidate.regexp).includes('health')
+  );
+
+  assert.ok(proxyLayer);
+  assert.equal(proxyLayer.regexp.test('/api/search'), true);
+  assert.equal(proxyLayer.regexp.test('/api/search/suggestions'), true);
+});

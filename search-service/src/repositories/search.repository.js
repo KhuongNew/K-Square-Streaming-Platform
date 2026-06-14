@@ -6,7 +6,7 @@ const documentColumns = `
   cover_url, popularity_score, last_indexed_at, created_at, updated_at
 `;
 
-function buildSearchConditions(filters) {
+function buildSearchConditions(filters, includeQuery = true) {
   const conditions = [
     'source_type = ?',
     "visibility = 'PUBLIC'",
@@ -14,7 +14,7 @@ function buildSearchConditions(filters) {
   ];
   const parameters = [filters.type];
 
-  if (filters.q) {
+  if (includeQuery && filters.q) {
     const pattern = `%${filters.q}%`;
     conditions.push(`(
       searchable_text LIKE ?
@@ -48,6 +48,19 @@ function buildSearchConditions(filters) {
   }
 
   return { conditions, parameters };
+}
+
+function buildAnchorCondition(anchors, parameters) {
+  if (!anchors.length) return null;
+  const fields = ['title', 'artist_names', 'album_name', 'genre_names', 'searchable_text'];
+  const clauses = [];
+  for (const anchor of anchors) {
+    for (const field of fields) {
+      clauses.push(`${field} LIKE ?`);
+      parameters.push(`%${anchor}%`);
+    }
+  }
+  return `(${clauses.join(' OR ')})`;
 }
 
 function relevanceExpression(q) {
@@ -117,6 +130,23 @@ async function countDocuments(filters) {
     parameters
   );
   return Number(rows[0].total);
+}
+
+async function fuzzyCandidates(filters, anchors, limit) {
+  const { conditions, parameters } = buildSearchConditions(filters, false);
+  const anchorCondition = buildAnchorCondition(anchors, parameters);
+  if (!anchorCondition) return [];
+  conditions.push(anchorCondition);
+
+  const [rows] = await pool.execute(
+    `SELECT ${documentColumns}, searchable_text
+     FROM search_documents
+     WHERE ${conditions.join(' AND ')}
+     ORDER BY updated_at DESC, id DESC
+     LIMIT ${limit}`,
+    parameters
+  );
+  return rows;
 }
 
 async function listSuggestions({ q, limit }) {
@@ -247,6 +277,7 @@ async function recordIndexEvent({ sourceType, sourceId, eventType, status }) {
 module.exports = {
   searchDocuments,
   countDocuments,
+  fuzzyCandidates,
   listSuggestions,
   upsertMediaDocument,
   findMediaDocument,
