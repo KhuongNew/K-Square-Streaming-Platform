@@ -138,6 +138,21 @@ Get-Content -Raw media-core-service/database/migrations/004-add-playback-counter
 The migration adds `play_count` and `last_played_at` to `media_items`. Fresh
 databases already include these columns through `database/schema.sql`.
 
+### Upgrade for Recommendation Interaction Sessions
+
+Existing databases must run migration 006 once:
+
+```powershell
+Get-Content -Raw media-core-service/database/migrations/006-add-play-history-session-key.sql |
+  docker compose exec -T mysql mysql -uroot -pksquare_dev_root
+```
+
+The migration adds a unique key over `user_id`, `media_item_id`, and
+`session_id`. Recommendation interaction retries for the same playback session
+therefore update one `play_history` row instead of multiplying events. Existing
+rows with a null `session_id` remain valid. Fresh databases already contain
+the key through `database/schema.sql`.
+
 ## Media Storage Abstraction
 
 Upload, download, delete, and playback use a provider abstraction. Controllers
@@ -257,8 +272,9 @@ or cannot be verified. FREE playback does not call payment-service.
 
 Play count increments best-effort when streaming begins at byte zero, including
 a full stream or a `bytes=0-...` request. Metadata requests and non-zero range
-requests do not increment it. Browser retries can still increase the count;
-deduplicated playback events are deferred.
+requests do not increment it. The recommendation interaction endpoint uses a
+client-generated playback session ID to deduplicate user-history retries; the
+global play counter remains an intentionally simple aggregate.
 
 PowerShell smoke examples:
 
@@ -281,6 +297,55 @@ curl.exe -D - -o NUL `
   -H "Authorization: Bearer $accessToken" `
   -H "Range: bytes=0-1023" `
   "http://localhost:4000/api/media/$mediaId/stream"
+```
+
+## Recommendation Foundation
+
+Authenticated recommendation routes:
+
+```txt
+GET  /api/media/recommendations?limit=20
+POST /api/media/:id/interactions
+```
+
+The interaction body records playback lifecycle signals in the existing
+`play_history` table:
+
+```json
+{
+  "eventType": "PLAYBACK_PROGRESS",
+  "sessionId": "player-session-7f46",
+  "progressSeconds": 72,
+  "durationSeconds": 180
+}
+```
+
+Supported event types are `MEDIA_OPENED`, `PLAYBACK_STARTED`,
+`PLAYBACK_PROGRESS`, and `PLAYBACK_COMPLETED`. The gateway-supplied
+authenticated user ID is always used; a user ID in the body or query is
+ignored. Reusing the same `sessionId` for the same user/media item updates
+progress and completion monotonically. Interaction recording follows the same
+FREE/PREMIUM access rules as playback.
+
+Recommendations use at most 200 recent history rows and a bounded catalog
+candidate pool. Personalized ranking uses recency-decayed completion/progress,
+repeated consumption capped per media item, and matching artist, genre, and
+media type. Results are deterministic with catalog date and media ID
+tie-breakers. Items must be ACTIVE/PUBLIC and PREMIUM items are omitted unless
+the user has a PREMIUM/ADMIN role or active payment entitlement.
+
+Users without history receive `strategy: "COLD_START"` with the existing
+recent catalog ordering. This foundation does not use machine learning,
+collaborative filtering, fuzzy matching, personalization history outside Media
+Core, or popularity/trending aggregation.
+
+Example:
+
+```powershell
+Invoke-RestMethod `
+  -Uri "http://localhost:4000/api/media/recommendations?limit=10" `
+  -Headers @{ Authorization = "Bearer $accessToken" } |
+  ConvertTo-Json -Depth 10
 ```
 
 ## Search Synchronization

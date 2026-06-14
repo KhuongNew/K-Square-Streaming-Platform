@@ -96,6 +96,18 @@ POST /api/auth/login
 POST /api/auth/refresh
 ```
 
+Authenticated Media Core user routes:
+
+```txt
+GET  /api/media/recommendations
+POST /api/media/:id/interactions
+```
+
+Both require a valid bearer token. The gateway strips spoofed identity headers,
+forwards the verified user context and preserves the normal request ID/proxy
+behavior. Clients cannot request recommendations or record history for another
+user ID.
+
 Media content-management routes require a valid access token with the
 `ADMIN` role:
 

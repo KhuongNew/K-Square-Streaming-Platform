@@ -81,6 +81,54 @@ FREE ACTIVE/PUBLIC media is playable without a token. PREMIUM media permits an
 byte ranges: valid ranges return `206`; invalid ranges return `416
 INVALID_RANGE`.
 
+## Recommendations
+
+Authenticated USER routes:
+
+| Method | Route | Main request fields |
+| --- | --- | --- |
+| `GET` | `/api/media/recommendations` | query `limit`, default 20, maximum 50 |
+| `POST` | `/api/media/:id/interactions` | `eventType`, `sessionId`, optional progress/duration |
+
+Interaction event types are `MEDIA_OPENED`, `PLAYBACK_STARTED`,
+`PLAYBACK_PROGRESS`, and `PLAYBACK_COMPLETED`. The authenticated user comes
+only from the verified JWT context forwarded by the gateway. A repeated
+request with the same user, media, and session updates the existing history
+row. The media item must also satisfy the current playback entitlement rules.
+
+Recommendation response:
+
+```json
+{
+  "data": {
+    "strategy": "PERSONALIZED",
+    "items": [
+      {
+        "id": 42,
+        "title": "Example",
+        "media_type": "AUDIO",
+        "access_tier": "FREE",
+        "artists": [{ "id": 3, "name": "Artist" }],
+        "genres": [{ "id": 5, "name": "Pop" }],
+        "recommendationScore": 37,
+        "reasons": ["PREFERRED_ARTIST", "PREFERRED_GENRE"]
+      }
+    ],
+    "pagination": {
+      "limit": 20,
+      "count": 1
+    }
+  }
+}
+```
+
+The deterministic heuristic uses bounded recent play history, recency decay,
+progress/completion, capped repeat consumption, and artist/genre/media-type
+matches. With no history it returns `strategy: "COLD_START"` using active
+catalog recency. Only ACTIVE/PUBLIC and entitlement-eligible media are
+returned. This contract does not claim machine learning, fuzzy matching,
+collaborative filtering, or popularity/trending ranking.
+
 ## Admin Content
 
 All routes below require `ADMIN`:

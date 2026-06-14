@@ -6,6 +6,7 @@ const helmet = require('helmet');
 const morgan = require('morgan');
 
 const mediaRoutes = require('./routes/media.routes');
+const recommendationRoutes = require('./routes/recommendation.routes');
 const mediaAiRoutes = require('./routes/mediaAi.routes');
 const mediaFileRoutes = require('./routes/mediaFile.routes');
 const adminRoutes = require('./routes/admin.routes');
@@ -29,6 +30,7 @@ app.get('/health', (req, res) => {
   });
 });
 
+app.use('/api/media', recommendationRoutes);
 app.use('/api/media', mediaRoutes);
 app.use('/api/media', mediaAiRoutes);
 app.use('/api/media', mediaFileRoutes);
