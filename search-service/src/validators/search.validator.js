@@ -4,6 +4,8 @@ const VISIBILITIES = ['PUBLIC', 'PRIVATE', 'UNLISTED'];
 const STATUSES = ['DRAFT', 'PROCESSING', 'ACTIVE', 'DISABLED', 'DELETED'];
 const ACCESS_TIERS = ['FREE', 'PREMIUM'];
 const SEARCH_SORTS = ['relevance', 'popular', 'newest'];
+const MAX_QUERY_LENGTH = 120;
+const { normalizeSearchText } = require('../utils/searchText');
 
 function createValidationError(message) {
   const error = new Error(message);
@@ -82,7 +84,7 @@ function stringArray(value, field, maxItems, maxItemLength) {
 }
 
 function validateSearchQuery(query = {}) {
-  const q = normalizeQueryText(query.q, 'q', 200);
+  const q = normalizeQueryText(query.q, 'q', MAX_QUERY_LENGTH);
   const type = query.type === undefined
     ? 'MEDIA'
     : enumValue(query.type, 'type', SOURCE_TYPES);
@@ -113,6 +115,7 @@ function validateSearchQuery(query = {}) {
 
   return {
     q,
+    normalizedQuery: q ? normalizeSearchText(q) : null,
     type,
     mediaType,
     accessTier,
@@ -126,7 +129,7 @@ function validateSearchQuery(query = {}) {
 }
 
 function validateSuggestionsQuery(query = {}) {
-  const q = normalizeQueryText(query.q, 'q', 200);
+  const q = normalizeQueryText(query.q, 'q', MAX_QUERY_LENGTH);
   const limit = query.limit === undefined ? 10 : Number(query.limit);
 
   if (!q) {
@@ -136,7 +139,7 @@ function validateSuggestionsQuery(query = {}) {
     throw createValidationError('limit must be an integer between 1 and 20');
   }
 
-  return { q, limit };
+  return { q, normalizedQuery: normalizeSearchText(q), limit };
 }
 
 function validateIndexMediaPayload(payload) {

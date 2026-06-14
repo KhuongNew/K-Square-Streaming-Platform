@@ -242,6 +242,17 @@ sort=relevance|popular|newest, limit, offset
 ```
 
 Blank `q` is discovery mode. Public results always require ACTIVE/PUBLIC.
+`q` is limited to 120 characters. Relevance mode preserves exact and prefix
+ranking, then may add bounded accent-insensitive Damerau-Levenshtein fuzzy
+matches. Queries shorter than three normalized characters use exact/partial
+matching only. Existing filters remain active during fuzzy candidate
+selection.
+
+Result items may add `searchScore`, `matchType`, `matchedField`,
+`normalizedQuery`, and `fuzzyFallbackUsed`. The `data.query` object contains
+the original query, normalized query, and whether the returned page used fuzzy
+fallback. This is lexical rule-based matching, not semantic or AI search.
+
 Stable pagination:
 
 ```json
