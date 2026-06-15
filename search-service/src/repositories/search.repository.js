@@ -8,11 +8,11 @@ const documentColumns = `
 
 function buildSearchConditions(filters, includeQuery = true) {
   const conditions = [
-    'source_type = ?',
+    `source_type IN (${filters.types.map(() => '?').join(',')})`,
     "visibility = 'PUBLIC'",
     "status = 'ACTIVE'"
   ];
-  const parameters = [filters.type];
+  const parameters = [...filters.types];
 
   if (includeQuery && filters.q) {
     const pattern = `%${filters.q}%`;
@@ -245,6 +245,53 @@ async function upsertMediaDocument(document) {
   return result.insertId;
 }
 
+async function upsertCatalogDocument(document) {
+  const [result] = await pool.execute(
+    `INSERT INTO search_documents (
+       source_type, source_id, title, slug, description, artist_names,
+       album_name, visibility, status, access_tier, cover_url, searchable_text,
+       popularity_score, last_indexed_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, 'PUBLIC', 'ACTIVE', 'FREE', ?, ?, ?, UTC_TIMESTAMP())
+     ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id), title=VALUES(title), slug=VALUES(slug),
+       description=VALUES(description), artist_names=VALUES(artist_names),
+       album_name=VALUES(album_name), visibility='PUBLIC', status='ACTIVE',
+       cover_url=VALUES(cover_url), searchable_text=VALUES(searchable_text),
+       popularity_score=VALUES(popularity_score), last_indexed_at=UTC_TIMESTAMP()`,
+    [document.entityType, document.id, document.title, document.slug,
+      document.description, document.artistNames.join(', '), document.albumName,
+      document.coverUrl, document.searchableText, document.popularityScore]
+  );
+  return result.insertId;
+}
+
+async function findCatalogDocument(entityType, id) {
+  const [rows] = await pool.execute(
+    `SELECT ${documentColumns} FROM search_documents WHERE source_type=? AND source_id=? LIMIT 1`,
+    [entityType, id]
+  );
+  return rows[0] || null;
+}
+
+async function deleteCatalogDocument(entityType, id) {
+  const [result] = await pool.execute(
+    'DELETE FROM search_documents WHERE source_type=? AND source_id=?',
+    [entityType, id]
+  );
+  return result.affectedRows > 0;
+}
+async function pruneCatalogDocuments(entityType, activeIds) {
+  const parameters = [entityType];
+  const keep = activeIds.length
+    ? `AND source_id NOT IN (${activeIds.map(() => '?').join(',')})`
+    : '';
+  parameters.push(...activeIds);
+  const [result] = await pool.execute(
+    `DELETE FROM search_documents WHERE source_type=? ${keep}`,
+    parameters
+  );
+  return result.affectedRows;
+}
+
 async function findMediaDocument(mediaItemId) {
   const [rows] = await pool.execute(
     `SELECT ${documentColumns}
@@ -303,4 +350,8 @@ module.exports = {
   deleteMediaDocument,
   recordIndexEvent,
   updatePopularityBatch
+  ,upsertCatalogDocument
+  ,findCatalogDocument
+  ,deleteCatalogDocument
+  ,pruneCatalogDocuments
 };

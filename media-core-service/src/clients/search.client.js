@@ -88,10 +88,30 @@ async function updatePopularityBatch(metrics) {
     body: JSON.stringify({ metrics })
   });
 }
+async function indexCatalog(document) {
+  return request('/api/search/index/catalog', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(document)
+  });
+}
+async function deleteCatalog(entityType, id) {
+  return request(`/api/search/index/catalog/${entityType}/${encodeURIComponent(id)}`, {
+    method: 'DELETE'
+  });
+}
+async function pruneCatalog(entityType, activeIds) {
+  return request('/api/search/index/catalog/prune', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ entityType, activeIds })
+  });
+}
 
 module.exports = {
   isSyncEnabled,
   indexMedia,
   deleteMedia,
   updatePopularityBatch
+  ,indexCatalog
+  ,deleteCatalog
+  ,pruneCatalog
 };

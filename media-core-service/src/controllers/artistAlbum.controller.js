@@ -5,10 +5,13 @@ module.exports={
   artistMedia:handler((r)=>service.getArtistMedia(r.params.artistId)),artistAlbums:handler((r)=>service.getArtistAlbums(r.params.artistId,r.query)),
   listAlbums:handler((r)=>service.listAlbums(r.query)),getAlbum:handler((r)=>service.getAlbum(r.params.albumId)),
   albumTracks:handler((r)=>service.getAlbumTracks(r.params.albumId)),
+  popularArtists:handler((r)=>service.popularArtists(r.query)),
+  popularAlbums:handler((r)=>service.popularAlbums(r.query)),
   createArtist:handler((r)=>service.createArtist(r.body),201),updateArtist:handler((r)=>service.updateArtist(r.params.artistId,r.body)),
   deleteArtist:handler((r)=>service.deleteArtist(r.params.artistId)),createAlbum:handler((r)=>service.createAlbum(r.body),201),
   updateAlbum:handler((r)=>service.updateAlbum(r.params.albumId,r.body)),deleteAlbum:handler((r)=>service.deleteAlbum(r.params.albumId)),
   replaceMediaArtists:handler((r)=>service.replaceMediaArtists(r.params.mediaId,r.body)),
   addTrack:handler((r)=>service.addTrack(r.params.albumId,r.body),201),removeTrack:handler((r)=>service.removeTrack(r.params.albumId,r.params.mediaId)),
   reorderTracks:handler((r)=>service.reorderTracks(r.params.albumId,r.body))
+  ,reindexCatalog:handler(()=>service.reindexCatalog())
 };

@@ -43,6 +43,9 @@ async function updatePopularity(req, res, next) {
     next(error);
   }
 }
+async function indexCatalog(req,res,next){try{res.json({data:{document:await searchService.indexCatalog(req.body)}});}catch(error){next(error);}}
+async function deleteCatalog(req,res,next){try{res.json({data:await searchService.deleteCatalog(req.params.type,req.params.id)});}catch(error){next(error);}}
+async function pruneCatalog(req,res,next){try{res.json({data:await searchService.pruneCatalog(req.body)});}catch(error){next(error);}}
 
 module.exports = {
   search,
@@ -50,4 +53,7 @@ module.exports = {
   indexMedia,
   deleteMedia,
   updatePopularity
+  ,indexCatalog
+  ,deleteCatalog
+  ,pruneCatalog
 };

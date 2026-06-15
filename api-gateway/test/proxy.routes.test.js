@@ -138,6 +138,20 @@ test('search popularity batch route requires ADMIN protection', () => {
   assert.equal(layer.route.stack.length, 2);
 });
 
+test('catalog search synchronization routes require ADMIN protection', () => {
+  for (const [method, path] of [
+    ['post', '/api/search/index/catalog'],
+    ['post', '/api/search/index/catalog/prune'],
+    ['delete', '/api/search/index/catalog/:type/:id']
+  ]) {
+    const layer = router.stack.find(
+      (candidate) => candidate.route?.path === path && candidate.route.methods[method]
+    );
+    assert.ok(layer);
+    assert.equal(layer.route.stack.length, 2);
+  }
+});
+
 test('artist and album catalog admin routes require ADMIN protection', () => {
   for (const [method, path] of [
     ['post', '/api/media/admin/artists'],
@@ -150,6 +164,7 @@ test('artist and album catalog admin routes require ADMIN protection', () => {
     ['post', '/api/media/admin/albums/:albumId/tracks'],
     ['delete', '/api/media/admin/albums/:albumId/tracks/:mediaId'],
     ['patch', '/api/media/admin/albums/:albumId/tracks/reorder']
+    ,['post', '/api/media/admin/catalog/reindex']
   ]) {
     const layer = router.stack.find(
       (candidate) => candidate.route?.path === path && candidate.route.methods[method]

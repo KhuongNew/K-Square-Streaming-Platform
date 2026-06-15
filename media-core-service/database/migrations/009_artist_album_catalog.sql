@@ -18,7 +18,9 @@ ALTER TABLE albums
 ALTER TABLE media_artists
   DROP FOREIGN KEY fk_media_artists_artist,
   MODIFY credit_role ENUM('PRIMARY', 'FEATURED', 'COMPOSER') NOT NULL DEFAULT 'PRIMARY',
-  ADD KEY idx_media_artists_artist_position (artist_id, display_order),
+  ADD KEY idx_media_artists_artist_position (artist_id, display_order);
+
+ALTER TABLE media_artists
   ADD CONSTRAINT fk_media_artists_artist
     FOREIGN KEY (artist_id) REFERENCES artists (id)
     ON DELETE RESTRICT;

@@ -4,6 +4,7 @@ const assert=require('node:assert/strict');
 const repoPath=require.resolve('../src/repositories/artistAlbum.repository');
 const servicePath=require.resolve('../src/services/artistAlbum.service');
 const original=require(repoPath);
+process.env.SEARCH_SYNC_ENABLED='false';
 
 function load(overrides={}){
   require.cache[repoPath].exports={...original,...overrides};
@@ -68,4 +69,19 @@ test('public list keeps pagination shape and empty catalog behavior',async()=>{
   assert.deepEqual(await service.listArtists({page:'1',limit:'20'}),{
     items:[],pagination:{page:1,limit:20,total:0,totalPages:0}
   });
+});
+
+test('popular artists and albums expose real snapshot scores with deterministic ranks',async()=>{
+  const service=load({
+    popularArtists:async()=>[
+      {id:2,name:'Artist B',score:'20'},{id:1,name:'Artist A',score:'10'}
+    ],
+    popularAlbums:async()=>[
+      {id:3,title:'Album C',score:'30'}
+    ]
+  });
+  const artists=await service.popularArtists({window:'7d',limit:'2'});
+  const albums=await service.popularAlbums({window:'popular',limit:'1'});
+  assert.deepEqual(artists.items.map((item)=>[item.id,item.score,item.rank]),[[2,20,1],[1,10,2]]);
+  assert.deepEqual(albums.items.map((item)=>[item.id,item.score,item.rank]),[[3,30,1]]);
 });

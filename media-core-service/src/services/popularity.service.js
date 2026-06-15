@@ -7,6 +7,7 @@ const {
   trendingScore
 } = require('../utils/popularityScoring');
 const { validateCatalogQuery } = require('../validators/popularity.validator');
+const artistAlbumService = require('./artistAlbum.service');
 
 function emptyAggregate() {
   return {
@@ -127,12 +128,14 @@ async function aggregate(options = {}) {
       mediaItemId: Number(metric.media_item_id),
       popularityScore: Number(metric.popularity_score || 0)
     })));
+    const catalogSearchSync = await artistAlbumService.reindexCatalog();
     return {
       status: 'COMPLETED',
       calculatedAt: calculatedAt.toISOString(),
       mediaCount: metrics.length,
       scoringVersion: SCORING_VERSION,
       searchSync
+      ,catalogSearchSync
     };
   } finally {
     if (locked) {

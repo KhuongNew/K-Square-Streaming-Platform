@@ -4,6 +4,7 @@ const test = require('node:test');
 const repository = require('../src/repositories/popularity.repository');
 const searchSync = require('../src/services/searchSync.service');
 const service = require('../src/services/popularity.service');
+const artistAlbumService = require('../src/services/artistAlbum.service');
 
 const originals = {
   getConnection: repository.pool.getConnection,
@@ -14,7 +15,8 @@ const originals = {
   allMetricsForSearch: repository.allMetricsForSearch,
   rankedCatalog: repository.rankedCatalog,
   recentCatalog: repository.recentCatalog,
-  syncPopularityMetrics: searchSync.syncPopularityMetrics
+  syncPopularityMetrics: searchSync.syncPopularityMetrics,
+  reindexCatalog: artistAlbumService.reindexCatalog
 };
 
 function restore() {
@@ -27,6 +29,7 @@ function restore() {
   repository.rankedCatalog = originals.rankedCatalog;
   repository.recentCatalog = originals.recentCatalog;
   searchSync.syncPopularityMetrics = originals.syncPopularityMetrics;
+  artistAlbumService.reindexCatalog = originals.reindexCatalog;
 }
 
 test.afterEach(restore);
@@ -112,6 +115,7 @@ test('aggregation is idempotent and sends authoritative popularity values to sea
     syncCalls.push(metrics);
     return { status: 'SYNCED' };
   };
+  artistAlbumService.reindexCatalog = async () => ({ artists: 2, albums: 1 });
 
   await service.aggregate({ calculatedAt: '2026-06-14T12:00:00.000Z' });
   await service.aggregate({ calculatedAt: '2026-06-14T12:00:00.000Z' });

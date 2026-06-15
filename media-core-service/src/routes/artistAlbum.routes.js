@@ -3,10 +3,12 @@ const controller=require('../controllers/artistAlbum.controller');
 const {requireAdminContext}=require('../middlewares/adminContext.middleware');
 const router=express.Router();
 router.get('/artists',controller.listArtists);
+router.get('/artists/popular',controller.popularArtists);
 router.get('/artists/:artistId/media',controller.artistMedia);
 router.get('/artists/:artistId/albums',controller.artistAlbums);
 router.get('/artists/:artistId',controller.getArtist);
 router.get('/albums',controller.listAlbums);
+router.get('/albums/popular',controller.popularAlbums);
 router.get('/albums/:albumId/tracks',controller.albumTracks);
 router.get('/albums/:albumId',controller.getAlbum);
 router.post('/admin/artists',requireAdminContext,controller.createArtist);
@@ -19,4 +21,5 @@ router.put('/admin/items/:mediaId/artists',requireAdminContext,controller.replac
 router.post('/admin/albums/:albumId/tracks',requireAdminContext,controller.addTrack);
 router.delete('/admin/albums/:albumId/tracks/:mediaId',requireAdminContext,controller.removeTrack);
 router.patch('/admin/albums/:albumId/tracks/reorder',requireAdminContext,controller.reorderTracks);
+router.post('/admin/catalog/reindex',requireAdminContext,controller.reindexCatalog);
 module.exports=router;

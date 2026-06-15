@@ -48,7 +48,12 @@ async function findArtist(id, publicOnly = true) {
        (SELECT COUNT(DISTINCT ma.media_item_id) FROM media_artists ma JOIN media_items m
         ON m.id=ma.media_item_id WHERE ma.artist_id=a.id AND m.status='ACTIVE' AND m.visibility='PUBLIC') mediaCount,
        (SELECT COUNT(DISTINCT aa.album_id) FROM album_artists aa JOIN albums al
-        ON al.id=aa.album_id WHERE aa.artist_id=a.id AND al.status='ACTIVE') albumCount
+        ON al.id=aa.album_id WHERE aa.artist_id=a.id AND al.status='ACTIVE') albumCount,
+       (SELECT COALESCE(SUM(pm.popularity_score),0)
+        FROM media_items mi JOIN media_popularity_metrics pm ON pm.media_item_id=mi.id
+        WHERE mi.status='ACTIVE' AND mi.visibility='PUBLIC'
+          AND EXISTS (SELECT 1 FROM media_artists mx WHERE mx.media_item_id=mi.id
+            AND mx.artist_id=a.id AND mx.credit_role IN ('PRIMARY','FEATURED'))) popularityScore
      FROM artists a WHERE a.id=? ${publicOnly ? "AND a.status='ACTIVE'" : ''} LIMIT 1`,
     [id]
   );
@@ -96,9 +101,11 @@ async function findAlbum(id, publicOnly = true) {
     `SELECT al.id, al.title, al.slug, al.description, al.cover_url AS coverUrl,
        al.release_date AS releaseDate, al.album_type AS albumType, al.status,
        COUNT(DISTINCT CASE WHEN m.status='ACTIVE' AND m.visibility='PUBLIC' THEN at.media_item_id END) trackCount,
-       COALESCE(SUM(CASE WHEN m.status='ACTIVE' AND m.visibility='PUBLIC' THEN m.duration_seconds ELSE 0 END),0) totalDuration
+       COALESCE(SUM(CASE WHEN m.status='ACTIVE' AND m.visibility='PUBLIC' THEN m.duration_seconds ELSE 0 END),0) totalDuration,
+       COALESCE(SUM(CASE WHEN m.status='ACTIVE' AND m.visibility='PUBLIC' THEN pm.popularity_score ELSE 0 END),0) popularityScore
      FROM albums al LEFT JOIN album_tracks at ON at.album_id=al.id
      LEFT JOIN media_items m ON m.id=at.media_item_id
+     LEFT JOIN media_popularity_metrics pm ON pm.media_item_id=m.id
      WHERE al.id=? ${publicOnly ? "AND al.status='ACTIVE'" : ''} GROUP BY al.id`,
     [id]
   );
@@ -191,6 +198,9 @@ async function updateAlbum(id, values) {
   } catch(e){await connection.rollback();throw e;} finally{connection.release();}
 }
 async function deleteAlbum(id){const [r]=await pool.execute('DELETE FROM albums WHERE id=?',[id]);return r.affectedRows;}
+async function allArtists(){const [rows]=await pool.execute('SELECT id FROM artists ORDER BY id');return rows;}
+async function allAlbums(){const [rows]=await pool.execute('SELECT id FROM albums ORDER BY id');return rows;}
+async function mediaArtistIds(mediaId){const [rows]=await pool.execute('SELECT DISTINCT artist_id id FROM media_artists WHERE media_item_id=?',[mediaId]);return rows.map((r)=>Number(r.id));}
 
 async function replaceMediaArtists(mediaId, artists) {
   const connection=await pool.getConnection();
@@ -220,4 +230,45 @@ async function reorderTracks(albumId, tracks) {
   }catch(e){await connection.rollback();throw e;}finally{connection.release();}
 }
 
-module.exports={uniqueSlug,listArtists,findArtist,artistMedia,listAlbums,findAlbum,albumTracks,createArtist,updateArtist,artistReferenceCount,deleteArtist,createAlbum,updateAlbum,deleteAlbum,replaceMediaArtists,addTrack,removeTrack,reorderTracks};
+async function popularArtists(metric, limit) {
+  const score = { popular:'popularity_score','24h':'trending_score_24h','7d':'trending_score_7d','30d':'trending_score_30d' }[metric];
+  const [rows]=await pool.execute(
+    `SELECT a.id,a.name,a.slug,a.biography AS bio,a.image_url AS avatarUrl,a.cover_url AS coverUrl,a.status,
+       SUM(pm.${score}) score, COUNT(DISTINCT links.media_item_id) mediaCount,
+       MAX(pm.calculated_at) calculatedAt
+     FROM artists a
+     JOIN (SELECT DISTINCT artist_id,media_item_id FROM media_artists
+           WHERE credit_role IN ('PRIMARY','FEATURED')) links ON links.artist_id=a.id
+     JOIN media_items m ON m.id=links.media_item_id AND m.status='ACTIVE' AND m.visibility='PUBLIC'
+     JOIN media_popularity_metrics pm ON pm.media_item_id=m.id
+     WHERE a.status='ACTIVE' AND pm.${score}>0
+     GROUP BY a.id ORDER BY score DESC,a.name ASC,a.id ASC LIMIT ${limit}`
+  ); return rows;
+}
+async function popularAlbums(metric, limit) {
+  const score = { popular:'popularity_score','24h':'trending_score_24h','7d':'trending_score_7d','30d':'trending_score_30d' }[metric];
+  const [rows]=await pool.execute(
+    `SELECT al.id,al.title,al.slug,al.description,al.cover_url AS coverUrl,
+       al.release_date AS releaseDate,al.album_type AS albumType,al.status,
+       stats.score,stats.trackCount,stats.totalDuration,stats.calculatedAt,
+       GROUP_CONCAT(DISTINCT a.id ORDER BY aa.position) artistIds,
+       GROUP_CONCAT(DISTINCT a.name ORDER BY aa.position SEPARATOR '||') artistNames
+     FROM albums al
+     JOIN (
+       SELECT at.album_id,SUM(pm.${score}) score,COUNT(*) trackCount,
+         SUM(COALESCE(m.duration_seconds,0)) totalDuration,MAX(pm.calculated_at) calculatedAt
+       FROM album_tracks at
+       JOIN media_items m ON m.id=at.media_item_id AND m.status='ACTIVE' AND m.visibility='PUBLIC'
+       JOIN media_popularity_metrics pm ON pm.media_item_id=m.id AND pm.${score}>0
+       GROUP BY at.album_id
+     ) stats ON stats.album_id=al.id
+     LEFT JOIN album_artists aa ON aa.album_id=al.id LEFT JOIN artists a ON a.id=aa.artist_id
+     WHERE al.status='ACTIVE'
+     GROUP BY al.id,stats.score,stats.trackCount,stats.totalDuration,stats.calculatedAt
+     ORDER BY stats.score DESC,al.release_date DESC,al.id ASC LIMIT ${limit}`
+  );
+  for(const row of rows){const ids=String(row.artistIds||'').split(',').filter(Boolean);const names=String(row.artistNames||'').split('||').filter(Boolean);row.artists=ids.map((artistId,index)=>({id:Number(artistId),name:names[index]||null}));delete row.artistIds;delete row.artistNames;}
+  return rows;
+}
+
+module.exports={uniqueSlug,listArtists,findArtist,artistMedia,listAlbums,findAlbum,albumTracks,createArtist,updateArtist,artistReferenceCount,deleteArtist,createAlbum,updateAlbum,deleteAlbum,allArtists,allAlbums,mediaArtistIds,replaceMediaArtists,addTrack,removeTrack,reorderTracks,popularArtists,popularAlbums};

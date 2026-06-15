@@ -181,6 +181,7 @@ router.put('/api/media/admin/items/:mediaId/artists', ...requireAdmin);
 router.post('/api/media/admin/albums/:albumId/tracks', ...requireAdmin);
 router.delete('/api/media/admin/albums/:albumId/tracks/:mediaId', ...requireAdmin);
 router.patch('/api/media/admin/albums/:albumId/tracks/reorder', ...requireAdmin);
+router.post('/api/media/admin/catalog/reindex', ...requireAdmin);
 
 router.post('/api/media', ...requireAdmin);
 router.put('/api/media/:id', ...requireAdmin);
@@ -203,6 +204,9 @@ router.use('/api/admin', ...requireAdmin);
 router.post('/api/search/index/media', ...requireAdmin);
 router.post('/api/search/index/media/popularity', ...requireAdmin);
 router.delete('/api/search/index/media/:mediaId', ...requireAdmin);
+router.post('/api/search/index/catalog', ...requireAdmin);
+router.post('/api/search/index/catalog/prune', ...requireAdmin);
+router.delete('/api/search/index/catalog/:type/:id', ...requireAdmin);
 
 router.use('/api/search/index', (req, res, next) => {
   req.headers[INTERNAL_SEARCH_HEADER] = process.env.SEARCH_INTERNAL_SECRET
