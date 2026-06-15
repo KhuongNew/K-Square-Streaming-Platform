@@ -9,6 +9,7 @@ const mediaRoutes = require('./routes/media.routes');
 const recommendationRoutes = require('./routes/recommendation.routes');
 const popularityRoutes = require('./routes/popularity.routes');
 const userLibraryRoutes = require('./routes/userLibrary.routes');
+const artistAlbumRoutes = require('./routes/artistAlbum.routes');
 const mediaAiRoutes = require('./routes/mediaAi.routes');
 const mediaFileRoutes = require('./routes/mediaFile.routes');
 const adminRoutes = require('./routes/admin.routes');
@@ -35,6 +36,7 @@ app.get('/health', (req, res) => {
 app.use('/api/media', recommendationRoutes);
 app.use('/api/media', popularityRoutes);
 app.use('/api/media', userLibraryRoutes);
+app.use('/api/media', artistAlbumRoutes);
 app.use('/api/media', mediaRoutes);
 app.use('/api/media', mediaAiRoutes);
 app.use('/api/media', mediaFileRoutes);

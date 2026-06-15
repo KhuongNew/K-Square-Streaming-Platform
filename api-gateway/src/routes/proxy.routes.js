@@ -171,6 +171,16 @@ router.delete('/api/media/playlists/:playlistId', requireAuth);
 router.post('/api/media/playlists/:playlistId/items', requireAuth);
 router.delete('/api/media/playlists/:playlistId/items/:mediaId', requireAuth);
 router.patch('/api/media/playlists/:playlistId/items/reorder', requireAuth);
+router.post('/api/media/admin/artists', ...requireAdmin);
+router.patch('/api/media/admin/artists/:artistId', ...requireAdmin);
+router.delete('/api/media/admin/artists/:artistId', ...requireAdmin);
+router.post('/api/media/admin/albums', ...requireAdmin);
+router.patch('/api/media/admin/albums/:albumId', ...requireAdmin);
+router.delete('/api/media/admin/albums/:albumId', ...requireAdmin);
+router.put('/api/media/admin/items/:mediaId/artists', ...requireAdmin);
+router.post('/api/media/admin/albums/:albumId/tracks', ...requireAdmin);
+router.delete('/api/media/admin/albums/:albumId/tracks/:mediaId', ...requireAdmin);
+router.patch('/api/media/admin/albums/:albumId/tracks/reorder', ...requireAdmin);
 
 router.post('/api/media', ...requireAdmin);
 router.put('/api/media/:id', ...requireAdmin);
