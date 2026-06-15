@@ -73,6 +73,39 @@ test('recommendation and interaction routes require authentication before proxyi
   }
 });
 
+test('user library write and personal read routes require authentication', () => {
+  for (const [method, path] of [
+    ['get', '/api/media/favorites/ids'],
+    ['get', '/api/media/favorites'],
+    ['post', '/api/media/:mediaId/favorite'],
+    ['delete', '/api/media/:mediaId/favorite'],
+    ['post', '/api/media/playlists'],
+    ['get', '/api/media/playlists/me'],
+    ['patch', '/api/media/playlists/:playlistId'],
+    ['delete', '/api/media/playlists/:playlistId'],
+    ['post', '/api/media/playlists/:playlistId/items'],
+    ['delete', '/api/media/playlists/:playlistId/items/:mediaId'],
+    ['patch', '/api/media/playlists/:playlistId/items/reorder']
+  ]) {
+    const layer = router.stack.find(
+      (candidate) => candidate.route?.path === path
+        && candidate.route.methods[method]
+    );
+    assert.ok(layer, `${method.toUpperCase()} ${path} should be registered`);
+    assert.equal(layer.route.methods[method], true);
+    assert.equal(layer.route.stack.length, 1);
+  }
+});
+
+test('playlist detail uses optional authentication for public playlist reads', () => {
+  const layer = router.stack.find(
+    (candidate) => candidate.route?.path === '/api/media/playlists/:playlistId'
+      && candidate.route.methods.get
+  );
+  assert.ok(layer);
+  assert.equal(layer.route.stack.length, 1);
+});
+
 test('public search paths remain covered by the search-service proxy', () => {
   const proxyLayer = router.stack.find(
     (candidate) => !candidate.route

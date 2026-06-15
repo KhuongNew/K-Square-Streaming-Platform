@@ -1,0 +1,45 @@
+const service = require('../services/userLibrary.service');
+
+function handler(action, statusCode = 200) {
+  return async (req, res, next) => {
+    try {
+      const result = await action(req);
+      res.status(statusCode).json({ data: result });
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+module.exports = {
+  favorite: handler((req) => service.favorite(req.params.mediaId, req.headers)),
+  unfavorite: handler((req) => service.unfavorite(req.params.mediaId, req.headers)),
+  listFavorites: handler((req) => service.listFavorites(req.query, req.headers)),
+  favoriteIds: handler((req) => service.favoriteIds(req.headers)),
+  createPlaylist: handler(
+    (req) => service.createPlaylist(req.body, req.headers),
+    201
+  ),
+  listMyPlaylists: handler((req) => service.listMyPlaylists(req.query, req.headers)),
+  getPlaylist: handler((req) => service.getPlaylist(req.params.playlistId, req.headers)),
+  updatePlaylist: handler(
+    (req) => service.updatePlaylist(req.params.playlistId, req.body, req.headers)
+  ),
+  deletePlaylist: handler(
+    (req) => service.deletePlaylist(req.params.playlistId, req.headers)
+  ),
+  addPlaylistItem: handler(
+    (req) => service.addPlaylistItem(req.params.playlistId, req.body, req.headers),
+    201
+  ),
+  removePlaylistItem: handler(
+    (req) => service.removePlaylistItem(
+      req.params.playlistId,
+      req.params.mediaId,
+      req.headers
+    )
+  ),
+  reorderPlaylist: handler(
+    (req) => service.reorderPlaylist(req.params.playlistId, req.body, req.headers)
+  )
+};

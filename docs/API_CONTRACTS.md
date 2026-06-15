@@ -90,6 +90,29 @@ FREE ACTIVE/PUBLIC media is playable without a token. PREMIUM media permits an
 byte ranges: valid ranges return `206`; invalid ranges return `416
 INVALID_RANGE`.
 
+## User Library
+
+| Auth | Method | Route | Notes |
+| --- | --- | --- | --- |
+| USER | `POST` | `/api/media/:mediaId/favorite` | idempotent |
+| USER | `DELETE` | `/api/media/:mediaId/favorite` | idempotent |
+| USER | `GET` | `/api/media/favorites` | `page`, `limit`, optional `mediaType` |
+| USER | `GET` | `/api/media/favorites/ids` | current user's media IDs |
+| USER | `POST` | `/api/media/playlists` | name, description, visibility |
+| USER | `GET` | `/api/media/playlists/me` | current user's playlists |
+| Optional auth | `GET` | `/api/media/playlists/:playlistId` | owner or PUBLIC |
+| USER | `PATCH` | `/api/media/playlists/:playlistId` | owner only |
+| USER | `DELETE` | `/api/media/playlists/:playlistId` | owner only |
+| USER | `POST` | `/api/media/playlists/:playlistId/items` | owner only |
+| USER | `DELETE` | `/api/media/playlists/:playlistId/items/:mediaId` | owner only |
+| USER | `PATCH` | `/api/media/playlists/:playlistId/items/reorder` | exact item set |
+
+Identity always comes from verified Gateway context. Private playlists are not
+revealed to other users. Only ACTIVE/PUBLIC media can be saved; PREMIUM media
+may be saved without entitlement, while playback authorization remains
+unchanged. Limits are 50 per page, 100 playlists per user, and 500 items per
+playlist.
+
 ## Recommendations
 
 Authenticated USER routes:

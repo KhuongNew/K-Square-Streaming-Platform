@@ -159,6 +159,18 @@ const mediaCoreProxy = createServiceProxy({
 
 router.get('/api/media/recommendations', requireAuth);
 router.post('/api/media/:id/interactions', requireAuth);
+router.get('/api/media/favorites/ids', requireAuth);
+router.get('/api/media/favorites', requireAuth);
+router.post('/api/media/:mediaId/favorite', requireAuth);
+router.delete('/api/media/:mediaId/favorite', requireAuth);
+router.post('/api/media/playlists', requireAuth);
+router.get('/api/media/playlists/me', requireAuth);
+router.get('/api/media/playlists/:playlistId', optionalAuth);
+router.patch('/api/media/playlists/:playlistId', requireAuth);
+router.delete('/api/media/playlists/:playlistId', requireAuth);
+router.post('/api/media/playlists/:playlistId/items', requireAuth);
+router.delete('/api/media/playlists/:playlistId/items/:mediaId', requireAuth);
+router.patch('/api/media/playlists/:playlistId/items/reorder', requireAuth);
 
 router.post('/api/media', ...requireAdmin);
 router.put('/api/media/:id', ...requireAdmin);

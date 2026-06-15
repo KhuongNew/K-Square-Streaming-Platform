@@ -126,6 +126,43 @@ quality for cover images, and replaces the original unique quality index with
 a normal variant index. It is a one-time migration for databases created
 before P9. Fresh databases should import `database/schema.sql` instead.
 
+### Upgrade for User Favorites and Playlists
+
+Existing databases created before P31 must run migration `008` once:
+
+```powershell
+Get-Content -Raw media-core-service/database/migrations/008_user_library.sql |
+  docker compose exec -T mysql mysql -uroot -pksquare_dev_root
+```
+
+The migration preserves legacy favorite rows in `user_favorites` and updates
+the unused playlist foundation columns and constraints. It does not create an
+Auth database foreign key.
+
+## User Favorites and Playlists
+
+```txt
+POST   /api/media/:mediaId/favorite
+DELETE /api/media/:mediaId/favorite
+GET    /api/media/favorites?page=1&limit=20&mediaType=AUDIO
+GET    /api/media/favorites/ids
+POST   /api/media/playlists
+GET    /api/media/playlists/me?page=1&limit=20
+GET    /api/media/playlists/:playlistId
+PATCH  /api/media/playlists/:playlistId
+DELETE /api/media/playlists/:playlistId
+POST   /api/media/playlists/:playlistId/items
+DELETE /api/media/playlists/:playlistId/items/:mediaId
+PATCH  /api/media/playlists/:playlistId/items/reorder
+```
+
+Only owners may modify playlists. Other users may read only `PUBLIC`
+playlists; `PRIVATE` playlists return not found. Favorites and playlist items
+accept only ACTIVE/PUBLIC media, including PREMIUM media without checking
+playback entitlement. Limits are 100 playlists per user, 500 items per
+playlist, name length 100, and description length 500. Reorder requires every
+current media ID exactly once and runs in one database transaction.
+
 ### Upgrade for Playback Counters
 
 Existing databases must run the P17 migration once:
