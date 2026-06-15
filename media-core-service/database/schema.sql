@@ -138,17 +138,15 @@ CREATE TABLE IF NOT EXISTS media_genres (
 
 CREATE TABLE IF NOT EXISTS playlists (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  owner_user_id BIGINT UNSIGNED NOT NULL COMMENT 'Logical auth-service user ID; no cross-database foreign key',
-  name VARCHAR(255) NOT NULL,
-  description TEXT NULL,
-  visibility ENUM('PUBLIC', 'PRIVATE') NOT NULL DEFAULT 'PRIVATE',
-  cover_url VARCHAR(2048) NULL,
-  status ENUM('ACTIVE', 'DELETED') NOT NULL DEFAULT 'ACTIVE',
+  user_id BIGINT UNSIGNED NOT NULL COMMENT 'Logical auth-service user ID; no cross-database foreign key',
+  name VARCHAR(100) NOT NULL,
+  description VARCHAR(500) NULL,
+  visibility ENUM('PRIVATE', 'PUBLIC') NOT NULL DEFAULT 'PRIVATE',
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
-  KEY idx_playlists_owner (owner_user_id, status),
-  KEY idx_playlists_public (visibility, status, created_at)
+  KEY idx_playlists_user_created (user_id, created_at),
+  KEY idx_playlists_public (visibility, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS playlist_items (
@@ -156,10 +154,11 @@ CREATE TABLE IF NOT EXISTS playlist_items (
   playlist_id BIGINT UNSIGNED NOT NULL,
   media_item_id BIGINT UNSIGNED NOT NULL,
   position INT UNSIGNED NOT NULL,
-  added_by_user_id BIGINT UNSIGNED NULL COMMENT 'Logical auth-service user ID; no cross-database foreign key',
   added_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
+  UNIQUE KEY uq_playlist_items_media (playlist_id, media_item_id),
   UNIQUE KEY uq_playlist_items_position (playlist_id, position),
+  KEY idx_playlist_items_position (playlist_id, position),
   KEY idx_playlist_items_media (media_item_id),
   CONSTRAINT fk_playlist_items_playlist
     FOREIGN KEY (playlist_id) REFERENCES playlists (id)
@@ -169,13 +168,16 @@ CREATE TABLE IF NOT EXISTS playlist_items (
     ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS favorites (
+CREATE TABLE IF NOT EXISTS user_favorites (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   user_id BIGINT UNSIGNED NOT NULL COMMENT 'Logical auth-service user ID; no cross-database foreign key',
   media_item_id BIGINT UNSIGNED NOT NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (user_id, media_item_id),
-  KEY idx_favorites_media (media_item_id),
-  CONSTRAINT fk_favorites_media
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_user_favorites_user_media (user_id, media_item_id),
+  KEY idx_user_favorites_user_created (user_id, created_at),
+  KEY idx_user_favorites_media (media_item_id),
+  CONSTRAINT fk_user_favorites_media
     FOREIGN KEY (media_item_id) REFERENCES media_items (id)
     ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
