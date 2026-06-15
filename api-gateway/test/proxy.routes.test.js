@@ -42,6 +42,18 @@ test('AI artifact route is registered as a protected GET route', () => {
   assert.equal(layer.route.stack.length, 2);
 });
 
+test('profile and avatar routes require authentication before auth proxying', () => {
+  for (const [method,path] of [
+    ['get','/api/auth/profile'],['patch','/api/auth/profile'],
+    ['post','/api/auth/profile/avatar'],['get','/api/auth/profile/avatar'],
+    ['delete','/api/auth/profile/avatar']
+  ]) {
+    const layer=router.stack.find((candidate)=>candidate.route?.path===path&&candidate.route.methods[method]);
+    assert.ok(layer);
+    assert.equal(layer.route.stack.length,1);
+  }
+});
+
 test('recommendation and interaction routes require authentication before proxying', () => {
   for (const [method, path] of [
     ['get', '/api/media/recommendations'],

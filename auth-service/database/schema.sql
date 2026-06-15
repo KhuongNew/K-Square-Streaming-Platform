@@ -102,6 +102,21 @@ CREATE TABLE IF NOT EXISTS password_reset_requests (
     ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS user_profiles (
+  user_id BIGINT UNSIGNED NOT NULL,
+  display_name VARCHAR(80) NULL,
+  bio VARCHAR(500) NOT NULL DEFAULT '',
+  avatar_object_key VARCHAR(512) NULL,
+  avatar_mime_type VARCHAR(100) NULL,
+  avatar_size_bytes BIGINT UNSIGNED NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id),
+  CONSTRAINT fk_user_profiles_user
+    FOREIGN KEY (user_id) REFERENCES users (id)
+    ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 INSERT INTO roles (name, description) VALUES
   ('USER', 'Default platform user'),
   ('ADMIN', 'Administrative user'),
