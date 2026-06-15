@@ -133,6 +133,12 @@ router.use(
   })
 );
 
+router.get('/api/auth/profile', requireAuth);
+router.patch('/api/auth/profile', requireAuth);
+router.post('/api/auth/profile/avatar', requireAuth);
+router.get('/api/auth/profile/avatar', requireAuth);
+router.delete('/api/auth/profile/avatar', requireAuth);
+
 router.use(
   '/api/auth',
   createServiceProxy({

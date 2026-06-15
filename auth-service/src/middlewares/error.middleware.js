@@ -8,13 +8,22 @@ function notFoundHandler(req, res) {
 }
 
 function errorHandler(error, req, res, next) {
-  const statusCode = error.statusCode || 500;
+  let statusCode = error.statusCode || 500;
+  let code = error.code || 'INTERNAL_ERROR';
+  let message = error.message;
+  if (error.name === 'MulterError') {
+    statusCode = error.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+    code = error.code === 'LIMIT_FILE_SIZE' ? 'AVATAR_TOO_LARGE' : 'INVALID_AVATAR';
+    message = error.code === 'LIMIT_FILE_SIZE'
+      ? 'Avatar exceeds the configured maximum size'
+      : 'Invalid avatar upload';
+  }
   const response = {
     error: {
-      code: error.code || 'INTERNAL_ERROR',
+      code,
       message: statusCode >= 500 && !error.expose
         ? 'Internal server error'
-        : error.message
+        : message
     }
   };
 
