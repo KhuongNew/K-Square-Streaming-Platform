@@ -2,7 +2,9 @@ const vnpayService = require('../services/vnpay.service');
 
 async function createPaymentUrl(req, res, next) {
   try {
-    const ipAddress = req.headers['x-forwarded-for'] || req.ip;
+    const ipAddress = req.headers['x-forwarded-for']
+      || req.ip
+      || req.socket?.remoteAddress;
     const result = await vnpayService.createPaymentUrl(
       req.params.id,
       ipAddress,

@@ -21,14 +21,16 @@ Protected operations trust user context only when it was forwarded by
 `api-gateway` with the configured internal context secret. The service does
 not trust `userId` from a browser request body.
 
-VNPay Sandbox PAY is supported with HMAC-SHA512 verification. Real production
-credentials, MoMo, auth middleware, refunds, and reconciliation jobs are not
-implemented. `MOCK` endpoints remain available for local development.
+VNPay Sandbox PAY uses the pinned npm package `vnpay@2.5.0` for payment URL
+signing and Return/IPN checksum verification. Local order, transaction,
+subscription, entitlement, and callback idempotency checks remain owned by
+this service. Real production credentials, refunds, and reconciliation jobs
+are not implemented. `MOCK` endpoints remain available for local development.
 
-Current external status: locally generated and independently compared
-signatures have matched, but VNPay Sandbox currently returns response code
-`70`. VNPay support has been contacted. A true VNPay end-to-end success is
-therefore not claimed; MOCK remains the validated local subscription path.
+Current external status: package-level signing and verification tests pass,
+but a new Sandbox transaction must still confirm whether response code `70`
+is resolved for the issued merchant configuration. A true VNPay end-to-end
+success is not claimed until that manual check passes.
 
 ## Local Setup
 
@@ -84,6 +86,7 @@ VNPAY_LOCALE=vn
 VNPAY_CURR_CODE=VND
 VNPAY_ORDER_TYPE=other
 VNPAY_EXPIRE_MINUTES=15
+VNPAY_DEBUG_SIGNING=false
 PUBLIC_FRONTEND_PAYMENT_RESULT_URL=https://YOUR_NGROK_DEV_DOMAIN/subscription
 AUTH_CONTEXT_HEADER_SECRET=dev_gateway_internal_secret
 ALLOW_DEV_USER_ID_LOOKUP=false
@@ -105,6 +108,12 @@ After configuring ngrok manually, run `ngrok http 8080` and replace
 `YOUR_NGROK_DEV_DOMAIN` with the assigned HTTPS domain. Do not commit the ngrok
 token, generated configuration, TMN code, or hash secret. Keep
 `VNPAY_ENABLED=false` until Sandbox credentials are issued.
+
+`VNPAY_DEBUG_SIGNING` is a local diagnostic switch and defaults to `false`.
+When enabled, the service logs the TMN code, transaction reference, create
+date, canonical String Data, generated hash, and payment endpoint. It never
+logs `VNPAY_HASH_SECRET`. Disable it after collecting one transaction for
+VNPay support.
 
 ## Endpoints
 
@@ -217,9 +226,28 @@ https://sandbox.vnpayment.vn/apis/docs/thanh-toan-pay/pay.html
 
 Do not treat sandbox card/account details as production payment data.
 
-The signed request uses API version `2.1.0`, a sorted query string,
-HMAC-SHA512, GMT+7 timestamps, the local `order_code` as `vnp_TxnRef`, and the
-VND amount multiplied by 100.
+The package receives the database amount in VND and multiplies it by `100`
+exactly once for the VNPay query. For example, `50000` VND becomes
+`vnp_Amount=5000000`. The request uses API version `2.1.0`, HMAC-SHA512,
+GMT+7 timestamps, and the local unique `order_code` as `vnp_TxnRef`.
+
+### Manual Sandbox verification
+
+Keep credentials only in the local root `.env`, then rebuild the payment path:
+
+```powershell
+docker compose up -d --build --force-recreate payment-service api-gateway
+docker compose --profile public up -d public-edge
+docker compose restart public-edge
+```
+
+Run the existing reserved-domain ngrok tunnel, create a new `VNPAY` order,
+generate its payment URL, and open it. For one diagnostic transaction, set
+`VNPAY_DEBUG_SIGNING=true`, recreate Payment Service, and retain the TMN code,
+TxnRef, CreateDate, String Data, generated hash, and suitably redacted URL.
+Never include the hash secret. If code `70` remains, send that matching
+transaction dataset to VNPay support instead of changing encoding or secrets
+by trial and error.
 
 ### Return and IPN Behavior
 

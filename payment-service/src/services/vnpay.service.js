@@ -1,12 +1,12 @@
 const crypto = require('crypto');
+const net = require('net');
 
 const vnpayConfig = require('../config/vnpay');
+const { createVnpayClient } = require('../clients/vnpay.client');
 const paymentRepository = require('../repositories/payment.repository');
 const { validateOrderId } = require('../validators/payment.validator');
-const {
-  buildSignedUrl,
-  verifySignature
-} = require('../utils/vnpaySignature');
+
+let vnpayClient;
 
 function createHttpError(statusCode, message, code) {
   const error = new Error(message);
@@ -26,6 +26,13 @@ function assertConfigured() {
       'VNPAY_NOT_CONFIGURED'
     );
   }
+}
+
+function getVnpayClient() {
+  if (!vnpayClient) {
+    vnpayClient = createVnpayClient(vnpayConfig);
+  }
+  return vnpayClient;
 }
 
 function vietnamDate(value) {
@@ -50,28 +57,27 @@ function normalizeIpAddress(value) {
   for (const candidate of candidates) {
     const normalized = candidate.replace(/^::ffff:/, '');
 
-    const parts = normalized.split('.');
-    const isValidIpv4 = parts.length === 4
-      && parts.every((part) => {
-        if (!/^\d{1,3}$/.test(part)) {
-          return false;
-        }
-
-        const number = Number(part);
-        return number >= 0 && number <= 255;
-      });
-
-    if (isValidIpv4) {
+    if (net.isIP(normalized)) {
       return normalized;
     }
   }
 
-  // Giá trị ổn định cho môi trường phát triển/Sandbox.
-  return '127.0.0.1';
+  throw createHttpError(400, 'A valid client IP address is required', 'INVALID_CLIENT_IP');
 }
 
-function vnpayAmount(order) {
-  return Math.round(Number(order.amount) * 100);
+function verifyCallback(type, query) {
+  try {
+    return type === 'IPN'
+      ? getVnpayClient().verifyIpnCall(query)
+      : getVnpayClient().verifyReturnUrl(query);
+  } catch {
+    return {
+      ...query,
+      isVerified: false,
+      isSuccess: false,
+      message: 'Invalid callback payload'
+    };
+  }
 }
 
 function payloadJson(query) {
@@ -117,7 +123,9 @@ function transactionMetadata(query) {
 }
 
 function isSuccessful(query) {
-  return query.vnp_ResponseCode === '00' && query.vnp_TransactionStatus === '00';
+  return query.isSuccess === true
+    && String(query.vnp_ResponseCode) === '00'
+    && String(query.vnp_TransactionStatus) === '00';
 }
 
 function frontendRedirect(status, orderId) {
@@ -167,7 +175,7 @@ async function createPaymentUrl(id, ipAddress, authenticatedUserId) {
         'VNPAY_CURRENCY_REQUIRED'
       );
     }
-    if (vnpayAmount(order) <= 0) {
+    if (!Number.isFinite(Number(order.amount)) || Number(order.amount) <= 0) {
       throw createHttpError(
         409,
         'VNPay order amount must be greater than zero',
@@ -188,20 +196,18 @@ async function createPaymentUrl(id, ipAddress, authenticatedUserId) {
       createdAt.getTime() + (vnpayConfig.expireMinutes * 60 * 1000)
     );
     const params = {
-      vnp_Version: '2.1.0',
-      vnp_Command: 'pay',
-      vnp_TmnCode: vnpayConfig.tmnCode,
-      vnp_Amount: String(vnpayAmount(order)),
-      vnp_CurrCode: vnpayConfig.currencyCode,
+      vnp_Amount: Number(order.amount),
       vnp_TxnRef: order.order_code,
       vnp_OrderInfo: `Thanh toan don hang ${order.order_code}`,
       vnp_OrderType: vnpayConfig.orderType,
       vnp_Locale: vnpayConfig.locale,
       vnp_ReturnUrl: vnpayConfig.returnUrl,
       vnp_IpAddr: normalizeIpAddress(ipAddress),
-      vnp_CreateDate: vietnamDate(createdAt),
-      vnp_ExpireDate: vietnamDate(expiresAt)
+      vnp_CreateDate: Number(vietnamDate(createdAt)),
+      vnp_ExpireDate: Number(vietnamDate(expiresAt))
     };
+    const paymentUrl = getVnpayClient().buildPaymentUrl(params);
+    const generatedParams = new URL(paymentUrl).searchParams;
 
     await paymentRepository.updateOrderExpiry(orderId, expiresAt, connection);
     await paymentRepository.updatePendingTransactionMetadata(
@@ -210,9 +216,9 @@ async function createPaymentUrl(id, ipAddress, authenticatedUserId) {
         provider: 'VNPAY',
         action: 'PAYMENT_URL_CREATED',
         txnRef: order.order_code,
-        amount: params.vnp_Amount,
-        createDate: params.vnp_CreateDate,
-        expireDate: params.vnp_ExpireDate,
+        amount: generatedParams.get('vnp_Amount'),
+        createDate: generatedParams.get('vnp_CreateDate'),
+        expireDate: generatedParams.get('vnp_ExpireDate'),
         returnUrl: vnpayConfig.returnUrl,
         ipnUrl: vnpayConfig.ipnUrl
       },
@@ -220,11 +226,7 @@ async function createPaymentUrl(id, ipAddress, authenticatedUserId) {
     );
 
     return {
-      paymentUrl: buildSignedUrl(
-        vnpayConfig.paymentUrl,
-        params,
-        vnpayConfig.hashSecret
-      ),
+      paymentUrl,
       order: await paymentRepository.findOrderById(orderId, connection)
     };
   });
@@ -233,9 +235,9 @@ async function createPaymentUrl(id, ipAddress, authenticatedUserId) {
 async function handleReturn(query) {
   assertConfigured();
   const serialized = payloadJson(query);
-  const verified = verifySignature(query, vnpayConfig.hashSecret);
+  const verification = verifyCallback('RETURN', query);
 
-  if (!verified) {
+  if (!verification.isVerified) {
     await paymentRepository.createCallback({
       provider: 'VNPAY',
       callbackType: 'RETURN',
@@ -252,7 +254,8 @@ async function handleReturn(query) {
   const order = txnRef
     ? await paymentRepository.findOrderByCode(txnRef)
     : null;
-  const amountMatches = order && Number(query.vnp_Amount) === vnpayAmount(order);
+  const amountMatches = order
+    && Number(verification.vnp_Amount) === Number(order.amount);
   const transaction = order
     ? await paymentRepository.findLatestTransactionByOrderId(order.id)
     : null;
@@ -268,7 +271,7 @@ async function handleReturn(query) {
     status = 'AMOUNT_MISMATCH';
     processingStatus = 'FAILED';
     processingError = 'Amount does not match local order';
-  } else if (isSuccessful(query)) {
+  } else if (isSuccessful(verification)) {
     status = order.status === 'PAID' ? 'SUCCESS' : 'PENDING_CONFIRMATION';
   }
 
@@ -290,7 +293,8 @@ async function handleReturn(query) {
 async function handleIpn(query) {
   assertConfigured();
   const serialized = payloadJson(query);
-  if (!verifySignature(query, vnpayConfig.hashSecret)) {
+  const verification = verifyCallback('IPN', query);
+  if (!verification.isVerified) {
     await paymentRepository.createCallback({
       provider: 'VNPAY',
       callbackType: 'IPN',
@@ -340,7 +344,7 @@ async function handleIpn(query) {
       }, connection);
       return { RspCode: '01', Message: 'Order not found' };
     }
-    if (Number(query.vnp_Amount) !== vnpayAmount(order)) {
+    if (Number(verification.vnp_Amount) !== Number(order.amount)) {
       await paymentRepository.createCallback({
         orderId: order.id,
         transactionId: transaction?.id,
@@ -384,7 +388,7 @@ async function handleIpn(query) {
     }
 
     const metadata = transactionMetadata(query);
-    if (isSuccessful(query)) {
+    if (isSuccessful(verification)) {
       const providerReference = query.vnp_TransactionNo || query.vnp_TxnRef;
       await paymentRepository.markOrderPaid(order.id, providerReference, connection);
       await paymentRepository.updateVnpayTransaction(transaction.id, {

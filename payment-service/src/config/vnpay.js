@@ -27,6 +27,7 @@ module.exports = {
   currencyCode: String(process.env.VNPAY_CURR_CODE || 'VND').trim().toUpperCase(),
   orderType: String(process.env.VNPAY_ORDER_TYPE || 'other').trim(),
   expireMinutes: positiveInteger(process.env.VNPAY_EXPIRE_MINUTES, 15),
+  debugSigning: enabled(process.env.VNPAY_DEBUG_SIGNING),
   frontendResultUrl: String(
     process.env.PUBLIC_FRONTEND_PAYMENT_RESULT_URL
       || 'http://localhost:5173/subscription'

@@ -257,7 +257,10 @@ report progress `100`.
 The user ID comes from trusted gateway context, not request body data.
 Entitlements return `premium`, `planCode`, `subscriptionStatus`, and
 `currentPeriodEnd`. MOCK remains the local default; VNPay remains disabled
-until credentials are configured.
+until credentials are configured. VNPay URL signing and Return/IPN checksum
+verification use the pinned backend package `vnpay@2.5.0`; IPN still performs
+local order, amount, status, transaction, subscription, and idempotency checks
+before confirming payment.
 
 ## Search
 
