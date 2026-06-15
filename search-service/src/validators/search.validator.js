@@ -85,9 +85,10 @@ function stringArray(value, field, maxItems, maxItemLength) {
 
 function validateSearchQuery(query = {}) {
   const q = normalizeQueryText(query.q, 'q', MAX_QUERY_LENGTH);
-  const type = query.type === undefined
-    ? 'MEDIA'
-    : enumValue(query.type, 'type', SOURCE_TYPES);
+  const requestedTypes = query.types === undefined
+    ? [query.type === undefined ? 'MEDIA' : enumValue(query.type, 'type', SOURCE_TYPES)]
+    : String(query.types).split(',').map((value) => enumValue(value, 'types', SOURCE_TYPES));
+  const types = [...new Set(requestedTypes)];
   const mediaType = query.mediaType === undefined
     ? null
     : enumValue(query.mediaType, 'mediaType', MEDIA_TYPES);
@@ -116,7 +117,8 @@ function validateSearchQuery(query = {}) {
   return {
     q,
     normalizedQuery: q ? normalizeSearchText(q) : null,
-    type,
+    type: types[0],
+    types,
     mediaType,
     accessTier,
     artist,
@@ -126,6 +128,40 @@ function validateSearchQuery(query = {}) {
     limit,
     offset
   };
+}
+
+function validateCatalogDocument(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    throw createValidationError('Request body must be a JSON object');
+  }
+  const entityType = enumValue(payload.entityType, 'entityType', ['ARTIST', 'ALBUM']);
+  const popularityScore = Number(payload.popularityScore || 0);
+  if (!Number.isFinite(popularityScore) || popularityScore < 0) {
+    throw createValidationError('popularityScore must be a non-negative number');
+  }
+  return {
+    entityType,
+    id: positiveInteger(payload.id, 'id'),
+    title: requiredString(payload.title, 'title', 255),
+    slug: requiredString(payload.slug, 'slug', 180).toLowerCase(),
+    description: optionalString(payload.description, 'description', 5000),
+    artistNames: stringArray(payload.artistNames, 'artistNames', 50, 255),
+    albumName: optionalString(payload.albumName, 'albumName', 255),
+    coverUrl: optionalString(payload.coverUrl, 'coverUrl', 2048),
+    status: enumValue(payload.status || 'ACTIVE', 'status', ['ACTIVE', 'DRAFT', 'INACTIVE']),
+    popularityScore
+  };
+}
+function validateCatalogPrune(payload) {
+  if (!payload || !Array.isArray(payload.activeIds) || payload.activeIds.length > 5000) {
+    throw createValidationError('activeIds must be an array with at most 5000 ids');
+  }
+  const entityType = enumValue(payload.entityType, 'entityType', ['ARTIST', 'ALBUM']);
+  const activeIds = payload.activeIds.map((value) => positiveInteger(value, 'activeId'));
+  if (new Set(activeIds).size !== activeIds.length) {
+    throw createValidationError('activeIds must not contain duplicates');
+  }
+  return { entityType, activeIds };
 }
 
 function validateSuggestionsQuery(query = {}) {
@@ -201,5 +237,7 @@ module.exports = {
   validateSearchQuery,
   validateSuggestionsQuery,
   validateIndexMediaPayload,
+  validateCatalogDocument,
+  validateCatalogPrune,
   validatePopularityBatch
 };

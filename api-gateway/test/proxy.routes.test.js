@@ -138,6 +138,42 @@ test('search popularity batch route requires ADMIN protection', () => {
   assert.equal(layer.route.stack.length, 2);
 });
 
+test('catalog search synchronization routes require ADMIN protection', () => {
+  for (const [method, path] of [
+    ['post', '/api/search/index/catalog'],
+    ['post', '/api/search/index/catalog/prune'],
+    ['delete', '/api/search/index/catalog/:type/:id']
+  ]) {
+    const layer = router.stack.find(
+      (candidate) => candidate.route?.path === path && candidate.route.methods[method]
+    );
+    assert.ok(layer);
+    assert.equal(layer.route.stack.length, 2);
+  }
+});
+
+test('artist and album catalog admin routes require ADMIN protection', () => {
+  for (const [method, path] of [
+    ['post', '/api/media/admin/artists'],
+    ['patch', '/api/media/admin/artists/:artistId'],
+    ['delete', '/api/media/admin/artists/:artistId'],
+    ['post', '/api/media/admin/albums'],
+    ['patch', '/api/media/admin/albums/:albumId'],
+    ['delete', '/api/media/admin/albums/:albumId'],
+    ['put', '/api/media/admin/items/:mediaId/artists'],
+    ['post', '/api/media/admin/albums/:albumId/tracks'],
+    ['delete', '/api/media/admin/albums/:albumId/tracks/:mediaId'],
+    ['patch', '/api/media/admin/albums/:albumId/tracks/reorder']
+    ,['post', '/api/media/admin/catalog/reindex']
+  ]) {
+    const layer = router.stack.find(
+      (candidate) => candidate.route?.path === path && candidate.route.methods[method]
+    );
+    assert.ok(layer, `${method.toUpperCase()} ${path} should be registered`);
+    assert.equal(layer.route.stack.length, 2);
+  }
+});
+
 test('file list and download routes apply optional authentication', () => {
   for (const path of [
     '/api/media/:id/files',

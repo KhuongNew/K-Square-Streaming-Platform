@@ -6,31 +6,36 @@ USE media_core_db;
 
 CREATE TABLE IF NOT EXISTS artists (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  name VARCHAR(255) NOT NULL,
+  name VARCHAR(150) NOT NULL,
   slug VARCHAR(180) NOT NULL,
-  biography TEXT NULL,
+  biography VARCHAR(2000) NULL,
   image_url VARCHAR(2048) NULL,
+  cover_url VARCHAR(2048) NULL,
+  status ENUM('DRAFT', 'ACTIVE', 'INACTIVE') NOT NULL DEFAULT 'ACTIVE',
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uq_artists_slug (slug),
-  KEY idx_artists_name (name)
+  KEY idx_artists_status_name (status, name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS albums (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  title VARCHAR(255) NOT NULL,
+  title VARCHAR(200) NOT NULL,
   slug VARCHAR(180) NOT NULL,
   primary_artist_id BIGINT UNSIGNED NULL,
-  description TEXT NULL,
+  description VARCHAR(2000) NULL,
   cover_url VARCHAR(2048) NULL,
   release_date DATE NULL,
+  album_type ENUM('SINGLE', 'EP', 'ALBUM', 'COMPILATION') NOT NULL DEFAULT 'ALBUM',
+  status ENUM('DRAFT', 'ACTIVE', 'INACTIVE') NOT NULL DEFAULT 'ACTIVE',
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uq_albums_slug (slug),
   KEY idx_albums_title (title),
   KEY idx_albums_primary_artist (primary_artist_id),
+  KEY idx_albums_status_release (status, release_date),
   CONSTRAINT fk_albums_primary_artist
     FOREIGN KEY (primary_artist_id) REFERENCES artists (id)
     ON DELETE SET NULL
@@ -111,16 +116,41 @@ CREATE TABLE IF NOT EXISTS media_files (
 CREATE TABLE IF NOT EXISTS media_artists (
   media_item_id BIGINT UNSIGNED NOT NULL,
   artist_id BIGINT UNSIGNED NOT NULL,
-  credit_role VARCHAR(50) NOT NULL DEFAULT 'PRIMARY',
+  credit_role ENUM('PRIMARY', 'FEATURED', 'COMPOSER') NOT NULL DEFAULT 'PRIMARY',
   display_order SMALLINT UNSIGNED NOT NULL DEFAULT 0,
   PRIMARY KEY (media_item_id, artist_id, credit_role),
   KEY idx_media_artists_artist (artist_id),
+  KEY idx_media_artists_artist_position (artist_id, display_order),
   CONSTRAINT fk_media_artists_media
     FOREIGN KEY (media_item_id) REFERENCES media_items (id)
     ON DELETE CASCADE,
   CONSTRAINT fk_media_artists_artist
     FOREIGN KEY (artist_id) REFERENCES artists (id)
-    ON DELETE CASCADE
+    ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS album_artists (
+  album_id BIGINT UNSIGNED NOT NULL,
+  artist_id BIGINT UNSIGNED NOT NULL,
+  role ENUM('PRIMARY', 'FEATURED', 'COMPOSER') NOT NULL DEFAULT 'PRIMARY',
+  position SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  PRIMARY KEY (album_id, artist_id, role),
+  KEY idx_album_artists_artist_position (artist_id, position),
+  CONSTRAINT fk_album_artists_album FOREIGN KEY (album_id) REFERENCES albums (id) ON DELETE CASCADE,
+  CONSTRAINT fk_album_artists_artist FOREIGN KEY (artist_id) REFERENCES artists (id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS album_tracks (
+  album_id BIGINT UNSIGNED NOT NULL,
+  media_item_id BIGINT UNSIGNED NOT NULL,
+  disc_number SMALLINT UNSIGNED NOT NULL DEFAULT 1,
+  track_number SMALLINT UNSIGNED NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (album_id, media_item_id),
+  UNIQUE KEY uq_album_tracks_position (album_id, disc_number, track_number),
+  KEY idx_album_tracks_order (album_id, disc_number, track_number),
+  CONSTRAINT fk_album_tracks_album FOREIGN KEY (album_id) REFERENCES albums (id) ON DELETE CASCADE,
+  CONSTRAINT fk_album_tracks_media FOREIGN KEY (media_item_id) REFERENCES media_items (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS media_genres (

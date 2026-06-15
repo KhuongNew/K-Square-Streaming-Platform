@@ -8,6 +8,9 @@ const router = express.Router();
 router.get('/', searchController.search);
 router.get('/suggestions', searchController.suggestions);
 router.post('/index/media', requireInternalIndexSecret, searchController.indexMedia);
+router.post('/index/catalog', requireInternalIndexSecret, searchController.indexCatalog);
+router.post('/index/catalog/prune', requireInternalIndexSecret, searchController.pruneCatalog);
+router.delete('/index/catalog/:type/:id', requireInternalIndexSecret, searchController.deleteCatalog);
 router.post(
   '/index/media/popularity',
   requireInternalIndexSecret,

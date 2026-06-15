@@ -4,6 +4,8 @@ const {
   validateSearchQuery,
   validateSuggestionsQuery,
   validateIndexMediaPayload,
+  validateCatalogDocument,
+  validateCatalogPrune,
   validatePopularityBatch
 } = require('../validators/search.validator');
 const {
@@ -108,6 +110,7 @@ function decorate(document, match, normalizedQuery, fuzzyFallbackUsed) {
   const { searchable_text: searchableText, ...publicDocument } = document;
   return {
     ...publicDocument,
+    entityType: document.source_type,
     searchScore: match.searchScore,
     matchType: match.matchType,
     matchedField: match.matchedField,
@@ -127,7 +130,8 @@ async function search(query) {
       searchRepository.searchDocuments(filters),
       searchRepository.countDocuments(filters)
     ]);
-    const items = rawItems.filter(eligibleDocument);
+    const items = rawItems.filter(eligibleDocument)
+      .map((item) => ({ ...item, entityType: item.source_type }));
     return {
       items,
       pagination: {
@@ -275,12 +279,53 @@ async function updatePopularity(payload) {
   };
 }
 
+async function indexCatalog(payload) {
+  const document = validateCatalogDocument(payload);
+  if (document.status !== 'ACTIVE') return deleteCatalog(document.entityType, document.id);
+  document.searchableText = buildSearchableText({
+    ...document,
+    artistNames: document.artistNames || [],
+    genreNames: []
+  });
+  await searchRepository.upsertCatalogDocument(document);
+  await searchRepository.recordIndexEvent({
+    sourceType: document.entityType, sourceId: document.id,
+    eventType: 'UPSERT', status: 'PROCESSED'
+  });
+  return searchRepository.findCatalogDocument(document.entityType, document.id);
+}
+
+async function deleteCatalog(typeValue, idValue) {
+  const entityType = String(typeValue || '').toUpperCase();
+  if (!['ARTIST', 'ALBUM'].includes(entityType)) {
+    const error = new Error('type must be ARTIST or ALBUM');
+    error.statusCode = 400; error.code = 'VALIDATION_ERROR'; throw error;
+  }
+  const id = validateMediaId(idValue);
+  const deleted = await searchRepository.deleteCatalogDocument(entityType, id);
+  await searchRepository.recordIndexEvent({
+    sourceType: entityType, sourceId: id, eventType: 'DELETE', status: 'PROCESSED'
+  });
+  return { entityType, id, deleted };
+}
+async function pruneCatalog(payload) {
+  const { entityType, activeIds } = validateCatalogPrune(payload);
+  return {
+    entityType,
+    activeCount: activeIds.length,
+    deleted: await searchRepository.pruneCatalogDocuments(entityType, activeIds)
+  };
+}
+
 module.exports = {
   search,
   suggestions,
   indexMedia,
   deleteMedia,
   updatePopularity,
+  indexCatalog,
+  deleteCatalog,
+  pruneCatalog,
   internals: {
     scoreDocument,
     stableRelevanceSort
