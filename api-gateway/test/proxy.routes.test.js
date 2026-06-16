@@ -32,14 +32,18 @@ test('gateway strips spoofed user context before route authentication', () => {
 });
 
 test('AI artifact route is registered as a protected GET route', () => {
-  const layer = router.stack.find(
-    (candidate) => candidate.route?.path
-      === '/api/media/:id/ai-jobs/:jobId/outputs/:format'
-  );
+  for (const path of [
+    '/api/media/:id/ai-jobs/:jobId/outputs/:format',
+    '/api/media/:id/ai-jobs/:jobId/lyrics-preview'
+  ]) {
+    const layer = router.stack.find(
+      (candidate) => candidate.route?.path === path
+    );
 
-  assert.ok(layer);
-  assert.equal(layer.route.methods.get, true);
-  assert.equal(layer.route.stack.length, 2);
+    assert.ok(layer);
+    assert.equal(layer.route.methods.get, true);
+    assert.equal(layer.route.stack.length, 2);
+  }
 });
 
 test('profile and avatar routes require authentication before auth proxying', () => {
@@ -166,12 +170,18 @@ test('catalog search synchronization routes require ADMIN protection', () => {
 
 test('artist and album catalog admin routes require ADMIN protection', () => {
   for (const [method, path] of [
-    ['post', '/api/media/admin/artists'],
-    ['patch', '/api/media/admin/artists/:artistId'],
-    ['delete', '/api/media/admin/artists/:artistId'],
-    ['post', '/api/media/admin/albums'],
-    ['patch', '/api/media/admin/albums/:albumId'],
-    ['delete', '/api/media/admin/albums/:albumId'],
+      ['post', '/api/media/admin/artists'],
+      ['patch', '/api/media/admin/artists/:artistId'],
+      ['delete', '/api/media/admin/artists/:artistId'],
+      ['post', '/api/media/admin/artists/:artistId/avatar'],
+      ['delete', '/api/media/admin/artists/:artistId/avatar'],
+      ['post', '/api/media/admin/artists/:artistId/cover'],
+      ['delete', '/api/media/admin/artists/:artistId/cover'],
+      ['post', '/api/media/admin/albums'],
+      ['patch', '/api/media/admin/albums/:albumId'],
+      ['delete', '/api/media/admin/albums/:albumId'],
+      ['post', '/api/media/admin/albums/:albumId/cover'],
+      ['delete', '/api/media/admin/albums/:albumId/cover'],
     ['put', '/api/media/admin/items/:mediaId/artists'],
     ['post', '/api/media/admin/albums/:albumId/tracks'],
     ['delete', '/api/media/admin/albums/:albumId/tracks/:mediaId'],
@@ -208,8 +218,11 @@ test('timed lyrics review routes require ADMIN protection', () => {
 
 test('file list and download routes apply optional authentication', () => {
   for (const path of [
-    '/api/media/:mediaId/lyrics/timed',
-    '/api/media/:id/files',
+      '/api/media/:mediaId/lyrics/timed',
+      '/api/media/artists/:artistId/avatar',
+      '/api/media/artists/:artistId/cover',
+      '/api/media/albums/:albumId/cover',
+      '/api/media/:id/files',
     '/api/media/files/:fileId/download'
   ]) {
     const layer = router.stack.find(

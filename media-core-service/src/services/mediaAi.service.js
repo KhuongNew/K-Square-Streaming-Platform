@@ -422,6 +422,51 @@ async function getJobOutput(id, localJobId, requestedFormat) {
   };
 }
 
+function normalizePreviewLines(value) {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((line, index) => ({
+      index: Number.isSafeInteger(Number(line?.index)) ? Number(line.index) : index,
+      startMs: Number(line?.startMs),
+      endMs: Number(line?.endMs),
+      text: typeof line?.text === 'string' ? line.text : ''
+    }))
+    .filter((line) => Number.isSafeInteger(line.index)
+      && Number.isSafeInteger(line.startMs)
+      && Number.isSafeInteger(line.endMs)
+      && line.endMs > line.startMs
+      && line.text.trim())
+    .map((line) => ({ ...line, text: line.text.trim() }));
+}
+
+async function getLyricsPreview(id, localJobId) {
+  const mediaId = validateMediaId(id);
+  const jobId = validateJobId(localJobId);
+  await requireMediaItem(mediaId);
+  const job = await requireLocalJob(mediaId, jobId);
+  if (!job.ai_task_id) {
+    throw createHttpError(
+      409,
+      'Local AI job does not have an external task id',
+      'AI_TASK_ID_MISSING'
+    );
+  }
+
+  const response = await aiMediaClient.getLyricsJobPreview(job.ai_task_id);
+  return {
+    mediaId,
+    jobId,
+    status: normalizeStatus(response.status || job.status),
+    progress: normalizeProgress(response.progress ?? job.progress_percent),
+    currentStage: response.current_stage || null,
+    previewRevision: Number(response.preview_revision || response.previewRevision || 0),
+    updatedAt: response.updated_at || response.updatedAt || null,
+    error: response.error || null,
+    failureCode: response.failure_code || response.failureCode || null,
+    lines: normalizePreviewLines(response.lines)
+  };
+}
+
 function publicTrack(track) {
   const storageUrl = String(track.storage_url || '');
   const safeUrl = /^https?:\/\//i.test(storageUrl) || storageUrl.startsWith('/api/')
@@ -467,6 +512,7 @@ module.exports = {
   getJob,
   syncJob,
   getJobOutput,
+  getLyricsPreview,
   listLyrics,
   listSubtitles
 };

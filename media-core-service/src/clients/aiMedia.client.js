@@ -111,6 +111,14 @@ async function getLyricsJobResult(taskId) {
   return request(`/api/ai-media/lyrics/jobs/${encodeURIComponent(taskId)}/result`);
 }
 
+async function getLyricsJobPreview(taskId) {
+  return request(`/api/ai-media/lyrics/jobs/${encodeURIComponent(taskId)}/preview`, {
+    headers: {
+      'x-ai-media-secret': process.env.AI_MEDIA_INTERNAL_SECRET || ''
+    }
+  });
+}
+
 async function getLyricsJobOutput(taskId, format) {
   if (!isIntegrationEnabled()) {
     throw createClientError(
@@ -171,5 +179,6 @@ module.exports = {
   createLyricsJob,
   getLyricsJobStatus,
   getLyricsJobResult,
+  getLyricsJobPreview,
   getLyricsJobOutput
 };

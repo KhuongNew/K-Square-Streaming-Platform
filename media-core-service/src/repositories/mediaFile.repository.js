@@ -8,15 +8,19 @@ const fileColumns = `
 `;
 
 async function hasDefaultAudio(mediaId) {
+  return hasDefaultFileType(mediaId, 'AUDIO');
+}
+
+async function hasDefaultFileType(mediaId, fileType) {
   const [rows] = await pool.execute(
     `SELECT id
      FROM media_files
      WHERE media_item_id = ?
-       AND file_type = 'AUDIO'
+       AND file_type = ?
        AND status = 'ACTIVE'
        AND is_default = TRUE
      LIMIT 1`,
-    [mediaId]
+    [mediaId, fileType]
   );
   return Boolean(rows[0]);
 }
@@ -81,18 +85,19 @@ async function listByMediaId(mediaId) {
   return rows;
 }
 
-async function findPrimaryPlayableByMediaId(mediaId) {
+async function findPrimaryPlayableByMediaId(mediaId, mediaType = 'AUDIO') {
+  const preferredType = mediaType === 'VIDEO' ? 'VIDEO' : 'AUDIO';
   const [rows] = await pool.execute(
     `SELECT ${fileColumns}
      FROM media_files
      WHERE media_item_id = ?
-       AND file_type <> 'COVER_IMAGE'
+       AND file_type = ?
        AND status = 'ACTIVE'
      ORDER BY is_default DESC,
        quality = 'ORIGINAL' DESC,
        created_at ASC
      LIMIT 1`,
-    [mediaId]
+    [mediaId, preferredType]
   );
   return rows[0] || null;
 }
@@ -107,6 +112,7 @@ async function remove(id) {
 
 module.exports = {
   hasDefaultAudio,
+  hasDefaultFileType,
   create,
   findById,
   findByMediaAndId,

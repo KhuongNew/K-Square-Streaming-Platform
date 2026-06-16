@@ -22,6 +22,9 @@ const maxAudioUploadBytes = Math.floor(
 const maxImageUploadBytes = Math.floor(
   positiveNumber(process.env.MAX_IMAGE_UPLOAD_MB, 10) * 1024 * 1024
 );
+const maxVideoUploadBytes = Math.floor(
+  positiveNumber(process.env.MAX_VIDEO_UPLOAD_MB, 500) * 1024 * 1024
+);
 const publicMediaBaseUrl = String(
   process.env.PUBLIC_MEDIA_BASE_URL || ''
 ).replace(/\/+$/, '');
@@ -49,7 +52,8 @@ module.exports = {
   temporaryDirectory,
   maxAudioUploadBytes,
   maxImageUploadBytes,
-  maxUploadBytes: Math.max(maxAudioUploadBytes, maxImageUploadBytes),
+  maxVideoUploadBytes,
+  maxUploadBytes: Math.max(maxAudioUploadBytes, maxImageUploadBytes, maxVideoUploadBytes),
   publicMediaBaseUrl,
   storageDriver,
   resolveStoragePath

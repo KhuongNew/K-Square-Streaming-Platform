@@ -67,3 +67,46 @@ test('AI output download preserves a stable upstream not-found error', async (t)
     (error) => error.statusCode === 404 && error.code === 'AI_ARTIFACT_NOT_FOUND'
   );
 });
+
+test('AI preview request uses the dedicated preview endpoint', async (t) => {
+  const originalFetch = global.fetch;
+  const originalEnabled = process.env.AI_MEDIA_INTEGRATION_ENABLED;
+  const originalUrl = process.env.AI_MEDIA_SERVICE_URL;
+  const originalSecret = process.env.AI_MEDIA_INTERNAL_SECRET;
+
+  process.env.AI_MEDIA_INTEGRATION_ENABLED = 'true';
+  process.env.AI_MEDIA_SERVICE_URL = 'http://ai-media.test';
+  process.env.AI_MEDIA_INTERNAL_SECRET = 'preview-secret';
+  global.fetch = async (url, options) => {
+    assert.equal(
+      url,
+      'http://ai-media.test/api/ai-media/lyrics/jobs/task-123/preview'
+    );
+    assert.equal(options.headers['x-ai-media-secret'], 'preview-secret');
+    return new Response(JSON.stringify({
+      task_id: 'task-123',
+      status: 'PROCESSING',
+      progress: 50,
+      preview_revision: 1,
+      lines: [{ index: 0, startMs: 0, endMs: 1000, text: 'Xin chao' }]
+    }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' }
+    });
+  };
+
+  t.after(() => {
+    global.fetch = originalFetch;
+    if (originalEnabled === undefined) delete process.env.AI_MEDIA_INTEGRATION_ENABLED;
+    else process.env.AI_MEDIA_INTEGRATION_ENABLED = originalEnabled;
+    if (originalUrl === undefined) delete process.env.AI_MEDIA_SERVICE_URL;
+    else process.env.AI_MEDIA_SERVICE_URL = originalUrl;
+    if (originalSecret === undefined) delete process.env.AI_MEDIA_INTERNAL_SECRET;
+    else process.env.AI_MEDIA_INTERNAL_SECRET = originalSecret;
+  });
+
+  const preview = await aiMediaClient.getLyricsJobPreview('task-123');
+
+  assert.equal(preview.preview_revision, 1);
+  assert.equal(preview.lines[0].text, 'Xin chao');
+});

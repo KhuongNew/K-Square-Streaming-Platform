@@ -8,7 +8,7 @@ function ascii(buffer, start, length) {
   return buffer.subarray(start, start + length).toString('ascii');
 }
 
-async function inspectMediaFile(filePath) {
+async function inspectMediaFile(filePath, expectedCategory = null) {
   const handle = await fs.promises.open(filePath, 'r');
   try {
     const buffer = Buffer.alloc(32);
@@ -38,6 +38,9 @@ async function inspectMediaFile(filePath) {
     }
     if (ascii(head, 4, 4) === 'ftyp') {
       return { mimeType: 'audio/mp4', extension: '.m4a', category: 'AUDIO' };
+    }
+    if (startsWith(head, [0x1a, 0x45, 0xdf, 0xa3])) {
+      return { mimeType: 'video/webm', extension: '.webm', category: 'VIDEO' };
     }
     if (startsWith(head, [0xff, 0xd8, 0xff])) {
       return { mimeType: 'image/jpeg', extension: '.jpg', category: 'COVER_IMAGE' };

@@ -3,7 +3,8 @@ const path = require('path');
 
 const FILE_DIRECTORIES = {
   AUDIO: 'audio',
-  COVER_IMAGE: 'images'
+  COVER_IMAGE: 'images',
+  VIDEO: 'video'
 };
 
 function normalizeExtension(extension) {
@@ -43,6 +44,30 @@ function buildObjectKey({
   );
 }
 
+function buildCatalogImageObjectKey({
+  entityType,
+  entityId,
+  assetType,
+  extension,
+  id = crypto.randomUUID()
+}) {
+  const entity = String(entityType || '').trim().toLowerCase();
+  const asset = String(assetType || '').trim().toLowerCase();
+  const numericId = Number(entityId);
+  if (!['artists', 'albums'].includes(entity)) {
+    throw new Error('Unsupported catalog asset entity type');
+  }
+  if (!['avatar', 'cover'].includes(asset)) {
+    throw new Error('Unsupported catalog asset type');
+  }
+  if (!Number.isSafeInteger(numericId) || numericId <= 0) {
+    throw new Error('Invalid catalog asset entity id');
+  }
+  return assertSafeObjectKey(
+    `images/catalog/${entity}/${numericId}/${asset}/${String(id)}${normalizeExtension(extension)}`
+  );
+}
+
 function sanitizeOriginalName(value) {
   const baseName = path.basename(String(value || 'upload'))
     .replace(/[\u0000-\u001f\u007f]/g, '')
@@ -55,5 +80,6 @@ function sanitizeOriginalName(value) {
 module.exports = {
   assertSafeObjectKey,
   buildObjectKey,
+  buildCatalogImageObjectKey,
   sanitizeOriginalName
 };

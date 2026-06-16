@@ -122,3 +122,49 @@ test('artifact route rejects formats absent from completed job metadata', async 
     (error) => error.statusCode === 404 && error.code === 'AI_OUTPUT_NOT_FOUND'
   );
 });
+
+test('lyrics preview proxies through the external AI task id', async (t) => {
+  const originals = {
+    findMedia: mediaRepository.findById,
+    findJob: mediaAiRepository.findJobById,
+    getPreview: aiMediaClient.getLyricsJobPreview
+  };
+  let requestedTaskId;
+
+  mediaRepository.findById = async () => ({ id: 4, status: 'ACTIVE' });
+  mediaAiRepository.findJobById = async () => ({
+    id: 10,
+    media_item_id: 4,
+    ai_task_id: 'task-preview',
+    status: 'PROCESSING',
+    progress_percent: 55
+  });
+  aiMediaClient.getLyricsJobPreview = async (taskId) => {
+    requestedTaskId = taskId;
+    return {
+      task_id: taskId,
+      status: 'PROCESSING',
+      progress: 60,
+      current_stage: 'whisper_done',
+      preview_revision: 2,
+      updated_at: '2026-06-16T00:00:00Z',
+      lines: [{ index: 0, startMs: 0, endMs: 1000, text: 'Preview line' }]
+    };
+  };
+
+  t.after(() => {
+    mediaRepository.findById = originals.findMedia;
+    mediaAiRepository.findJobById = originals.findJob;
+    aiMediaClient.getLyricsJobPreview = originals.getPreview;
+  });
+
+  const preview = await mediaAiService.getLyricsPreview(4, 10);
+
+  assert.equal(requestedTaskId, 'task-preview');
+  assert.equal(Object.prototype.hasOwnProperty.call(preview, 'taskId'), false);
+  assert.equal(preview.previewRevision, 2);
+  assert.equal(preview.currentStage, 'whisper_done');
+  assert.deepEqual(preview.lines, [
+    { index: 0, startMs: 0, endMs: 1000, text: 'Preview line' }
+  ]);
+});

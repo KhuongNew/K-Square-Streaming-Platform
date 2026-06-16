@@ -60,6 +60,16 @@ async function findArtist(id, publicOnly = true) {
   return rows[0] || null;
 }
 
+async function findArtistAsset(id) {
+  const [rows] = await pool.execute(
+    `SELECT id, status, image_url, avatar_object_key, avatar_mime_type, avatar_size_bytes,
+            cover_url, cover_object_key, cover_mime_type, cover_size_bytes
+     FROM artists WHERE id=? LIMIT 1`,
+    [id]
+  );
+  return rows[0] || null;
+}
+
 async function artistMedia(id) {
   const [rows] = await pool.execute(
     `SELECT ${mediaSelect}, ma.credit_role AS artistRole, ma.display_order AS artistPosition
@@ -119,6 +129,15 @@ async function findAlbum(id, publicOnly = true) {
   return { ...rows[0], artists };
 }
 
+async function findAlbumAsset(id) {
+  const [rows] = await pool.execute(
+    `SELECT id, status, cover_url, cover_object_key, cover_mime_type, cover_size_bytes
+     FROM albums WHERE id=? LIMIT 1`,
+    [id]
+  );
+  return rows[0] || null;
+}
+
 async function albumTracks(id) {
   const [rows] = await pool.execute(
     `SELECT ${mediaSelect}, at.disc_number AS discNumber, at.track_number AS trackNumber
@@ -143,6 +162,25 @@ async function updateArtist(id, values) {
   const keys = Object.keys(values);
   await pool.execute(`UPDATE artists SET ${keys.map((key) => `${map[key]}=?`).join(',')} WHERE id=?`,
     [...keys.map((key) => values[key]), id]);
+  return findArtist(id, false);
+}
+
+async function updateArtistAsset(id, assetType, values) {
+  const fields = assetType === 'avatar'
+    ? ['image_url=?', 'avatar_object_key=?', 'avatar_mime_type=?', 'avatar_size_bytes=?']
+    : ['cover_url=?', 'cover_object_key=?', 'cover_mime_type=?', 'cover_size_bytes=?'];
+  await pool.execute(
+    `UPDATE artists SET ${fields.join(',')} WHERE id=?`,
+    [values.url, values.objectKey, values.mimeType, values.size, id]
+  );
+  return findArtist(id, false);
+}
+
+async function clearArtistAsset(id, assetType) {
+  const fields = assetType === 'avatar'
+    ? ['image_url=NULL', 'avatar_object_key=NULL', 'avatar_mime_type=NULL', 'avatar_size_bytes=NULL']
+    : ['cover_url=NULL', 'cover_object_key=NULL', 'cover_mime_type=NULL', 'cover_size_bytes=NULL'];
+  await pool.execute(`UPDATE artists SET ${fields.join(',')} WHERE id=?`, [id]);
   return findArtist(id, false);
 }
 
@@ -196,6 +234,17 @@ async function updateAlbum(id, values) {
     await connection.commit();
     return findAlbum(id,false);
   } catch(e){await connection.rollback();throw e;} finally{connection.release();}
+}
+async function updateAlbumAsset(id, values) {
+  await pool.execute(
+    'UPDATE albums SET cover_url=?,cover_object_key=?,cover_mime_type=?,cover_size_bytes=? WHERE id=?',
+    [values.url, values.objectKey, values.mimeType, values.size, id]
+  );
+  return findAlbum(id,false);
+}
+async function clearAlbumAsset(id) {
+  await pool.execute('UPDATE albums SET cover_url=NULL,cover_object_key=NULL,cover_mime_type=NULL,cover_size_bytes=NULL WHERE id=?',[id]);
+  return findAlbum(id,false);
 }
 async function deleteAlbum(id){const [r]=await pool.execute('DELETE FROM albums WHERE id=?',[id]);return r.affectedRows;}
 async function allArtists(){const [rows]=await pool.execute('SELECT id FROM artists ORDER BY id');return rows;}
@@ -271,4 +320,4 @@ async function popularAlbums(metric, limit) {
   return rows;
 }
 
-module.exports={uniqueSlug,listArtists,findArtist,artistMedia,listAlbums,findAlbum,albumTracks,createArtist,updateArtist,artistReferenceCount,deleteArtist,createAlbum,updateAlbum,deleteAlbum,allArtists,allAlbums,mediaArtistIds,replaceMediaArtists,addTrack,removeTrack,reorderTracks,popularArtists,popularAlbums};
+module.exports={uniqueSlug,listArtists,findArtist,findArtistAsset,artistMedia,listAlbums,findAlbum,findAlbumAsset,albumTracks,createArtist,updateArtist,updateArtistAsset,clearArtistAsset,artistReferenceCount,deleteArtist,createAlbum,updateAlbum,updateAlbumAsset,clearAlbumAsset,deleteAlbum,allArtists,allAlbums,mediaArtistIds,replaceMediaArtists,addTrack,removeTrack,reorderTracks,popularArtists,popularAlbums};

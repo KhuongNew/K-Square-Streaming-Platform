@@ -6,6 +6,7 @@ const mediaFileRepository = require('../repositories/mediaFile.repository');
 const {
   maxAudioUploadBytes,
   maxImageUploadBytes,
+  maxVideoUploadBytes,
   publicMediaBaseUrl
 } = require('../config/storage');
 const {
@@ -57,7 +58,7 @@ async function validateUpload(fileType, file) {
   if (!file) {
     throw createHttpError(400, 'Multipart field "file" is required', 'UPLOAD_FILE_REQUIRED');
   }
-  const inspection = await inspectMediaFile(file.path);
+  const inspection = await inspectMediaFile(file.path, fileType);
   if (!inspection || inspection.category !== fileType) {
     throw createHttpError(
       415,
@@ -65,8 +66,19 @@ async function validateUpload(fileType, file) {
       'UPLOAD_MIME_MISMATCH'
     );
   }
+  if (file.mimetype && file.mimetype !== inspection.mimeType) {
+    throw createHttpError(
+      415,
+      'Declared MIME type does not match uploaded file content',
+      'UPLOAD_MIME_MISMATCH'
+    );
+  }
 
-  const maxBytes = fileType === 'AUDIO' ? maxAudioUploadBytes : maxImageUploadBytes;
+  const maxBytes = fileType === 'AUDIO'
+    ? maxAudioUploadBytes
+    : fileType === 'VIDEO'
+      ? maxVideoUploadBytes
+      : maxImageUploadBytes;
   if (file.size > maxBytes) {
     throw createHttpError(
       413,
@@ -112,7 +124,11 @@ function toApiFile(file) {
 async function uploadMediaFile(id, payload, file) {
   const mediaId = validateMediaId(id);
   const fileType = validateFileType(payload.fileType);
-  await requireMediaItem(mediaId);
+  const mediaItem = await requireMediaItem(mediaId);
+  if (fileType === 'VIDEO' && mediaItem.media_type !== 'VIDEO') {
+    if (file?.path) await fs.promises.unlink(file.path).catch(() => {});
+    throw createHttpError(409, 'VIDEO files can only be uploaded to VIDEO media', 'VIDEO_MEDIA_REQUIRED');
+  }
 
   let inspection;
   try {
@@ -129,8 +145,8 @@ async function uploadMediaFile(id, payload, file) {
       extension: inspection.extension
     });
     const fileChecksum = await checksum(file.path);
-    const isDefault = fileType === 'AUDIO'
-      ? !(await mediaFileRepository.hasDefaultAudio(mediaId))
+    const isDefault = fileType === 'AUDIO' || fileType === 'VIDEO'
+      ? !(await mediaFileRepository.hasDefaultFileType(mediaId, fileType))
       : false;
 
     const created = await putAndPersist({

@@ -62,6 +62,15 @@ async function getJobOutput(req, res, next) {
   }
 }
 
+async function getLyricsPreview(req, res, next) {
+  try {
+    const preview = await mediaAiService.getLyricsPreview(req.params.id, req.params.jobId);
+    res.json({ data: { preview } });
+  } catch (error) {
+    next(error);
+  }
+}
+
 async function listLyrics(req, res, next) {
   try {
     const lyrics = await mediaAiService.listLyrics(req.params.id);
@@ -86,6 +95,7 @@ module.exports = {
   getJob,
   syncJob,
   getJobOutput,
+  getLyricsPreview,
   listLyrics,
   listSubtitles
 };
