@@ -48,6 +48,11 @@ router.post('/:id/lyrics/generate', requireAdminContext, mediaAiController.gener
 router.get('/:id/ai-jobs', requireAdminContext, mediaAiController.listJobs);
 router.get('/:id/ai-jobs/:jobId/sync', requireAdminContext, mediaAiController.syncJob);
 router.get(
+  '/:id/ai-jobs/:jobId/lyrics-preview',
+  requireAdminContext,
+  mediaAiController.getLyricsPreview
+);
+router.get(
   '/:id/ai-jobs/:jobId/outputs/:format',
   requireAdminContext,
   mediaAiController.getJobOutput

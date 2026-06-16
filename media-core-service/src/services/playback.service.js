@@ -61,7 +61,7 @@ async function enforceAccess(mediaItem, headers) {
 }
 
 async function readableStorageFile(file) {
-  if (!file || file.status !== 'ACTIVE' || file.file_type === 'COVER_IMAGE') {
+  if (!file || file.status !== 'ACTIVE' || !['AUDIO', 'VIDEO'].includes(file.file_type)) {
     throw httpError(404, 'Playable media file not found', 'PLAYABLE_FILE_NOT_FOUND');
   }
   try {
@@ -90,7 +90,7 @@ async function getMediaAndFile(mediaIdValue, fileIdValue, headers) {
   await enforceAccess(mediaItem, headers);
 
   const file = fileIdValue === undefined
-    ? await mediaFileRepository.findPrimaryPlayableByMediaId(mediaId)
+    ? await mediaFileRepository.findPrimaryPlayableByMediaId(mediaId, mediaItem.media_type)
     : await mediaFileRepository.findById(validateFileId(fileIdValue));
   if (file && Number(file.media_item_id) !== mediaId) {
     throw httpError(404, 'Playable media file not found', 'PLAYABLE_FILE_NOT_FOUND');

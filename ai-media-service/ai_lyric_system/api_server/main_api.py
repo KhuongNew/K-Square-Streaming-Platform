@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
 import logging
 import os
@@ -17,6 +18,7 @@ from fastapi import (
     FastAPI,
     File,
     Form,
+    Header,
     HTTPException,
     UploadFile,
     WebSocket,
@@ -52,6 +54,7 @@ from ai_lyric_system.database.job_metadata import (
     LyricsJobMetadataStore,
 )
 from ai_lyric_system.database.local_cache import get_cached_lyrics
+from ai_lyric_system.database.lyrics_preview_state import LyricsPreviewStateStore
 from ai_lyric_system.hardware.device_manager import (
     build_runtime_config,
     recommend_model,
@@ -89,6 +92,7 @@ from ai_lyric_system.orchestration.whisper_runtime_selection import (
     WhisperTimelineCandidate,
 )
 from ai_lyric_system.progress.events import ProgressEvent, ProgressStage
+from ai_lyric_system.preview.lyrics_preview import lines_from_subtitle_lines
 from ai_lyric_system.storage.output_storage import OutputStorage
 
 
@@ -99,6 +103,7 @@ filename_query_policy = FilenameQueryPolicy()
 output_storage = OutputStorage()
 job_metadata_store = LyricsJobMetadataStore()
 redis_job_state_store = RedisJobStateStore()
+lyrics_preview_state_store = LyricsPreviewStateStore()
 external_alignment_service = ExternalLyricsAlignmentService()
 whisper_runtime_selection_service = WhisperRuntimeSelectionService()
 ai_only_transcription_service = AIOnlyTranscriptionService()
@@ -149,6 +154,24 @@ def get_job_metadata_store() -> LyricsJobMetadataStore:
 
 def get_redis_job_state_store() -> RedisJobStateStore:
     return redis_job_state_store
+
+
+def get_lyrics_preview_state_store() -> LyricsPreviewStateStore:
+    return lyrics_preview_state_store
+
+
+def require_internal_ai_secret(
+    x_ai_media_secret: str | None = Header(default=None),
+) -> None:
+    configured = load_settings().ai_media_internal_secret
+    if not configured or not x_ai_media_secret or not hmac.compare_digest(
+        x_ai_media_secret,
+        configured,
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Unauthorized",
+        )
 
 
 @lru_cache(maxsize=1)
@@ -221,6 +244,19 @@ def _emit_progress(
         )
     except Exception:
         logger.debug("Ignoring lyrics progress emitter failure for task %s", task_id, exc_info=True)
+
+
+def _save_preview_lines(
+    preview_store: LyricsPreviewStateStore | None,
+    task_id: str,
+    lines: list[Any],
+) -> None:
+    if preview_store is None or not lines:
+        return
+    try:
+        preview_store.save_lines(task_id, lines_from_subtitle_lines(lines))
+    except Exception:
+        logger.debug("Ignoring lyrics preview update failure for task %s", task_id, exc_info=True)
 
 
 def _small_progress_data(
@@ -569,6 +605,7 @@ def _apply_external_alignment_if_available(
     runtime_selection_service: WhisperRuntimeSelectionService | None = None,
     timeline_candidates: list[WhisperTimelineCandidate] | None = None,
     progress_emitter: Any | None = None,
+    preview_store: LyricsPreviewStateStore | None = None,
 ) -> LyricsPlanResult:
     if result.selected_route != RouteType.ALIGN_EXTERNAL_LYRICS:
         return result
@@ -686,6 +723,7 @@ def _apply_external_alignment_if_available(
             audio_duration=result.duration_seconds,
         )
     )
+    _save_preview_lines(preview_store, task_id, alignment_result.lines)
     warnings.extend(alignment_result.warnings)
     alignment_warnings.extend(alignment_result.warnings)
     return replace(
@@ -712,6 +750,7 @@ def _apply_ai_only_transcription_if_available(
     runtime_selection_service: WhisperRuntimeSelectionService | None = None,
     timeline_candidates: list[WhisperTimelineCandidate] | None = None,
     progress_emitter: Any | None = None,
+    preview_store: LyricsPreviewStateStore | None = None,
 ) -> LyricsPlanResult:
     if result.selected_route != RouteType.AI_ONLY:
         return result
@@ -820,6 +859,7 @@ def _apply_ai_only_transcription_if_available(
             audio_duration=result.duration_seconds,
         )
     )
+    _save_preview_lines(preview_store, task_id, ai_result.lines)
     warnings.extend(ai_result.warnings)
     alignment_warnings.extend(ai_result.warnings)
     return replace(
@@ -1045,6 +1085,7 @@ def execute_lyrics_job_payload(
     ai_only_service: AIOnlyTranscriptionService | None = None,
     timeline_candidates: list[WhisperTimelineCandidate] | None = None,
     progress_emitter: Any | None = None,
+    preview_store: LyricsPreviewStateStore | None = None,
 ) -> dict[str, Any]:
     task_id = str(payload["task_id"])
     audio_path = Path(str(payload["audio_path"])).resolve()
@@ -1068,6 +1109,7 @@ def execute_lyrics_job_payload(
     runtime_selection_service = runtime_selection_service or get_whisper_runtime_selection_service()
     ai_only_service = ai_only_service or get_ai_only_transcription_service()
     timeline_candidates = timeline_candidates or []
+    preview_store = preview_store or get_lyrics_preview_state_store()
 
     _emit_progress(
         progress_emitter,
@@ -1181,6 +1223,7 @@ def execute_lyrics_job_payload(
             runtime_selection_service=runtime_selection_service,
             timeline_candidates=timeline_candidates,
             progress_emitter=progress_emitter,
+            preview_store=preview_store,
         )
         if result.selected_route == RouteType.ALIGN_EXTERNAL_LYRICS:
             _emit_progress(progress_emitter, task_id=record.task_id, stage=ProgressStage.ALIGNMENT_DONE, progress=70)
@@ -1197,6 +1240,7 @@ def execute_lyrics_job_payload(
             runtime_selection_service=runtime_selection_service,
             timeline_candidates=timeline_candidates,
             progress_emitter=progress_emitter,
+            preview_store=preview_store,
         )
         if result.low_confidence:
             _emit_progress(progress_emitter, task_id=record.task_id, stage=ProgressStage.LOW_CONFIDENCE, progress=75)
@@ -1270,6 +1314,7 @@ async def create_lyrics_job(
     ai_only_service: AIOnlyTranscriptionService = Depends(get_ai_only_transcription_service),
     timeline_candidates: list[WhisperTimelineCandidate] = Depends(get_whisper_timeline_candidates),
     progress_emitter: Any | None = Depends(get_lyrics_progress_emitter),
+    preview_store: LyricsPreviewStateStore = Depends(get_lyrics_preview_state_store),
     async_enabled: bool = Depends(get_lyrics_async_enabled),
     lyrics_celery_task: Any = Depends(get_lyrics_celery_task),
 ) -> JSONResponse:
@@ -1517,6 +1562,7 @@ async def create_lyrics_job(
             runtime_selection_service=runtime_selection_service,
             timeline_candidates=timeline_candidates,
             progress_emitter=progress_emitter,
+            preview_store=preview_store,
         )
         if result.selected_route == RouteType.ALIGN_EXTERNAL_LYRICS:
             _emit_progress(
@@ -1545,6 +1591,7 @@ async def create_lyrics_job(
             runtime_selection_service=runtime_selection_service,
             timeline_candidates=timeline_candidates,
             progress_emitter=progress_emitter,
+            preview_store=preview_store,
         )
         if result.low_confidence:
             _emit_progress(
@@ -1664,6 +1711,41 @@ async def get_lyrics_job_status(
     if metadata is None:
         raise _job_not_found(task_id)
     return _status_payload_from_metadata(metadata)
+
+
+@app.get("/api/ai-media/lyrics/jobs/{task_id}/preview")
+async def get_lyrics_job_preview(
+    task_id: str,
+    _internal_auth: None = Depends(require_internal_ai_secret),
+    metadata_store: LyricsJobMetadataStore = Depends(get_job_metadata_store),
+    redis_state_store: RedisJobStateStore = Depends(get_redis_job_state_store),
+    preview_store: LyricsPreviewStateStore = Depends(get_lyrics_preview_state_store),
+) -> dict[str, Any]:
+    redis_state = redis_state_store.get(task_id)
+    metadata = None
+    if redis_state is not None:
+        metadata = _metadata_from_redis_state(redis_state, metadata_store)
+    else:
+        metadata = metadata_store.get(task_id)
+
+    preview = preview_store.get(task_id)
+    if metadata is None and preview is None:
+        raise _job_not_found(task_id)
+
+    snapshot = preview or LyricsPreviewStateStore.empty(task_id)
+    return {
+        "task_id": task_id,
+        "status": metadata.status if metadata is not None else "PROCESSING",
+        "current_stage": metadata.current_stage if metadata is not None else None,
+        "progress": metadata.progress if metadata is not None else 0,
+        "preview_revision": int(snapshot.get("preview_revision") or 0),
+        "lines": snapshot.get("lines") if isinstance(snapshot.get("lines"), list) else [],
+        "updated_at": snapshot.get("updated_at"),
+        "error": metadata.error if metadata is not None and metadata.status == JOB_STATUS_FAILED else None,
+        "failure_code": metadata.failure_code
+        if metadata is not None and metadata.status == JOB_STATUS_FAILED
+        else None,
+    }
 
 
 @app.get("/api/ai-media/lyrics/jobs/{task_id}/result")

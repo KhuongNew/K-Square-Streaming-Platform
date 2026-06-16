@@ -25,7 +25,7 @@ test('artist creation generates deterministic accent-insensitive collision-safe 
 });
 
 test('referenced artist deletion returns controlled conflict',async()=>{
-  const service=load({findArtist:async()=>({id:7}),artistReferenceCount:async()=>2});
+  const service=load({findArtistAsset:async()=>({id:7}),artistReferenceCount:async()=>2});
   await assert.rejects(()=>service.deleteArtist(7),(error)=>error.statusCode===409&&error.code==='RESOURCE_IN_USE');
 });
 

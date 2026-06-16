@@ -1,4 +1,4 @@
-const FILE_TYPES = ['AUDIO', 'COVER_IMAGE'];
+const FILE_TYPES = ['AUDIO', 'COVER_IMAGE', 'VIDEO'];
 
 function createValidationError(message) {
   const error = new Error(message);

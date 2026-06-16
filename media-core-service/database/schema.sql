@@ -10,12 +10,20 @@ CREATE TABLE IF NOT EXISTS artists (
   slug VARCHAR(180) NOT NULL,
   biography VARCHAR(2000) NULL,
   image_url VARCHAR(2048) NULL,
+  avatar_object_key VARCHAR(1024) NULL COMMENT 'Provider-owned object key for uploaded artist avatar',
+  avatar_mime_type VARCHAR(100) NULL,
+  avatar_size_bytes BIGINT UNSIGNED NULL,
   cover_url VARCHAR(2048) NULL,
+  cover_object_key VARCHAR(1024) NULL COMMENT 'Provider-owned object key for uploaded artist cover',
+  cover_mime_type VARCHAR(100) NULL,
+  cover_size_bytes BIGINT UNSIGNED NULL,
   status ENUM('DRAFT', 'ACTIVE', 'INACTIVE') NOT NULL DEFAULT 'ACTIVE',
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uq_artists_slug (slug),
+  KEY idx_artists_avatar_object (avatar_object_key(191)),
+  KEY idx_artists_cover_object (cover_object_key(191)),
   KEY idx_artists_status_name (status, name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -26,6 +34,9 @@ CREATE TABLE IF NOT EXISTS albums (
   primary_artist_id BIGINT UNSIGNED NULL,
   description VARCHAR(2000) NULL,
   cover_url VARCHAR(2048) NULL,
+  cover_object_key VARCHAR(1024) NULL COMMENT 'Provider-owned object key for uploaded album cover',
+  cover_mime_type VARCHAR(100) NULL,
+  cover_size_bytes BIGINT UNSIGNED NULL,
   release_date DATE NULL,
   album_type ENUM('SINGLE', 'EP', 'ALBUM', 'COMPILATION') NOT NULL DEFAULT 'ALBUM',
   status ENUM('DRAFT', 'ACTIVE', 'INACTIVE') NOT NULL DEFAULT 'ACTIVE',
@@ -34,6 +45,7 @@ CREATE TABLE IF NOT EXISTS albums (
   PRIMARY KEY (id),
   UNIQUE KEY uq_albums_slug (slug),
   KEY idx_albums_title (title),
+  KEY idx_albums_cover_object (cover_object_key(191)),
   KEY idx_albums_primary_artist (primary_artist_id),
   KEY idx_albums_status_release (status, release_date),
   CONSTRAINT fk_albums_primary_artist
@@ -83,7 +95,7 @@ CREATE TABLE IF NOT EXISTS media_items (
 CREATE TABLE IF NOT EXISTS media_files (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   media_item_id BIGINT UNSIGNED NOT NULL,
-  file_type ENUM('AUDIO', 'COVER_IMAGE') NOT NULL DEFAULT 'AUDIO',
+  file_type ENUM('AUDIO', 'COVER_IMAGE', 'VIDEO') NOT NULL DEFAULT 'AUDIO',
   quality ENUM('LOW_96', 'NORMAL_128', 'HIGH_320', 'ORIGINAL') NULL,
   bitrate INT UNSIGNED NULL,
   codec VARCHAR(50) NULL,
