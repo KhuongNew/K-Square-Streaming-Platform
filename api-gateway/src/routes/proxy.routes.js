@@ -188,6 +188,15 @@ router.post('/api/media/admin/albums/:albumId/tracks', ...requireAdmin);
 router.delete('/api/media/admin/albums/:albumId/tracks/:mediaId', ...requireAdmin);
 router.patch('/api/media/admin/albums/:albumId/tracks/reorder', ...requireAdmin);
 router.post('/api/media/admin/catalog/reindex', ...requireAdmin);
+router.get('/api/media/admin/:mediaId/lyrics/versions', ...requireAdmin);
+router.post('/api/media/admin/:mediaId/lyrics/versions', ...requireAdmin);
+router.get('/api/media/admin/:mediaId/lyrics/versions/:versionId', ...requireAdmin);
+router.put('/api/media/admin/:mediaId/lyrics/versions/:versionId', ...requireAdmin);
+router.post('/api/media/admin/:mediaId/lyrics/versions/:versionId/approve', ...requireAdmin);
+router.post('/api/media/admin/:mediaId/lyrics/versions/:versionId/reject', ...requireAdmin);
+router.post('/api/media/admin/:mediaId/lyrics/versions/:versionId/publish', ...requireAdmin);
+router.post('/api/media/admin/:mediaId/lyrics/versions/:versionId/unpublish', ...requireAdmin);
+router.post('/api/media/admin/:mediaId/lyrics/versions/:versionId/clone-draft', ...requireAdmin);
 
 router.post('/api/media', ...requireAdmin);
 router.put('/api/media/:id', ...requireAdmin);
@@ -203,6 +212,7 @@ router.get('/api/media/:id/ai-jobs/:jobId/outputs/:format', ...requireAdmin);
 router.get('/api/media/:id/playback', optionalAuth);
 router.get('/api/media/:id/stream', optionalAuth);
 router.get('/api/media/files/:fileId/stream', optionalAuth);
+router.get('/api/media/:mediaId/lyrics/timed', optionalAuth);
 router.get('/api/media/:id/files', optionalAuth);
 router.get('/api/media/files/:fileId/download', optionalAuth);
 
