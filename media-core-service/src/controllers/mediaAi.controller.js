@@ -2,7 +2,7 @@ const mediaAiService = require('../services/mediaAi.service');
 
 async function generateLyrics(req, res, next) {
   try {
-    const result = await mediaAiService.generateLyrics(req.params.id, req.body);
+    const result = await mediaAiService.generateLyrics(req.params.id, req.body, req.headers);
     res.status(202).json({ data: result });
   } catch (error) {
     next(error);

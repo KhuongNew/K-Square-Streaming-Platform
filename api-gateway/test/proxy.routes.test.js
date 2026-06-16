@@ -186,8 +186,29 @@ test('artist and album catalog admin routes require ADMIN protection', () => {
   }
 });
 
+test('timed lyrics review routes require ADMIN protection', () => {
+  for (const [method, path] of [
+    ['get', '/api/media/admin/:mediaId/lyrics/versions'],
+    ['post', '/api/media/admin/:mediaId/lyrics/versions'],
+    ['get', '/api/media/admin/:mediaId/lyrics/versions/:versionId'],
+    ['put', '/api/media/admin/:mediaId/lyrics/versions/:versionId'],
+    ['post', '/api/media/admin/:mediaId/lyrics/versions/:versionId/approve'],
+    ['post', '/api/media/admin/:mediaId/lyrics/versions/:versionId/reject'],
+    ['post', '/api/media/admin/:mediaId/lyrics/versions/:versionId/publish'],
+    ['post', '/api/media/admin/:mediaId/lyrics/versions/:versionId/unpublish'],
+    ['post', '/api/media/admin/:mediaId/lyrics/versions/:versionId/clone-draft']
+  ]) {
+    const layer = router.stack.find(
+      (candidate) => candidate.route?.path === path && candidate.route.methods[method]
+    );
+    assert.ok(layer, `${method.toUpperCase()} ${path} should be registered`);
+    assert.equal(layer.route.stack.length, 2);
+  }
+});
+
 test('file list and download routes apply optional authentication', () => {
   for (const path of [
+    '/api/media/:mediaId/lyrics/timed',
     '/api/media/:id/files',
     '/api/media/files/:fileId/download'
   ]) {

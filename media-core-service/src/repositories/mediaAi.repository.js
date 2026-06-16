@@ -29,13 +29,18 @@ async function findDefaultMediaFile(mediaId) {
   return rows[0] || null;
 }
 
-async function createPendingJob({ mediaId, inputStorageUrl, requestedOutputs }) {
+async function createPendingJob({
+  mediaId,
+  inputStorageUrl,
+  requestedOutputs,
+  requestedByUserId = null
+}) {
   const [result] = await pool.execute(
     `INSERT INTO ai_processing_jobs (
        media_item_id, route_type, status, progress_percent, input_storage_url,
-       requested_outputs
-     ) VALUES (?, 'PENDING_ROUTE', 'PENDING', 0, ?, ?)`,
-    [mediaId, inputStorageUrl, JSON.stringify(requestedOutputs)]
+       requested_outputs, requested_by_user_id
+     ) VALUES (?, 'PENDING_ROUTE', 'PENDING', 0, ?, ?, ?)`,
+    [mediaId, inputStorageUrl, JSON.stringify(requestedOutputs), requestedByUserId]
   );
   return result.insertId;
 }
@@ -88,6 +93,7 @@ async function findJobById(id) {
   const [rows] = await pool.execute(
     `SELECT id, media_item_id, ai_task_id, route_type, status, progress_percent,
             requested_outputs,
+            requested_by_user_id,
             input_storage_url, output_lrc_url, output_srt_url, output_vtt_url,
             output_json_url, error_summary, started_at, completed_at,
             created_at, updated_at
@@ -103,6 +109,7 @@ async function listJobsByMediaId(mediaId) {
   const [rows] = await pool.execute(
     `SELECT id, media_item_id, ai_task_id, route_type, status, progress_percent,
             requested_outputs,
+            requested_by_user_id,
             input_storage_url, output_lrc_url, output_srt_url, output_vtt_url,
             output_json_url, error_summary, started_at, completed_at,
             created_at, updated_at

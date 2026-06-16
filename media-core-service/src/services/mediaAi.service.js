@@ -1,6 +1,7 @@
 const aiMediaClient = require('../clients/aiMedia.client');
 const mediaRepository = require('../repositories/media.repository');
 const mediaAiRepository = require('../repositories/mediaAi.repository');
+const lyricsVersionService = require('./lyricsVersion.service');
 const {
   validateMediaId,
   validateJobId,
@@ -240,7 +241,17 @@ function aiResult(localJob, metadata) {
   };
 }
 
-async function generateLyrics(id, payload) {
+function trustedUserId(headers) {
+  const expected = process.env.AUTH_CONTEXT_HEADER_SECRET || 'dev_gateway_internal_secret';
+  const id = Number(headers?.['x-user-id']);
+  const trusted = headers?.['x-gateway-auth'] === 'true'
+    && headers?.['x-auth-context-secret'] === expected
+    && Number.isSafeInteger(id)
+    && id > 0;
+  return trusted ? id : null;
+}
+
+async function generateLyrics(id, payload, headers = {}) {
   const mediaId = validateMediaId(id);
   const value = validateGenerateLyricsPayload(payload);
   const mediaItem = await requireMediaItem(mediaId);
@@ -257,7 +268,8 @@ async function generateLyrics(id, payload) {
   const localJobId = await mediaAiRepository.createPendingJob({
     mediaId,
     inputStorageUrl: `media-file:${mediaFile.id}`,
-    requestedOutputs: value.outputFormats
+    requestedOutputs: value.outputFormats,
+    requestedByUserId: trustedUserId(headers)
   });
 
   try {
@@ -282,8 +294,18 @@ async function generateLyrics(id, payload) {
       status: metadata.status,
       output_files: metadata.outputFiles
     });
+    const updatedJob = await mediaAiRepository.findJobById(localJobId);
+    await lyricsVersionService.importDraftFromCompletedAiJob({
+      mediaId,
+      job: updatedJob,
+      response: {
+        ...response,
+        status: metadata.status,
+        output_files: metadata.outputFiles
+      }
+    });
 
-    return aiResult(await mediaAiRepository.findJobById(localJobId), metadata);
+    return aiResult(updatedJob, metadata);
   } catch (error) {
     await mediaAiRepository.markJobFailed(localJobId, error.message);
     const upstreamDetails = error.details;
@@ -361,8 +383,14 @@ async function syncJob(id, localJobId) {
     status: metadata.status,
     output_files: metadata.outputFiles
   });
+  const updatedJob = await mediaAiRepository.findJobById(jobId);
+  await lyricsVersionService.importDraftFromCompletedAiJob({
+    mediaId,
+    job: updatedJob,
+    response: latestResponse
+  });
 
-  return aiResult(await mediaAiRepository.findJobById(jobId), metadata);
+  return aiResult(updatedJob, metadata);
 }
 
 async function getJobOutput(id, localJobId, requestedFormat) {
@@ -420,7 +448,10 @@ async function listLyrics(id) {
   const mediaId = validateMediaId(id);
   await requirePublicMediaItem(mediaId);
   const tracks = await mediaAiRepository.listLyricsByMediaId(mediaId);
-  return tracks.map(publicTrack);
+  return tracks.map((track) => ({
+    ...publicTrack(track),
+    timedLyricsUrl: `/api/media/${mediaId}/lyrics/timed`
+  }));
 }
 
 async function listSubtitles(id) {
