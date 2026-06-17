@@ -1,0 +1,94 @@
+:root{
+  --bg-start:#efe6ff;
+  --bg-end:#e6e0ff;
+  --card-bg: rgba(255,255,255,0.9);
+  --pink:#ff66b2;
+  --purple-start:#f3d6ff;
+  --purple-end:#d6d0ff;
+  --blue:#3b6bff;
+}
+
+.register-page{
+  min-height:100vh;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  background: linear-gradient(90deg, rgba(238,225,255,1) 0%, rgba(224,236,255,1) 100%);
+  padding:40px;
+}
+
+.register-card{
+  width:100%;
+  max-width:1100px;
+  border-radius:20px;
+  overflow:hidden;
+  box-shadow:0 10px 30px rgba(30,20,60,0.08);
+  background: linear-gradient(90deg, rgba(255,255,255,0.95) 0%, rgba(248,244,255,0.9) 100%);
+  min-height: 760px;
+  max-height: 880px;
+}
+
+.brand{display:flex;align-items:center;justify-content:center;padding:22px 0;background:transparent}
+.brand-logo{font-size:26px;margin-right:8px}
+.brand-title{font-weight:800;color:#c24bdc;letter-spacing:1px}
+
+.register-inner{display:flex;gap:24px;padding:18px}
+.left{flex:1;padding:18px 28px;background:rgba(255,255,255,0.8);border-radius:14px}
+.right{flex:1;padding:18px 28px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:linear-gradient(135deg,var(--purple-start),var(--purple-end));border-radius:14px}
+
+.headline{font-size:28px;margin:8px 0 6px}
+.headline{font-size:28px;margin:8px 0 6px;text-align:center}
+.headline .pink{color:var(--pink);font-weight:800}
+.headline .black{color:#0f1720;font-weight:700}
+.sub{color:#444;margin-bottom:18px;text-align:center}
+
+.form{display:flex;flex-direction:column;gap:12px}
+.input-row{display:flex;align-items:center;background:#fff;border-radius:10px;padding:10px 12px;border:1px solid #e6e6e9}
+.input-icon{margin-right:8px;color:#9aa0ab;display:inline-flex}
+.input-icon img{width:18px;height:18px;display:block}
+.input-row input{border:0;outline:none;font-size:14px;flex:1;padding:8px}
+.input-row input:focus{outline:3px solid rgba(255,89,183,0.35);outline-offset:2px}
+.input-row .eye{background:none;border:0;margin-left:8px;cursor:pointer;color:#9aa0ab}
+.input-row .eye img{width:18px;height:18px}
+.mb{margin-bottom:10px}
+
+.form-status{padding:8px 10px;border-radius:8px;font-size:13px}
+.form-status.error{background:#ffe9ee;color:#b00020}
+.form-status.success{background:#e8fff1;color:#086b3a}
+
+.btn{display:block;padding:12px 16px;border-radius:10px;border:0;cursor:pointer;font-weight:700}
+.btn.primary{background:linear-gradient(90deg,var(--pink),#ff80c9);color:#fff;transition:filter 120ms ease, transform 120ms ease}
+.btn[disabled]{opacity:0.7;cursor:default}
+
+.btn.primary:hover:not([disabled]){
+  filter:brightness(0.88);
+  transform: translateY(-1px);
+}
+
+.divider{display:flex;align-items:center;gap:12px;margin-top:12px}
+.divider::before,.divider::after{content:'';flex:1;height:1px;background:#dedaea}
+.divider span{padding:6px 8px;color:#6b6b6b}
+.foot{margin-top:12px;color:#6b6b6b}
+.link-pink{color:var(--pink);font-weight:700}
+
+.right .right-top{display:flex;align-items:center;gap:12px;width:100%}
+.image.small{width:140px;height:100px;object-fit:cover;border-radius:14px}
+.image.large{width:220px;height:220px;object-fit:cover;border-radius:20px;margin-top:14px}
+.promo h3{margin:0;color:#fff;font-size:26px;line-height:1}
+.promo .right-sub{color:#1a1a1a;margin-top:8px;color:#1f1a2b}
+.promo .pink{color:var(--pink);font-weight:800}
+.promo .white{color:#ffffff;font-weight:700}
+.promo .blue{color:var(--blue);font-weight:800}
+
+.center{text-align:center}
+
+.register-brand{display:flex;align-items:center;justify-content:center;gap:14px;padding-top:12px}
+.register-brand-logo{width:48px;height:48px}
+.register-brand-logo img{width:100%;height:100%;display:block}
+.register-brand-title{margin:0;font-family:'Vazirmatn',sans-serif;font-weight:800;font-size:40px;line-height:62px;background:linear-gradient(90.07deg,#EE10B0 -4.82%, rgba(14, 158, 239, 0.92) 127.01%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;color:transparent;}
+
+@media (max-width:900px){
+  .register-inner{flex-direction:column;padding:18px}
+  .right{order:2}
+  .left{order:1}
+}
