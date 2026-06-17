@@ -9,6 +9,8 @@ function positiveInteger(value, fallback) {
 
 module.exports = {
   enabled: enabled(process.env.VNPAY_ENABLED),
+  demoConfirmOnReturn: process.env.NODE_ENV !== 'production'
+    && enabled(process.env.VNPAY_DEMO_CONFIRM_ON_RETURN),
   tmnCode: String(process.env.VNPAY_TMN_CODE || '').trim(),
   hashSecret: String(process.env.VNPAY_HASH_SECRET || '').trim(),
   paymentUrl: String(

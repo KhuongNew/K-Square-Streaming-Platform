@@ -120,6 +120,10 @@ function isSuccessful(query) {
   return query.vnp_ResponseCode === '00' && query.vnp_TransactionStatus === '00';
 }
 
+function providerReference(query) {
+  return query.vnp_TransactionNo || query.vnp_TxnRef;
+}
+
 function frontendRedirect(status, orderId) {
   const url = new URL(vnpayConfig.frontendResultUrl);
   if (orderId) {
@@ -128,6 +132,57 @@ function frontendRedirect(status, orderId) {
   url.searchParams.set('status', status);
   url.searchParams.set('provider', 'VNPAY');
   return url.toString();
+}
+
+function amountMatchesOrder(query, order) {
+  return Boolean(order) && Number(query.vnp_Amount) === vnpayAmount(order);
+}
+
+async function finalizeSuccessfulVnpayOrder(order, transaction, query, connection) {
+  if (!order || order.provider !== 'VNPAY') {
+    return { finalized: false, reason: 'Order provider is not VNPAY' };
+  }
+  if (!amountMatchesOrder(query, order)) {
+    return { finalized: false, reason: 'Amount does not match local order' };
+  }
+  if (!isSuccessful(query)) {
+    return { finalized: false, reason: 'VNPay callback was not successful' };
+  }
+  if (order.status === 'PAID') {
+    return { finalized: false, alreadyFinalized: true };
+  }
+  if (order.status !== 'PENDING') {
+    return { finalized: false, reason: `Order already ${order.status}` };
+  }
+  if (!transaction || transaction.status !== 'PENDING') {
+    return { finalized: false, reason: 'Transaction already confirmed or missing' };
+  }
+
+  const reference = providerReference(query);
+  await paymentRepository.markOrderPaid(order.id, reference, connection);
+  await paymentRepository.updateVnpayTransaction(transaction.id, {
+    status: 'SUCCEEDED',
+    providerReference: reference,
+    metadata: transactionMetadata(query),
+    failureReason: null
+  }, connection);
+
+  const existingSubscription = await paymentRepository.findSubscriptionByOrderId(
+    order.id,
+    connection
+  );
+  if (!existingSubscription) {
+    await paymentRepository.cancelActiveSubscriptions(order.user_id, connection);
+    await paymentRepository.createSubscription({
+      userId: order.user_id,
+      planId: order.plan_id,
+      sourceOrderId: order.id,
+      durationDays: order.duration_days,
+      providerReference: reference
+    }, connection);
+  }
+
+  return { finalized: true };
 }
 
 async function createPaymentUrl(id, ipAddress, authenticatedUserId) {
@@ -252,13 +307,15 @@ async function handleReturn(query) {
   const order = txnRef
     ? await paymentRepository.findOrderByCode(txnRef)
     : null;
-  const amountMatches = order && Number(query.vnp_Amount) === vnpayAmount(order);
+  const amountMatches = amountMatchesOrder(query, order);
   const transaction = order
     ? await paymentRepository.findLatestTransactionByOrderId(order.id)
     : null;
   let status = 'FAILED';
   let processingStatus = 'PROCESSED';
   let processingError = null;
+  let callbackType = 'RETURN';
+  let eventType = 'RETURN';
 
   if (!order) {
     status = 'ORDER_NOT_FOUND';
@@ -268,16 +325,65 @@ async function handleReturn(query) {
     status = 'AMOUNT_MISMATCH';
     processingStatus = 'FAILED';
     processingError = 'Amount does not match local order';
+  } else if (order.provider !== 'VNPAY') {
+    status = 'ORDER_NOT_FOUND';
+    processingStatus = 'FAILED';
+    processingError = 'Order provider is not VNPAY';
   } else if (isSuccessful(query)) {
-    status = order.status === 'PAID' ? 'SUCCESS' : 'PENDING_CONFIRMATION';
+    if (order.status === 'PAID') {
+      status = 'SUCCESS';
+    } else if (vnpayConfig.demoConfirmOnReturn) {
+      const result = await paymentRepository.withTransaction(async (connection) => {
+        const lockedOrder = await paymentRepository.findOrderByCode(txnRef, connection, true);
+        const lockedTransaction = lockedOrder
+          ? await paymentRepository.findLatestTransactionByOrderId(lockedOrder.id, connection, true)
+          : null;
+        if (!lockedOrder) {
+          return { status: 'ORDER_NOT_FOUND', processingStatus: 'FAILED', processingError: 'Order not found' };
+        }
+        const finalization = await finalizeSuccessfulVnpayOrder(
+          lockedOrder,
+          lockedTransaction,
+          query,
+          connection
+        );
+        if (finalization.finalized || finalization.alreadyFinalized) {
+          await paymentRepository.createCallback({
+            orderId: lockedOrder.id,
+            transactionId: lockedTransaction?.id,
+            provider: 'VNPAY',
+            callbackType: 'RETURN',
+            eventKey: callbackEventKey('RETURN_DEMO_FALLBACK', query),
+            payloadJson: serialized,
+            verificationStatus: 'VERIFIED',
+            processingStatus: finalization.finalized ? 'PROCESSED' : 'IGNORED',
+            processingError: finalization.alreadyFinalized ? 'Order already PAID' : null
+          }, connection);
+          return { status: 'SUCCESS', demoCallbackRecorded: true };
+        }
+        return {
+          status: 'PENDING_CONFIRMATION',
+          processingStatus: 'IGNORED',
+          processingError: finalization.reason || 'Return fallback did not finalize order'
+        };
+      });
+      status = result.status;
+      if (result.demoCallbackRecorded) {
+        return frontendRedirect(status, order.id);
+      }
+      processingStatus = result.processingStatus || processingStatus;
+      processingError = result.processingError || processingError;
+    } else {
+      status = 'PENDING_CONFIRMATION';
+    }
   }
 
   await paymentRepository.createCallback({
     orderId: order?.id,
     transactionId: transaction?.id,
     provider: 'VNPAY',
-    callbackType: 'RETURN',
-    eventKey: callbackEventKey('RETURN', query),
+    callbackType,
+    eventKey: callbackEventKey(eventType, query),
     payloadJson: serialized,
     verificationStatus: 'VERIFIED',
     processingStatus,
@@ -355,6 +461,7 @@ async function handleIpn(query) {
       return { RspCode: '04', Message: 'Invalid amount' };
     }
     if (order.status !== 'PENDING') {
+      const alreadyConfirmedSuccess = order.status === 'PAID' && isSuccessful(query);
       await paymentRepository.createCallback({
         orderId: order.id,
         transactionId: transaction?.id,
@@ -366,7 +473,9 @@ async function handleIpn(query) {
         processingStatus: 'IGNORED',
         processingError: `Order already ${order.status}`
       }, connection);
-      return { RspCode: '02', Message: 'Order already confirmed' };
+      return alreadyConfirmedSuccess
+        ? { RspCode: '00', Message: 'Confirm success' }
+        : { RspCode: '02', Message: 'Order already confirmed' };
     }
     if (!transaction || transaction.status !== 'PENDING') {
       await paymentRepository.createCallback({
@@ -383,31 +492,8 @@ async function handleIpn(query) {
       return { RspCode: '02', Message: 'Order already confirmed' };
     }
 
-    const metadata = transactionMetadata(query);
     if (isSuccessful(query)) {
-      const providerReference = query.vnp_TransactionNo || query.vnp_TxnRef;
-      await paymentRepository.markOrderPaid(order.id, providerReference, connection);
-      await paymentRepository.updateVnpayTransaction(transaction.id, {
-        status: 'SUCCEEDED',
-        providerReference,
-        metadata,
-        failureReason: null
-      }, connection);
-
-      const existingSubscription = await paymentRepository.findSubscriptionByOrderId(
-        order.id,
-        connection
-      );
-      if (!existingSubscription) {
-        await paymentRepository.cancelActiveSubscriptions(order.user_id, connection);
-        await paymentRepository.createSubscription({
-          userId: order.user_id,
-          planId: order.plan_id,
-          sourceOrderId: order.id,
-          durationDays: order.duration_days,
-          providerReference
-        }, connection);
-      }
+      await finalizeSuccessfulVnpayOrder(order, transaction, query, connection);
     } else {
       const reason = `VNPay response ${query.vnp_ResponseCode || 'unknown'}`
         + ` / status ${query.vnp_TransactionStatus || 'unknown'}`;
@@ -415,7 +501,7 @@ async function handleIpn(query) {
       await paymentRepository.updateVnpayTransaction(transaction.id, {
         status: 'FAILED',
         providerReference: query.vnp_TransactionNo || null,
-        metadata,
+        metadata: transactionMetadata(query),
         failureReason: reason
       }, connection);
     }
