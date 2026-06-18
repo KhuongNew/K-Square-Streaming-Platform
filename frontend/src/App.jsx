@@ -15,11 +15,12 @@ import Subscription from './pages/Subscription';
 function App() {
   return (
     <Routes>
+      <Route path="/login" element={<Login />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/register" element={<Register />} />
+
       <Route element={<Layout />}>
         <Route path="/" element={<Home />} />
-        <Route path="/login" element={<Login />} />
-        <Route path="/forgot-password" element={<ForgotPassword />} />
-        <Route path="/register" element={<Register />} />
         <Route path="/media" element={<MediaList />} />
         <Route path="/media/:id" element={<MediaDetail />} />
         <Route path="/plans" element={<Plans />} />
