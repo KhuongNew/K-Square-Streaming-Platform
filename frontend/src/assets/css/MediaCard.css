@@ -1,0 +1,221 @@
+/* Media Card Styling */
+.media-card-item {
+  background-color: var(--dark-card, #1f1f1f);
+  border-radius: var(--border-radius, 10px);
+  padding: 12px;
+  transition: all 0.3s ease;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  border: 1px solid transparent;
+}
+
+.media-card-item:hover, .media-card-item.active-playing {
+  transform: translateY(-6px);
+  background-color: rgba(238, 16, 176, 0.08);
+  border-color: rgba(238, 16, 176, 0.3);
+}
+
+.media-card-image-wrapper {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: calc(var(--border-radius, 10px) - 2px);
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+
+.media-card-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: filter 0.3s ease;
+}
+
+/* Badges (PREMIUM/FREE, AUDIO/VIDEO) */
+.media-badges {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  z-index: 3;
+}
+
+.badge-tier {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 4px;
+  text-align: center;
+}
+
+.badge-tier.premium {
+  background-color: #f59e0b; /* Màu vàng Gold đặc trưng VIP */
+  color: #000;
+}
+
+.badge-tier.free {
+  background-color: #10b981; /* Xanh lá năng động */
+  color: #fff;
+}
+
+.badge-type {
+  background-color: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 600;
+  padding: 2px 4px;
+  border-radius: 3px;
+  text-align: center;
+  backdrop-filter: blur(4px);
+}
+
+/* Hover Play Button overlay */
+.media-play-hover-btn {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(0.8);
+  background: rgba(0, 0, 0, 0.75);
+  border: none;
+  border-radius: 50%;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: all 0.3s ease;
+  z-index: 2;
+}
+
+.media-play-hover-btn img {
+  width: 16px;
+  height: 16px;
+  filter: brightness(1);
+}
+
+.media-card-item:hover .media-play-hover-btn {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.media-play-hover-btn:hover {
+  background: var(--primary-pink, #ee10b0);
+  transform: translate(-50%, -50%) scale(1.1);
+}
+
+.media-card-item:hover .media-card-image {
+  filter: brightness(0.5);
+}
+
+/* Info Section */
+.media-card-info {
+  flex-grow: 1;
+  margin-bottom: 10px;
+}
+
+.media-card-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #fff;
+  margin: 0 0 4px 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.media-card-artist {
+  font-size: 12px;
+  color: var(--text-light, rgba(255, 255, 255, 0.6));
+  margin: 0 0 4px 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.media-card-duration {
+  font-size: 11px;
+  color: #888;
+}
+
+/* Action Strip */
+.media-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  padding-top: 8px;
+  margin-top: auto;
+}
+
+.action-icon-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+}
+
+.action-icon-btn img {
+  width: 16px;
+  height: 16px;
+  transition: transform 0.2s ease;
+}
+
+.action-icon-btn:hover img {
+  transform: scale(1.15);
+}
+
+.btn-detail-link {
+  margin-left: auto;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #fff;
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-detail-link:hover {
+  border-color: var(--primary-pink, #ee10b0);
+  color: var(--primary-pink, #ee10b0);
+}
+
+/* Class bọc chung hoặc áp dụng trực tiếp lên chữ Free/Premium */
+.media-card-badge, 
+.card-badge {
+  display: inline-block;
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+/* Hiệu ứng nhãn FREE giống trang AlbumDetail */
+.media-card-badge--free,
+.card-badge--free,
+.ad-badge--free {
+  background-color: rgba(14, 158, 239, 0.1) !important; /* Màu xanh cyan mờ */
+  color: var(--primary-cyan, #0e9eef) !important;
+  border: 1px solid rgba(14, 158, 239, 0.3) !important;
+}
+
+/* Hiệu ứng nhãn PREMIUM giống trang AlbumDetail */
+.media-card-badge--premium,
+.card-badge--premium,
+.ad-badge--premium {
+  background-color: rgba(238, 16, 176, 0.1) !important; /* Màu hồng pink mờ */
+  color: var(--primary-pink, #ee10b0) !important;
+  border: 1px solid rgba(238, 16, 176, 0.3) !important;
+  box-shadow: 0 0 10px rgba(238, 16, 176, 0.2); /* Hiệu ứng hơi phát sáng nhẹ */
+}
