@@ -1,0 +1,674 @@
+/* =========================================================
+   Artist.css — Artist List & Artist Detail pages
+   ========================================================= */
+
+/* ─── PAGE WRAPPER ─────────────────────────────────────── */
+.art-list-page,
+.art-detail-page {
+  padding-bottom: 120px; /* Chừa không gian cho trình phát nhạc cố định */
+  background: var(--dark-bg, #181818);
+  color: #fff;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   ARTIST LIST PAGE (Trang Danh Sách Nghệ Sĩ)
+   ═══════════════════════════════════════════════════════════ */
+
+/* ─── Section ──────────────────────────────────────────────── */
+.art-section {
+  padding: 40px;
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+.art-section__title {
+  font-size: 32px;
+  font-weight: 800;
+  margin-bottom: 28px;
+  background: linear-gradient(90deg, var(--primary-pink, #ee10b0) 0%, #fff 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* Header khu vực bên trong trang chi tiết nghệ sĩ */
+.art-section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.art-section-title {
+  font-size: 24px;
+  font-weight: 700;
+  color: #fff;
+}
+
+/* ─── Artist Grid ───────────────────────────────────────────── */
+.art-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 24px;
+}
+
+/* Grid phụ dành cho Album và Video của Artist */
+.art-grid-albums {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 20px;
+  margin-top: 16px;
+}
+
+.art-grid-videos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 20px;
+  margin-top: 16px;
+}
+
+/* ─── Artist Card Components ───────────────────────────────── */
+.art-card {
+  background: var(--dark-card, #1f1f1f);
+  border-radius: var(--border-radius, 10px);
+  border: 1px solid rgba(255, 255, 255, 0.03);
+  overflow: hidden;
+  transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+  display: flex;
+  flex-direction: column;
+  cursor: pointer;
+}
+
+.art-card:hover {
+  transform: translateY(-6px);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+  border-color: rgba(238, 16, 176, 0.25); /* 0.25% primary-pink border */
+}
+
+/* Vùng ảnh bìa (Cover) nhỏ trên Card */
+.art-card__cover-wrapper {
+  position: relative;
+  width: 100%;
+  height: 120px;
+  background: #252525;
+  overflow: hidden;
+}
+
+.art-card__cover {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.4s ease;
+}
+
+.art-card:hover .art-card__cover {
+  transform: scale(1.06);
+}
+
+/* Phần nội dung bên dưới Cover */
+.art-card__body {
+  padding: 0 20px 24px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  flex-grow: 1;
+}
+
+/* Avatar bo tròn đè lên trên ảnh Cover */
+.art-card__avatar {
+  width: 90px;
+  height: 90px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 4px solid var(--dark-card, #1f1f1f);
+  margin-top: -45px;
+  margin-bottom: 14px;
+  background: #333;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+.art-card__title {
+  font-size: 20px;
+  font-weight: 700;
+  margin-bottom: 6px;
+  color: #fff;
+  transition: color 0.2s ease;
+}
+
+.art-card:hover .art-card__title {
+  color: var(--primary-pink, #ee10b0);
+}
+
+.art-card__stats {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+  color: var(--primary-cyan, #0e9eef);
+  font-weight: 500;
+  margin-bottom: 12px;
+}
+
+.art-card__bio {
+  font-size: 13px;
+  color: var(--text-light, #ffffff99);
+  line-height: 1.5;
+  margin-bottom: 20px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-height: 38px;
+}
+
+.art-card__actions {
+  margin-top: auto;
+  width: 100%;
+}
+
+/* Mini Card dùng cho mục Album trong trang Detail */
+.art-mini-album-card {
+  background: var(--dark-card, #1f1f1f);
+  border-radius: 8px;
+  padding: 12px;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.art-mini-album-card:hover {
+  background: #282828;
+}
+
+.art-mini-album-cover {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 6px;
+  margin-bottom: 10px;
+}
+
+.art-mini-album-title {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.art-mini-album-meta {
+  font-size: 12px;
+  color: var(--text-light, #ffffff99);
+}
+
+/* Card dành cho Music Video */
+.art-video-card {
+  background: var(--dark-card, #1f1f1f);
+  border-radius: 8px;
+  overflow: hidden;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.art-video-card:hover {
+  background: #282828;
+}
+
+.art-video-thumbnail {
+  width: 100%;
+  aspect-ratio: 16/9;
+  object-fit: cover;
+  background: #000;
+}
+
+.art-video-info {
+  padding: 12px;
+}
+
+.art-video-title {
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ─── Buttons ──────────────────────────────────────────────── */
+.art-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 20px;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 30px;
+  border: none;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  outline: none;
+}
+
+.art-btn--pink {
+  background: var(--primary-pink, #ee10b0);
+  color: #fff;
+}
+
+.art-btn--pink:hover {
+  background: #d60da0;
+  transform: scale(1.02);
+}
+
+.art-btn--outline {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #fff;
+}
+
+.art-btn--outline:hover {
+  border-color: #fff;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.art-btn--large {
+  padding: 14px 32px;
+  font-size: 16px;
+  border-radius: 40px;
+}
+
+/* ─── Pagination ───────────────────────────────────────────── */
+.art-pagination {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  margin-top: 40px;
+}
+
+.art-pagination__text {
+  font-size: 14px;
+  color: var(--text-light, #ffffff99);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   ARTIST DETAIL PAGE (Trang Chi Tiết Nghệ Sĩ)
+   ═══════════════════════════════════════════════════════════ */
+
+/* ─── Header Banner ────────────────────────────────────────── */
+.art-header {
+  position: relative;
+  min-height: 420px;
+  padding: 60px 40px;
+  display: flex;
+  align-items: flex-end;
+  background-color: #222;
+}
+
+.art-header__overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(180deg, rgba(24, 24, 24, 0.2) 0%, rgba(24, 24, 24, 0.95) 100%);
+  z-index: 1;
+}
+
+.art-header__content {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 36px;
+  max-width: 1400px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+.art-header__avatar {
+  width: 200px;
+  height: 200px;
+  border-radius: 50%;
+  object-fit: cover;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5);
+  border: 4px solid var(--primary-pink, #ee10b0);
+  background: #252525;
+  flex-shrink: 0;
+}
+
+.art-header__meta {
+  display: flex;
+  flex-direction: column;
+}
+
+.art-header__title {
+  font-size: 48px;
+  font-weight: 800;
+  margin-bottom: 12px;
+  line-height: 1.1;
+  text-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+.art-header__bio {
+  font-size: 15px;
+  color: var(--text-light, #ffffff99);
+  line-height: 1.6;
+  max-width: 750px;
+  margin-bottom: 24px;
+}
+
+.art-header__actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+/* ─── Track Table (Danh sách bài hát) ────────────────────────── */
+.art-track-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  margin-top: 10px;
+}
+
+.art-track-table thead th {
+  padding: 14px 16px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--text-light, #ffffff99);
+  font-weight: 600;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.art-th-num { width: 60px; text-align: center; }
+.art-th-duration { width: 100px; }
+.art-th-access { width: 120px; }
+.art-th-actions { width: 120px; text-align: right; }
+
+.art-track-row {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  transition: background-color 0.2s ease;
+}
+
+.art-track-row:hover {
+  background-color: rgba(255, 255, 255, 0.04);
+}
+
+.art-track-row--playing {
+  background-color: rgba(238, 16, 176, 0.06);
+}
+
+.art-track-row--playing:hover {
+  background-color: rgba(238, 16, 176, 0.1);
+}
+
+.art-track-row td {
+  padding: 14px 16px;
+  vertical-align: middle;
+  font-size: 14px;
+}
+
+/* Cột số thứ tự và nút Play nhỏ */
+.art-track-num {
+  text-align: center;
+  color: var(--text-light, #ffffff99);
+  position: relative;
+}
+
+.art-play-mini-btn {
+  display: none;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  width: 24px;
+  height: 24px;
+  margin: 0 auto;
+}
+
+.art-play-mini-btn img {
+  width: 100%;
+  height: 100%;
+  filter: invert(1);
+}
+
+/* Khi hover hàng, ẩn số thứ tự, hiện nút Play */
+.art-track-row:hover .art-track-num span { display: none; }
+.art-track-row:hover .art-play-mini-btn { display: block; }
+
+/* Trạng thái đang phát bài hát đó */
+.art-track-row--playing .art-track-num span { display: none; }
+.art-track-row--playing .art-play-mini-btn { display: block; }
+.art-track-row--playing .art-track-title { color: var(--primary-pink, #ee10b0); font-weight: 600; }
+
+.art-track-title-cell {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.art-track-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.art-track-title {
+  color: #fff;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.art-track-artist {
+  font-size: 13px;
+  color: var(--text-light, #ffffff99);
+}
+
+.art-track-duration {
+  color: var(--text-light, #ffffff99);
+}
+
+/* Badge (Premium / Free) */
+.art-badge {
+  display: inline-block;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  border-radius: 4px;
+  letter-spacing: 0.5px;
+}
+
+.art-badge--premium {
+  background: rgba(14, 158, 239, 0.15);
+  color: var(--primary-cyan, #0e9eef);
+  border: 1px solid rgba(14, 158, 239, 0.3);
+}
+
+.art-badge--free {
+  background: rgba(255, 255, 255, 0.08);
+  color: #aaa;
+}
+
+/* Cột công cụ tương tác phụ */
+.art-track-actions {
+  text-align: right;
+}
+
+.art-icon-btn {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 6px;
+  border-radius: 50%;
+  margin-left: 6px;
+  opacity: 0.4;
+  transition: opacity 0.2s, background 0.2s, filter 0.2s;
+}
+
+.art-track-row:hover .art-icon-btn {
+  opacity: 0.8;
+}
+
+.art-icon-btn:hover {
+  opacity: 1 !important;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.art-icon-btn img {
+  width: 16px;
+  height: 16px;
+  display: block;
+  filter: invert(1);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   STATES (LOADING SKELETONS, EMPTY, ERROR)
+   ═══════════════════════════════════════════════════════════ */
+
+/* Skeletons Cho Trang List */
+.art-skeleton {
+  background: var(--dark-card, #1f1f1f);
+  border-radius: var(--border-radius, 10px);
+  padding-bottom: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: hidden;
+}
+
+.art-skeleton__cover {
+  width: 100%;
+  height: 120px;
+  background: linear-gradient(90deg, #252525 25%, #333 50%, #252525 75%);
+  background-size: 200% 100%;
+  animation: artLoading 1.5s infinite;
+}
+
+.art-skeleton__avatar {
+  width: 90px;
+  height: 90px;
+  border-radius: 50%;
+  margin-top: -45px;
+  margin-bottom: 16px;
+  background: linear-gradient(90deg, #2c2c2c 25%, #383838 50%, #2c2c2c 75%);
+  background-size: 200% 100%;
+  animation: artLoading 1.5s infinite;
+  border: 4px solid var(--dark-card, #1f1f1f);
+}
+
+.art-skeleton__line {
+  height: 12px;
+  background: linear-gradient(90deg, #252525 25%, #333 50%, #252525 75%);
+  background-size: 200% 100%;
+  animation: artLoading 1.5s infinite;
+  margin-bottom: 10px;
+  border-radius: 4px;
+}
+
+.art-skeleton__line--wide { width: 60%; height: 16px; }
+.art-skeleton__line--narrow { width: 40%; }
+.art-skeleton__line--tiny { width: 24px; }
+
+/* Skeletons Cho Trang Detail Header */
+.art-detail-skeleton-header {
+  min-height: 420px;
+  padding: 60px 40px;
+  background: #1c1c1c;
+  display: flex;
+  align-items: flex-end;
+  position: relative;
+}
+
+.art-skeleton-content {
+  display: flex;
+  align-items: center;
+  gap: 36px;
+  width: 100%;
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+.art-skeleton-text {
+  flex-grow: 1;
+}
+
+/* Skeletons hàng bảng bài hát */
+.art-skeleton-row {
+  display: flex;
+  align-items: center;
+  padding: 16px;
+  gap: 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+@keyframes artLoading {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* Empty & Error Blocks */
+.art-state {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 60px 20px;
+  background: var(--dark-card, #1f1f1f);
+  border-radius: var(--border-radius, 10px);
+  max-width: 500px;
+  margin: 40px auto;
+  border: 1px solid rgba(255, 255, 255, 0.03);
+}
+
+.art-state__icon {
+  font-size: 48px;
+  display: block;
+  margin-bottom: 16px;
+}
+
+.art-state__text {
+  font-size: 15px;
+  color: var(--text-light, #ffffff99);
+  margin-bottom: 20px;
+}
+
+.art-state--error .art-state__icon { color: #ff4a4a; }
+
+/* ═══════════════════════════════════════════════════════════
+   RESPONSIVE LAYOUT (Độ Tương Thích Thiết Bị)
+   ═══════════════════════════════════════════════════════════ */
+
+@media (max-width: 1024px) {
+  .art-header__title { font-size: 38px; }
+  .art-header { min-height: 380px; }
+}
+
+@media (max-width: 768px) {
+  .art-grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+  .art-section { padding: 24px; }
+  
+  .art-header { min-height: auto; padding: 40px 24px; }
+  .art-header__content { flex-direction: column; text-align: center; gap: 20px; }
+  .art-header__avatar { width: 150px; height: 150px; }
+  .art-header__title { font-size: 32px; }
+  .art-header__actions { justify-content: center; }
+
+  .art-th-access, .art-track-access { display: none; } /* Ẩn cột Truy Cập ở tablet/mobile */
+  .art-track-row td { padding: 12px; }
+}
+
+@media (max-width: 600px) {
+  .art-grid { grid-template-columns: repeat(2, 1fr); }
+  .art-grid-albums { grid-template-columns: repeat(2, 1fr); }
+  .art-card__cover-wrapper { height: 90px; }
+  .art-card__avatar { width: 70px; height: 70px; margin-top: -35px; }
+  .art-card__title { font-size: 16px; }
+  .art-card__actions { flex-direction: column; }
+  .art-btn { width: 100%; }
+
+  .art-header__title { font-size: 24px; }
+  .art-header__bio { font-size: 13px; }
+  .art-header__actions { flex-direction: column; gap: 8px; }
+
+  .art-th-duration, .art-track-duration { display: none; } /* Ẩn bớt cột thời lượng ở màn hình rất nhỏ */
+}
