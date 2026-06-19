@@ -1,4 +1,4 @@
-import apiClient from './apiClient';
+import apiClient, { resolveApiUrl } from './apiClient';
 
 export async function getMediaFiles(mediaId) {
   const response = await apiClient.get(`/api/media/${mediaId}/files`);
@@ -20,8 +20,5 @@ export async function deleteMediaFile(mediaId, fileId) {
 }
 
 export function getMediaFileDownloadUrl(fileId) {
-  const baseUrl = String(
-    import.meta.env.VITE_API_BASE_URL || 'http://localhost:4000'
-  ).replace(/\/+$/, '');
-  return `${baseUrl}/api/media/files/${fileId}/download`;
+  return resolveApiUrl(`/api/media/files/${fileId}/download`);
 }

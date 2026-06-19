@@ -12,6 +12,43 @@ export async function listMedia(filters = {}) {
   return response.data.data;
 }
 
+export async function listPopularMedia(filters = {}) {
+  const response = await apiClient.get('/api/media/popular', {
+    params: {
+      limit: filters.limit || 10,
+      mediaType: filters.mediaType || undefined,
+      genre: filters.genre || undefined
+    }
+  });
+  return response.data.data;
+}
+
+export async function listTrendingMedia(filters = {}) {
+  const response = await apiClient.get('/api/media/trending', {
+    params: {
+      window: filters.window || '7d',
+      limit: filters.limit || 10,
+      mediaType: filters.mediaType || undefined,
+      genre: filters.genre || undefined
+    }
+  });
+  return response.data.data;
+}
+
+export async function listRecommendations(filters = {}) {
+  const response = await apiClient.get('/api/media/recommendations', {
+    params: {
+      limit: filters.limit || 10
+    }
+  });
+  return response.data.data;
+}
+
+export async function recordMediaInteraction(id, payload) {
+  const response = await apiClient.post(`/api/media/${id}/interactions`, payload);
+  return response.data.data;
+}
+
 export async function getMedia(id) {
   const response = await apiClient.get(`/api/media/${id}`);
   return response.data.data.mediaItem;

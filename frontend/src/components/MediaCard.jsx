@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import useAuthStore from '../store/authStore';
 import usePlayerStore from '../store/usePlayerStore';
+import { resolveApiUrl } from '../services/apiClient';
+import { formatDuration, labelFromEnum } from '../utils/formatters';
 import '../assets/css/MediaCard.css';
 
 const MediaCard = ({ media, onPlayOverride }) => {
@@ -11,26 +13,28 @@ const MediaCard = ({ media, onPlayOverride }) => {
 
   if (!media) return null;
 
-  const [isFav, setIsFav] = useState(media.isFavorite || false);
-  const isCurrentMedia = currentSong?.id === media.id;
+  // Đồng bộ hóa: Dùng song song dữ liệu cũ của bạn hoặc mapping từ object 'item' của backend
+  const item = media; 
+  const [isFav, setIsFav] = useState(item.isFavorite || false);
+  const isCurrentMedia = currentSong?.id === item.id;
 
   const handlePlayClick = (e) => {
     e.stopPropagation();
 
     // Nếu parent truyền handler riêng và muốn can thiệp logic (ví dụ ở trang Home có Gate kiểm tra)
     if (onPlayOverride) {
-      // Nhằm tối ưu cơ chế bật tắt đồng bộ, ta bổ sung kiểm tra trạng thái đang trùng bài tại đây
       if (isCurrentMedia) {
         setPlaying(!isPlaying);
       } else {
-        onPlayOverride(e, media);
+        onPlayOverride(e, item);
       }
       return;
     }
 
     // Logic kiểm tra Premium mặc định bên trong Card (Hỗ trợ ADMIN có toàn quyền)
     const hasPremiumAccess = user?.isPremium || user?.role === 'ADMIN';
-    if (media.isPremium && !hasPremiumAccess) {
+    const isPremiumItem = item.isPremium || item.access_tier === 'PREMIUM';
+    if (isPremiumItem && !hasPremiumAccess) {
       navigate('/plans');
       return;
     }
@@ -39,7 +43,7 @@ const MediaCard = ({ media, onPlayOverride }) => {
     if (isCurrentMedia) {
       setPlaying(!isPlaying);
     } else {
-      playSong(media);
+      playSong(item);
     }
   };
 
@@ -50,14 +54,20 @@ const MediaCard = ({ media, onPlayOverride }) => {
 
   const handleAddToPlaylist = (e) => {
     e.stopPropagation();
-    alert(`Thêm "${media.title}" vào danh sách phát thành công!`);
+    alert(`Thêm "${item.title}" vào danh sách phát thành công!`);
   };
 
   const handleViewDetails = () => {
-    navigate(`/media/${media.id}`);
+    navigate(`/media/${item.id}`);
   };
 
-  const coverImage = media.image || `https://picsum.photos/300/300?random=${media.id}`;
+  // Ưu tiên url từ API backend trả về qua hàm xử lý hình ảnh
+  const coverImage = item.cover_url 
+    ? resolveApiUrl(item.cover_url) 
+    : (item.image || `https://picsum.photos/300/300?random=${item.id}`);
+
+  // Xác định text hiển thị cho Access Tier (Premium / Free)
+  const isPremiumTier = item.isPremium || item.access_tier === 'PREMIUM';
 
   return (
     <div
@@ -65,14 +75,22 @@ const MediaCard = ({ media, onPlayOverride }) => {
       onClick={handleViewDetails}
     >
       <div className="media-card-image-wrapper">
-        <img src={coverImage} alt={media.title || 'No title'} className="media-card-image" />
+        {item.cover_url || item.image ? (
+          <img src={coverImage} alt={item.title || 'No title'} className="media-card-image" loading="lazy" />
+        ) : (
+          <div className="media-cover-fallback" aria-hidden="true">
+            {item.title?.charAt(0)?.toUpperCase() || 'K'}
+          </div>
+        )}
 
         <div className="media-card-badges">
-          {/* Áp dụng đúng cấu trúc các class CSS đã được định nghĩa trong home.css */}
-          <span className={`media-card-badge card-badge media-card-badge--${media.isPremium ? 'premium' : 'free'} card-badge--${media.isPremium ? 'premium' : 'free'}`}>
-            {media.isPremium ? 'Premium' : 'Free'}
+          {/* Badge kiểm tra gói tài khoản từ enum backend hoặc biến premium */}
+          <span className={`media-card-badge card-badge media-card-badge--${isPremiumTier ? 'premium' : 'free'} card-badge--${isPremiumTier ? 'premium' : 'free'}`}>
+            {item.access_tier ? labelFromEnum(item.access_tier) : (isPremiumTier ? 'Premium' : 'Free')}
           </span>
-          <span className="badge-type">{media.type?.toUpperCase() || 'AUDIO'}</span>
+          <span className="badge-type">
+            {item.media_type ? labelFromEnum(item.media_type) : (item.type?.toUpperCase() || 'AUDIO')}
+          </span>
         </div>
 
         {/* Nút điều khiển nút Play hover xử lý chính xác icon Play/Pause tương ứng trạng thái hệ thống */}
@@ -86,9 +104,19 @@ const MediaCard = ({ media, onPlayOverride }) => {
       </div>
 
       <div className="media-card-info">
-        <h3 className="media-card-title" title={media.title || ''}>{media.title || 'Unknown Title'}</h3>
-        <p className="media-card-artist">{media.artist || 'Unknown Artist'}</p>
-        {media.duration && <span className="media-card-duration">{media.duration}</span>}
+        <h3 className="media-card-title" title={item.title || ''}>
+          <Link to={`/media/${item.id}`} onClick={(e) => e.stopPropagation()}>
+            {item.title || 'Unknown Title'}
+          </Link>
+        </h3>
+        <p className="media-card-artist">{item.artist || 'Unknown Artist'}</p>
+        <div className="media-card-meta-info">
+          {item.duration_seconds ? (
+            <span className="media-card-duration">{formatDuration(item.duration_seconds)}</span>
+          ) : (
+            item.duration && <span className="media-card-duration">{item.duration}</span>
+          )}
+        </div>
       </div>
 
       <div className="media-card-actions">

@@ -7,6 +7,19 @@ const apiClient = axios.create({
   timeout: 30000
 });
 
+export function resolveApiUrl(path) {
+  if (!path || /^https?:\/\//i.test(path) || path.startsWith('data:') || path.startsWith('blob:')) {
+    return path;
+  }
+
+  const baseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:4000';
+  if (baseUrl === '/') {
+    return path;
+  }
+
+  return `${baseUrl.replace(/\/+$/, '')}/${String(path).replace(/^\/+/, '')}`;
+}
+
 apiClient.interceptors.request.use((config) => {
   const accessToken = useAuthStore.getState().accessToken;
   if (accessToken) {
