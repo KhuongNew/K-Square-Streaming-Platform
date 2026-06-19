@@ -1,0 +1,608 @@
+/* ============================================
+   PLAYLIST DETAIL PAGE STYLES - GIỐNG HOME
+   ============================================ */
+
+:root {
+  --primary-pink: #ff006e;
+  --primary-dark: #0a0e27;
+  --secondary-dark: #131829;
+  --text-primary: #ffffff;
+  --text-secondary: #b0b0b0;
+  --border-color: #2a2d3a;
+  --hover-bg: #1a1d2e;
+  --skeleton-bg: #1a1d2e;
+}
+
+.pd-page {
+  min-height: 100vh;
+  background: var(--primary-dark);
+  color: var(--text-primary);
+  padding-bottom: 40px;
+}
+
+.pd-container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 40px 20px 0;
+}
+
+/* ─── HEADER ─── */
+.pd-header {
+  background: linear-gradient(135deg, var(--secondary-dark) 0%, var(--primary-dark) 100%);
+  border-bottom: 1px solid var(--border-color);
+  padding: 60px 20px;
+  display: flex;
+  gap: 40px;
+  align-items: flex-end;
+}
+
+@media (max-width: 768px) {
+  .pd-header {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 40px 20px;
+    gap: 30px;
+  }
+}
+
+.pd-header__cover {
+  width: 280px;
+  height: 280px;
+  border-radius: 12px;
+  object-fit: cover;
+  box-shadow: 0 20px 60px rgba(255, 0, 110, 0.2);
+  flex-shrink: 0;
+}
+
+@media (max-width: 768px) {
+  .pd-header__cover {
+    width: 200px;
+    height: 200px;
+  }
+}
+
+.pd-header__meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.pd-header__title {
+  font-size: 3rem;
+  font-weight: 900;
+  margin: 0 0 12px 0;
+  line-height: 1.1;
+}
+
+@media (max-width: 768px) {
+  .pd-header__title {
+    font-size: 2rem;
+  }
+}
+
+.pd-header__description {
+  font-size: 1rem;
+  color: var(--text-secondary);
+  margin: 0 0 20px 0;
+  line-height: 1.6;
+}
+
+.pd-header__stats {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 24px;
+  flex-wrap: wrap;
+  font-size: 0.95rem;
+  align-items: center;
+}
+
+.pd-header__item {
+  color: var(--text-secondary);
+}
+
+.pd-header__sep {
+  color: var(--text-secondary);
+}
+
+.pd-header__actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 480px) {
+  .pd-header__actions {
+    flex-direction: column;
+  }
+
+  .pd-header__actions .pd-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+/* ─── BUTTONS ─── */
+.pd-btn {
+  padding: 12px 24px;
+  border: none;
+  border-radius: 8px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.pd-btn--pink {
+  background: var(--primary-pink);
+  color: white;
+}
+
+.pd-btn--pink:hover {
+  background: #ff1a7f;
+  transform: translateY(-2px);
+  box-shadow: 0 8px 16px rgba(255, 0, 110, 0.3);
+}
+
+.pd-btn--outline {
+  background: transparent;
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+}
+
+.pd-btn--outline:hover {
+  border-color: var(--primary-pink);
+  color: var(--primary-pink);
+}
+
+/* ─── TABLE WRAPPER ─── */
+.pd-tracks-wrapper {
+  overflow-x: auto;
+  background: var(--secondary-dark);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  margin-bottom: 40px;
+}
+
+.pd-tracks-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.pd-tracks-table thead {
+  background: var(--hover-bg);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.pd-th-num {
+  width: 60px;
+  text-align: center;
+  padding: 16px 12px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.pd-th-title {
+  padding: 16px 12px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.pd-th-artist {
+  padding: 16px 12px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.pd-th-duration {
+  width: 100px;
+  text-align: center;
+  padding: 16px 12px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.pd-th-access {
+  width: 100px;
+  text-align: center;
+  padding: 16px 12px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+/* ─── TABLE ROW ─── */
+.pd-track-row {
+  border-bottom: 1px solid var(--border-color);
+  transition: background-color 0.2s ease;
+  height: 80px;
+}
+
+.pd-track-row:hover {
+  background: var(--hover-bg);
+}
+
+.pd-track-row:last-child {
+  border-bottom: none;
+}
+
+.pd-track-row--playing {
+  background: var(--hover-bg);
+}
+
+.pd-track-num {
+  width: 60px;
+  text-align: center;
+  padding: 12px;
+  color: var(--text-secondary);
+  font-weight: 500;
+  vertical-align: middle;
+}
+
+.pd-track-title-cell {
+  padding: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  vertical-align: middle;
+}
+
+/* ─── IMAGE WRAPPER ─── */
+.pd-image-wrapper {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  flex-shrink: 0;
+}
+
+.pd-track-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.pd-play-hover-btn {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 0, 110, 0.9);
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  padding: 0;
+}
+
+.pd-image-wrapper:hover .pd-play-hover-btn {
+  opacity: 1;
+}
+
+.pd-play-hover-btn img {
+  width: 18px;
+  height: 18px;
+}
+
+.pd-song-title-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: 100%;
+}
+
+.pd-song-title-text a {
+  font-size: 0.95rem;
+  font-weight: 500;
+  color: var(--text-primary);
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pd-song-title-text a:hover {
+  color: var(--primary-pink);
+}
+
+/* ─── ARTIST ─── */
+.pd-track-artist {
+  padding: 12px;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  vertical-align: middle;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ─── DURATION ─── */
+.pd-track-duration {
+  width: 100px;
+  text-align: center;
+  padding: 12px;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  vertical-align: middle;
+}
+
+/* ─── ACCESS BADGE ─── */
+.pd-track-access {
+  width: 100px;
+  text-align: center;
+  padding: 12px;
+  vertical-align: middle;
+}
+
+.pd-badge {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 20px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.pd-badge--free {
+  background: rgba(76, 175, 80, 0.2);
+  color: #4cb050;
+}
+
+.pd-badge--premium {
+  background: rgba(255, 193, 7, 0.2);
+  color: #ffc107;
+}
+
+.pd-badge--playlist {
+  background: rgba(255, 0, 110, 0.2);
+  color: var(--primary-pink);
+}
+
+/* ─── ACTION BUTTONS ─── */
+.pd-track-actions {
+  display: flex;
+  gap: 12px;
+  padding: 12px;
+  vertical-align: middle;
+  justify-content: center;
+}
+
+.pd-icon-btn {
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 8px;
+  transition: all 0.2s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pd-icon-btn:hover {
+  color: var(--primary-pink);
+  transform: scale(1.15);
+}
+
+/* ─── SKELETON ─── */
+.pd-skeleton-header {
+  display: flex;
+  gap: 40px;
+  padding: 40px;
+  background: var(--secondary-dark);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.pd-skeleton-row {
+  background: transparent;
+}
+
+.pd-skeleton {
+  background: var(--skeleton-bg);
+  border-radius: 4px;
+  animation: pulse 2s infinite;
+}
+
+.pd-skeleton--cover-lg {
+  width: 280px;
+  height: 280px;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.pd-skeleton--cover {
+  width: 56px;
+  height: 56px;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.pd-skeleton--line {
+  width: 100%;
+  height: 16px;
+}
+
+.pd-skeleton--short {
+  width: 60%;
+  height: 16px;
+}
+
+.pd-skeleton--badge {
+  width: 80px;
+  height: 24px;
+  margin: 0 auto;
+  border-radius: 20px;
+}
+
+.pd-skeleton--actions {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+
+.pd-skeleton--actions::before,
+.pd-skeleton--actions::after {
+  content: '';
+  width: 32px;
+  height: 32px;
+  background: var(--skeleton-bg);
+  border-radius: 4px;
+}
+
+/* ─── EMPTY STATE ─── */
+.pd-state {
+  text-align: center;
+  padding: 80px 40px;
+  background: var(--secondary-dark);
+  border: 1px dashed var(--border-color);
+  border-radius: 12px;
+  margin-bottom: 40px;
+}
+
+.pd-state--empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.pd-state--error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.pd-state__icon {
+  font-size: 4rem;
+  display: block;
+  margin-bottom: 24px;
+}
+
+.pd-state__text {
+  font-size: 1.1rem;
+  color: var(--text-secondary);
+  margin: 0 0 24px 0;
+  max-width: 400px;
+}
+
+/* ─── AUTH REQUIRED ─── */
+.pd-auth-required {
+  text-align: center;
+  padding: 80px 20px;
+  background: var(--secondary-dark);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  margin-top: 40px;
+}
+
+.pd-auth-required__icon {
+  font-size: 4rem;
+  display: block;
+  margin-bottom: 24px;
+}
+
+.pd-auth-required h2 {
+  font-size: 1.8rem;
+  margin: 0 0 12px 0;
+}
+
+.pd-auth-required p {
+  font-size: 1rem;
+  color: var(--text-secondary);
+  margin: 0 0 24px 0;
+}
+
+/* ─── ANIMATION ─── */
+@keyframes pulse {
+  0%, 100% {
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 0.8;
+  }
+}
+
+/* ─── RESPONSIVE ─── */
+@media (max-width: 768px) {
+  .pd-container {
+    padding: 24px 16px 0;
+  }
+
+  .pd-track-row {
+    height: 70px;
+  }
+
+  .pd-image-wrapper {
+    width: 50px;
+    height: 50px;
+  }
+
+  .pd-track-actions {
+    gap: 8px;
+  }
+
+  .pd-icon-btn {
+    padding: 6px;
+  }
+
+  .pd-state {
+    padding: 60px 20px;
+  }
+}
+
+@media (max-width: 480px) {
+  .pd-header {
+    padding: 24px 16px;
+  }
+
+  .pd-header__title {
+    font-size: 1.5rem;
+  }
+
+  .pd-header__cover {
+    width: 150px;
+    height: 150px;
+  }
+
+  .pd-tracks-wrapper {
+    border-radius: 0;
+    margin-bottom: 24px;
+  }
+
+  .pd-state {
+    padding: 40px 20px;
+  }
+
+  .pd-state__icon {
+    font-size: 2.5rem;
+  }
+
+  .pd-track-row {
+    height: 60px;
+  }
+
+  .pd-image-wrapper {
+    width: 48px;
+    height: 48px;
+  }
+
+  .pd-track-actions {
+    gap: 6px;
+  }
+}
