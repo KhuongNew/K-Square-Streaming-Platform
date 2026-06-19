@@ -1,6 +1,8 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import '../../assets/css/admin.css';
+import { createAdminMedia, listAdminArtists, slugify, unwrapItems } from '../../services/adminApi';
+import { uploadMediaFile } from '../../services/mediaFileApi';
 /**
  * AdminUploadMedia Component
  * Route: /admin/upload
@@ -10,8 +12,6 @@ import '../../assets/css/admin.css';
  * - Chọn artist, genre
  * - Đặt access level và visibility
  */
-const USE_MOCK = true;
-
 function AdminUploadMedia() {
   const navigate = useNavigate();
   const fileInputRef = useRef(null);
@@ -20,6 +20,7 @@ function AdminUploadMedia() {
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState(null);
   const [uploadedFile, setUploadedFile] = useState(null);
+  const [artists, setArtists] = useState([]);
 
   const [formData, setFormData] = useState({
     title: '',
@@ -29,9 +30,13 @@ function AdminUploadMedia() {
     visibility: 'PUBLIC',
   });
 
-  // Supported formats
   const supportedAudio = ['mp3', 'wav'];
-  const supportedImage = ['jpg', 'png'];
+
+  useEffect(() => {
+    listAdminArtists({ limit: 100, offset: 0 })
+      .then((result) => setArtists(unwrapItems(result)))
+      .catch(() => setArtists([]));
+  }, []);
 
   const validateFile = (file) => {
     const ext = file.name.split('.').pop().toLowerCase();
@@ -43,28 +48,9 @@ function AdminUploadMedia() {
     return true;
   };
 
-  const simulateUpload = (file) => {
-    setIsUploading(true);
-    setError(null);
-    let progress = 0;
-
-    const interval = setInterval(() => {
-      progress += Math.random() * 35;
-      if (progress > 100) progress = 100;
-      setUploadProgress(Math.round(progress));
-
-      if (progress >= 100) {
-        clearInterval(interval);
-        setIsUploading(false);
-        setUploadedFile(file);
-        setUploadProgress(0);
-      }
-    }, 300);
-  };
-
   const handleFileSelect = (file) => {
     if (validateFile(file)) {
-      simulateUpload(file);
+      setUploadedFile(file);
     }
   };
 
@@ -102,11 +88,30 @@ function AdminUploadMedia() {
     }
 
     setIsUploading(true);
-    // Simulate upload
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    
-    alert('Media uploaded successfully!');
-    navigate('/admin/media');
+    setError(null);
+    try {
+      if (!uploadedFile) {
+        throw new Error('Please choose an audio file');
+      }
+      const media = await createAdminMedia({
+        title: formData.title.trim(),
+        slug: slugify(formData.title, 'media'),
+        description: null,
+        mediaType: 'AUDIO',
+        status: 'DRAFT',
+        visibility: formData.visibility,
+        accessTier: formData.accessLevel,
+        artistIds: formData.artist ? [Number(formData.artist)] : []
+      });
+      await uploadMediaFile(media.id, { file: uploadedFile, fileType: 'AUDIO' });
+      alert('Media uploaded successfully!');
+      navigate(`/admin/media/${media.id}/edit`);
+    } catch (err) {
+      setError(err.message || 'Upload failed');
+    } finally {
+      setIsUploading(false);
+      setUploadProgress(0);
+    }
   };
 
   return (
@@ -127,7 +132,7 @@ function AdminUploadMedia() {
         <div className="admin-upload-icon">☁️</div>
         <div className="admin-upload-title">Drag & Drop your files here</div>
         <div className="admin-upload-description">
-          Supports audio (.mp3, .wav) and images (.jpg, .png)
+          Supports audio (.mp3, .wav)
         </div>
         <button 
           type="button"
@@ -143,7 +148,7 @@ function AdminUploadMedia() {
           ref={fileInputRef}
           type="file"
           className="admin-upload-input"
-          accept=".mp3,.wav,.jpg,.png"
+          accept=".mp3,.wav"
           onChange={(e) => {
             if (e.target.files?.[0]) {
               handleFileSelect(e.target.files[0]);
@@ -224,9 +229,9 @@ function AdminUploadMedia() {
                 onChange={handleInputChange}
               >
                 <option value="">Select artist...</option>
-                <option value="1">Luna Wave</option>
-                <option value="2">Sunset Boulevard</option>
-                <option value="3">Midnight Riders</option>
+                {artists.map((artist) => (
+                  <option key={artist.id} value={artist.id}>{artist.name}</option>
+                ))}
               </select>
             </div>
             <div className="admin-form-group">

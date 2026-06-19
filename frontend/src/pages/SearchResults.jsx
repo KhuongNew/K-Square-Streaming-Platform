@@ -2,10 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import usePlayerStore from '../store/usePlayerStore';
 import { listMedia } from '../services/mediaApi';
+import { normalizeMediaItem } from '../services/catalogApi';
 import '../assets/css/search-results.css';
 
 const getPlaceholderImage = (seed) => {
-  return `https://picsum.photos/300/300?random=${seed}`;
+  return '/album.svg';
 };
 
 const FILTER_TYPES = [
@@ -54,11 +55,10 @@ function SearchResults() {
         offset: 0,
       };
       const data = await listMedia(filters);
-      setResults(data.items || []);
+      setResults((data.items || []).map(normalizeMediaItem));
       setPagination(data.pagination);
     } catch (err) {
       setError(err?.message || 'Lỗi khi tìm kiếm');
-      console.error('Search error:', err);
     } finally {
       setLoading(false);
     }
@@ -93,10 +93,10 @@ function SearchResults() {
 
   // Render result card based on type
   const renderResultCard = (item) => {
-    const imageUrl = item.cover_url || item.thumbnail_url || getPlaceholderImage(item.id);
+    const imageUrl = item.image;
 
     return (
-      <div key={item.id} className="search-result-card">
+      <div key={item.id} className="search-result-card" onClick={() => navigate(`/media/${item.id}`)}>
         <div className="search-result-image-wrapper">
           <img
             src={imageUrl}
@@ -106,7 +106,10 @@ function SearchResults() {
           />
           <button
             className="search-result-play-btn"
-            onClick={() => playSong(item)}
+            onClick={(event) => {
+              event.stopPropagation();
+              playSong(item, results);
+            }}
             title={`Phát ${item.title}`}
           >
             <img src="/Play.svg" alt="Phát" />
@@ -116,14 +119,14 @@ function SearchResults() {
         <div className="search-result-info">
           <h3 className="search-result-title">{item.title}</h3>
           <p className="search-result-meta">
-            {item.artist_names ? item.artist_names : 'Không xác định'}
+            {item.artist || 'Không xác định'}
           </p>
           {item.album_name && (
             <p className="search-result-album">{item.album_name}</p>
           )}
           <div className="search-result-tags">
             <span className="tag tag-type">
-              {item.media_type === 'AUDIO' ? 'Bài hát' : 'Video'}
+              {item.type === 'AUDIO' ? 'Bài hát' : 'Video'}
             </span>
             <span className={`tag tag-tier ${item.access_tier?.toLowerCase()}`}>
               {item.access_tier === 'FREE' ? 'Miễn phí' : 'Premium'}

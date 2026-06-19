@@ -1,6 +1,15 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import '../../assets/css/admin.css';
+import {
+  addAlbumTrack,
+  getAdminAlbum,
+  listAdminMedia,
+  listAlbumTracks,
+  removeAlbumTrack,
+  reorderAlbumTracks,
+  unwrapItems
+} from '../../services/adminApi';
 /**
  * AdminAlbumTracks Component
  * Route: /admin/albums/:id/tracks
@@ -9,22 +18,6 @@ import '../../assets/css/admin.css';
  * - Đặt disc/track number
  * - Kéo thả reorder
  */
-const USE_MOCK = true;
-
-const MOCK_ALBUM = {
-  id: 'ALBUM-0001',
-  title: 'Synthwave Dreams',
-  artist: 'Luna Wave',
-};
-
-const MOCK_TRACKS = [
-  { id: 'MEDIA-001', title: 'Neon Dreams', duration: '3:42', discNumber: 1, trackNumber: 1 },
-  { id: 'MEDIA-002', title: 'Synthwave Nights', duration: '4:15', discNumber: 1, trackNumber: 2 },
-  { id: 'MEDIA-003', title: 'Digital Horizon', duration: '3:58', discNumber: 1, trackNumber: 3 },
-  { id: 'MEDIA-004', title: 'Electric Dreams', duration: '4:32', discNumber: 2, trackNumber: 1 },
-  { id: 'MEDIA-005', title: 'Cosmic Journey', duration: '5:01', discNumber: 2, trackNumber: 2 },
-];
-
 function AdminAlbumTracks() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -33,17 +26,44 @@ function AdminAlbumTracks() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [draggedTrack, setDraggedTrack] = useState(null);
+  const [availableMedia, setAvailableMedia] = useState([]);
+  const [trackForm, setTrackForm] = useState({ mediaId: '', discNumber: 1, trackNumber: 1 });
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      if (USE_MOCK) {
-        setAlbum(MOCK_ALBUM);
-        setTracks(MOCK_TRACKS);
-      }
+    loadTracks();
+  }, [id]);
+
+  const normalizeTrack = (track, index) => ({
+    id: track.id || track.media_item_id || track.mediaId,
+    title: track.title,
+    duration: track.duration_seconds ? `${Math.floor(Number(track.duration_seconds) / 60)}:${String(Math.floor(Number(track.duration_seconds) % 60)).padStart(2, '0')}` : track.duration || '—',
+    discNumber: Number(track.discNumber || track.disc_number || 1),
+    trackNumber: Number(track.trackNumber || track.track_number || index + 1)
+  });
+
+  const loadTracks = async () => {
+    setLoading(true);
+    try {
+      const [albumData, trackData, mediaData] = await Promise.all([
+        getAdminAlbum(id),
+        listAlbumTracks(id).catch(() => []),
+        listAdminMedia({ limit: 100, offset: 0, status: 'ACTIVE' }).catch(() => ({ items: [] }))
+      ]);
+      setAlbum({
+        id: albumData.id,
+        title: albumData.title,
+        artist: albumData.artistNames || albumData.artists?.map((artist) => artist.name).join(', ') || ''
+      });
+      const normalizedTracks = (Array.isArray(trackData) ? trackData : []).map(normalizeTrack);
+      setTracks(normalizedTracks);
+      setAvailableMedia(unwrapItems(mediaData));
+      setTrackForm((prev) => ({ ...prev, trackNumber: normalizedTracks.length + 1 }));
+    } catch (err) {
+      alert(err.message || 'Load album tracks failed');
+    } finally {
       setLoading(false);
-    }, 500);
-    return () => clearTimeout(timer);
-  }, []);
+    }
+  };
 
   const handleDragStart = (track) => {
     setDraggedTrack(track);
@@ -67,17 +87,53 @@ function AdminAlbumTracks() {
     setDraggedTrack(null);
   };
 
-  const handleRemoveTrack = (trackId) => {
+  const handleRemoveTrack = async (trackId) => {
     if (confirm('Remove this track from the album?')) {
-      setTracks(tracks.filter(t => t.id !== trackId));
+      try {
+        await removeAlbumTrack(id, trackId);
+        setTracks(tracks.filter(t => t.id !== trackId));
+      } catch (err) {
+        alert(err.message || 'Remove track failed');
+      }
+    }
+  };
+
+  const handleAddTrack = async () => {
+    if (!trackForm.mediaId) {
+      alert('Please select a media item');
+      return;
+    }
+    setSaving(true);
+    try {
+      await addAlbumTrack(id, {
+        mediaId: Number(trackForm.mediaId),
+        discNumber: Number(trackForm.discNumber),
+        trackNumber: Number(trackForm.trackNumber)
+      });
+      await loadTracks();
+    } catch (err) {
+      alert(err.message || 'Add track failed');
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleSaveOrder = async () => {
     setSaving(true);
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    alert('Track order saved successfully!');
-    setSaving(false);
+    try {
+      const ordered = tracks.map((track, index) => ({
+        mediaId: Number(track.id),
+        discNumber: Number(track.discNumber || 1),
+        trackNumber: index + 1
+      }));
+      await reorderAlbumTracks(id, ordered);
+      alert('Track order saved successfully!');
+      await loadTracks();
+    } catch (err) {
+      alert(err.message || 'Save track order failed');
+    } finally {
+      setSaving(false);
+    }
   };
 
   if (loading) {
@@ -140,10 +196,26 @@ function AdminAlbumTracks() {
         <p style={{ color: 'var(--text-light)', marginBottom: '16px', fontSize: '13px' }}>
           Click to add existing media to this album
         </p>
-        <button 
-          className="admin-btn admin-btn-primary"
-          onClick={() => alert('Open media selection dialog')}
-        >
+        <div className="admin-form-row">
+          <div className="admin-form-group">
+            <label className="admin-form-label">Media</label>
+            <select className="admin-form-select" value={trackForm.mediaId} onChange={(event) => setTrackForm((prev) => ({ ...prev, mediaId: event.target.value }))}>
+              <option value="">Select media...</option>
+              {availableMedia.map((item) => (
+                <option key={item.id} value={item.id}>{item.title}</option>
+              ))}
+            </select>
+          </div>
+          <div className="admin-form-group">
+            <label className="admin-form-label">Disc</label>
+            <input className="admin-form-input" type="number" min="1" value={trackForm.discNumber} onChange={(event) => setTrackForm((prev) => ({ ...prev, discNumber: event.target.value }))} />
+          </div>
+          <div className="admin-form-group">
+            <label className="admin-form-label">Track</label>
+            <input className="admin-form-input" type="number" min="1" value={trackForm.trackNumber} onChange={(event) => setTrackForm((prev) => ({ ...prev, trackNumber: event.target.value }))} />
+          </div>
+        </div>
+        <button className="admin-btn admin-btn-primary" onClick={handleAddTrack} disabled={saving}>
           <span>➕</span> Add Track
         </button>
       </div>
@@ -212,7 +284,7 @@ function AdminAlbumTracks() {
           <p className="admin-empty-description">Add tracks to organize your album</p>
           <button 
             className="admin-btn admin-btn-primary"
-            onClick={() => alert('Open media selection dialog')}
+            onClick={handleAddTrack}
           >
             <span>➕</span> Add First Track
           </button>

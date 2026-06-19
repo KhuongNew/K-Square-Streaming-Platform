@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import ToastProvider from './components/ToastProvider';
 
 /* ─── Client Layout & Pages ─── */
 import Layout        from './components/Layout';
@@ -16,7 +17,7 @@ import MediaDetail   from './pages/MediaDetail';
 import MediaList     from './pages/MediaList';
 import Plans         from './pages/Plans';
 import Subscription  from './pages/Subscription';
-import SearchResults from './pages/SearchResults';
+import Search from './pages/Search';
 import Profile       from './pages/Profile';
 import NotFound      from './pages/NotFound';
 
@@ -30,7 +31,6 @@ import AdminArtistForm from './pages/admin/AdminArtistForm';
 import AdminAlbumList  from './pages/admin/AdminAlbumList';
 import AdminAlbumForm  from './pages/admin/AdminAlbumForm';
 import AdminAlbumTracks from './pages/admin/AdminAlbumTracks';
-import AdminUploadMedia from './pages/admin/AdminUploadMedia';
 import AdminAILyrics   from './pages/admin/AdminAILyrics';
 
 /**
@@ -45,7 +45,7 @@ function ScrollToTop() {
 
 function App() {
   return (
-    <>
+    <ToastProvider>
       <ScrollToTop />
 
       <Routes>
@@ -70,7 +70,7 @@ function App() {
           <Route path="/media/:id"             element={<MediaDetail />} />
           <Route path="/plans"                 element={<Plans />} />
           <Route path="/subscription"          element={<Subscription />} />
-          <Route path="/search"                element={<SearchResults />} />
+          <Route path="/search"                element={<Search />} />
           <Route path="/profile"               element={<Profile />} />
         </Route>
 
@@ -102,7 +102,7 @@ function App() {
           <Route path="albums/:id/tracks" element={<AdminAlbumTracks />} />
 
           {/* Tools */}
-          <Route path="upload"            element={<AdminUploadMedia />} />
+          <Route path="upload"            element={<Navigate to="/admin/media/new" replace />} />
           <Route path="ai-lyrics"         element={<AdminAILyrics />} />
         </Route>
 
@@ -111,7 +111,7 @@ function App() {
             ════════════════════════════════════════ */}
         <Route path="*" element={<NotFound />} />
       </Routes>
-    </>
+    </ToastProvider>
   );
 }
 

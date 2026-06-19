@@ -1,427 +1,720 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import '../../assets/css/admin.css';
+import {
+  cloneLyricsDraft,
+  createManualLyricsDraft,
+  getLyricsVersion,
+  listAdminMedia,
+  listLyricsVersions,
+  saveLyricsDraft,
+  transitionLyricsVersion,
+  unwrapItems
+} from '../../services/adminApi';
+import {
+  downloadAiJobOutput,
+  generateLyrics,
+  getMediaAiJobs,
+  syncAiJob
+} from '../../services/mediaApi';
+import { getMediaFiles } from '../../services/mediaFileApi';
 
-/**
- * AdminAILyrics Component
- * Route: /admin/ai-lyrics
- * Giám sát công việc tạo lyrics bằng AI
- * - Bảng hiển thị danh sách jobs
- * - Status: Queued, Processing, Completed, Failed
- * - Progress bar cho jobs đang xử lý
- * - Download buttons cho artifacts khi hoàn thành
- * - Retry button khi thất bại
- */
-const USE_MOCK = true;
+const OUTPUT_FORMATS = ['lrc', 'srt', 'vtt', 'json'];
+const VERSION_ACTIONS = ['approve', 'reject', 'publish', 'unpublish'];
 
-const MOCK_JOBS = [
-  {
-    id: 'JOB-45821',
-    jobHash: '8f3c2a1d',
-    title: 'Golden Hour',
-    artist: 'Sunset Boulevard',
-    mediaId: 'MEDIA-98231',
-    status: 'QUEUED',
-    progress: 0,
-    createdAt: 'May 24, 2025 10:21 AM',
-    image: 'https://picsum.photos/50/50?random=1',
-    engine: 'Whisper AI',
-    engineVersion: 'Large-v3',
-  },
-  {
-    id: 'JOB-45822',
-    jobHash: '7a9d3b2e',
-    title: 'Neon Dreams',
-    artist: 'Luna Wave',
-    mediaId: 'MEDIA-98232',
-    status: 'PROCESSING',
-    progress: 45,
-    createdAt: 'May 24, 2025 10:24 AM',
-    image: 'https://picsum.photos/50/50?random=2',
-    engine: 'Whisper AI',
-    engineVersion: 'Large-v3',
-    currentStage: 'Audio Processing',
-  },
-  {
-    id: 'JOB-45823',
-    jobHash: '5d7f9c8a',
-    title: 'Lost in the Static',
-    artist: 'The Noise Division',
-    mediaId: 'MEDIA-98233',
-    status: 'COMPLETED',
-    progress: 100,
-    createdAt: 'May 24, 2025 10:28 AM',
-    image: 'https://picsum.photos/50/50?random=3',
-    engine: 'Whisper AI',
-    engineVersion: 'Large-v3',
-    artifacts: ['srt', 'lrc', 'vtt', 'json'],
-  },
-  {
-    id: 'JOB-45824',
-    jobHash: '3c1e6b7f',
-    title: 'Fading Echoes',
-    artist: 'Midnight Riders',
-    mediaId: 'MEDIA-98234',
-    status: 'FAILED',
-    progress: 0,
-    createdAt: 'May 24, 2025 10:30 AM',
-    image: 'https://picsum.photos/50/50?random=4',
-    engine: 'Whisper AI',
-    engineVersion: 'Large-v3',
-    errorReason: 'Low audio quality',
-  },
-];
+function parseJsonArray(value) {
+  if (Array.isArray(value)) return value;
+  if (!value) return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function formatDate(value) {
+  if (!value) return '-';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return date.toLocaleString();
+}
+
+function fileName(file) {
+  return file.original_name || file.originalName || `${file.file_type || file.fileType || 'FILE'} #${file.id}`;
+}
+
+function normalizeJob(job) {
+  const outputs = [
+    job.output_lrc_url || job.outputLrcUrl ? 'lrc' : null,
+    job.output_srt_url || job.outputSrtUrl ? 'srt' : null,
+    job.output_vtt_url || job.outputVttUrl ? 'vtt' : null,
+    job.output_json_url || job.outputJsonUrl ? 'json' : null
+  ].filter(Boolean);
+
+  return {
+    id: job.id,
+    mediaId: job.media_item_id || job.mediaId,
+    taskId: job.ai_task_id || job.taskId,
+    route: job.route_type || job.route,
+    status: job.status || 'PENDING',
+    progress: Number(job.progress_percent ?? job.progress ?? 0),
+    requestedOutputs: parseJsonArray(job.requested_outputs || job.requestedOutputs),
+    outputs,
+    error: job.error_summary || job.error || null,
+    createdAt: job.created_at || job.createdAt,
+    updatedAt: job.updated_at || job.updatedAt
+  };
+}
+
+function normalizeLine(line, index) {
+  return {
+    index,
+    startMs: Number(line.startMs ?? line.start_ms ?? 0),
+    endMs: Number(line.endMs ?? line.end_ms ?? 1000),
+    text: line.text || ''
+  };
+}
 
 function AdminAILyrics() {
+  const [mediaItems, setMediaItems] = useState([]);
+  const [selectedMediaId, setSelectedMediaId] = useState('');
+  const [files, setFiles] = useState([]);
+  const [selectedFileId, setSelectedFileId] = useState('');
   const [jobs, setJobs] = useState([]);
-  const [filteredJobs, setFilteredJobs] = useState([]);
+  const [versions, setVersions] = useState([]);
+  const [selectedVersionId, setSelectedVersionId] = useState('');
+  const [editorVersion, setEditorVersion] = useState(null);
+  const [lines, setLines] = useState([]);
+  const [outputFormats, setOutputFormats] = useState(OUTPUT_FORMATS);
+  const [sourcePreference, setSourcePreference] = useState('quality');
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(true);
-  const [currentPage, setCurrentPage] = useState(1);
-  const [selectedJobId, setSelectedJobId] = useState(null);
-  const itemsPerPage = 10;
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
-  useEffect(() => {
-    // Simulate loading
-    const timer = setTimeout(() => {
-      if (USE_MOCK) {
-        setJobs(MOCK_JOBS);
-      }
-      setLoading(false);
-    }, 500);
-    return () => clearTimeout(timer);
-  }, []);
-
-  // Auto-refresh processing jobs every 3 seconds (simulation)
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setJobs(prevJobs =>
-        prevJobs.map(job => {
-          if (job.status === 'PROCESSING' && job.progress < 100) {
-            const newProgress = Math.min(job.progress + Math.random() * 15, 99);
-            return { ...job, progress: Math.round(newProgress) };
-          }
-          return job;
-        })
-      );
-    }, 2000);
-    return () => clearInterval(interval);
-  }, []);
-
-  useEffect(() => {
-    // Filter jobs based on search term
-    let filtered = jobs;
-    if (searchTerm) {
-      filtered = jobs.filter(j =>
-        j.id.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        j.mediaId.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        j.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        j.artist.toLowerCase().includes(searchTerm.toLowerCase())
-      );
-    }
-    setFilteredJobs(filtered);
-    setCurrentPage(1);
-  }, [jobs, searchTerm]);
-
-  // Pagination
-  const totalPages = Math.ceil(filteredJobs.length / itemsPerPage);
-  const paginatedJobs = filteredJobs.slice(
-    (currentPage - 1) * itemsPerPage,
-    currentPage * itemsPerPage
+  const selectedMedia = useMemo(
+    () => mediaItems.find((item) => String(item.id) === String(selectedMediaId)),
+    [mediaItems, selectedMediaId]
   );
 
-  const handleRetry = (jobId) => {
-    alert(`Retrying job ${jobId}...`);
-    setJobs(jobs.map(j => j.id === jobId ? { ...j, status: 'QUEUED', progress: 0 } : j));
-  };
+  const audioFiles = useMemo(
+    () => files.filter((file) => String(file.file_type || file.fileType || '').toUpperCase() === 'AUDIO'),
+    [files]
+  );
 
-  const handleDownload = (format) => {
-    alert(`Downloading ${format.toUpperCase()} file...`);
-  };
+  const filteredJobs = useMemo(() => {
+    const term = searchTerm.trim().toLowerCase();
+    const normalized = jobs.map(normalizeJob);
+    if (!term) return normalized;
+    return normalized.filter((job) => [
+      job.id,
+      job.taskId,
+      job.status,
+      job.route,
+      job.requestedOutputs.join(',')
+    ].some((value) => String(value || '').toLowerCase().includes(term)));
+  }, [jobs, searchTerm]);
 
-  const getStatusBadge = (status) => {
-    const statusMap = {
-      QUEUED: { label: 'Queued', icon: '⏳' },
-      PROCESSING: { label: 'Processing', icon: '⚙️' },
-      COMPLETED: { label: 'Completed', icon: '✅' },
-      FAILED: { label: 'Failed', icon: '❌' },
-    };
-    return statusMap[status] || { label: status, icon: '?' };
-  };
+  async function loadMedia() {
+    setLoading(true);
+    setError('');
+    try {
+      const data = await listAdminMedia({ limit: 100, offset: 0 });
+      const items = unwrapItems(data);
+      setMediaItems(items);
+      if (!selectedMediaId && items[0]) {
+        setSelectedMediaId(String(items[0].id));
+      }
+    } catch (err) {
+      setError(err.message || 'Could not load media list');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function loadWorkspace(mediaId = selectedMediaId) {
+    if (!mediaId) return;
+    setError('');
+    try {
+      const [fileData, jobData, versionData] = await Promise.all([
+        getMediaFiles(mediaId).catch(() => []),
+        getMediaAiJobs(mediaId).catch(() => []),
+        listLyricsVersions(mediaId).catch(() => [])
+      ]);
+      setFiles(fileData || []);
+      setJobs(jobData || []);
+      setVersions(versionData || []);
+      const firstAudio = (fileData || []).find((file) => String(file.file_type || file.fileType).toUpperCase() === 'AUDIO');
+      setSelectedFileId(firstAudio ? String(firstAudio.id) : '');
+      if (!versionData?.some((version) => String(version.id) === String(selectedVersionId))) {
+        setSelectedVersionId('');
+        setEditorVersion(null);
+        setLines([]);
+      }
+    } catch (err) {
+      setError(err.message || 'Could not load AI lyrics workspace');
+    }
+  }
+
+  useEffect(() => {
+    loadMedia();
+  }, []);
+
+  useEffect(() => {
+    if (selectedMediaId) {
+      loadWorkspace(selectedMediaId);
+    }
+  }, [selectedMediaId]);
+
+  async function handleGenerate() {
+    if (!selectedMediaId) {
+      setError('Please select a media item first');
+      return;
+    }
+    if (!selectedFileId && audioFiles.length === 0) {
+      setError('Upload an audio file before generating lyrics');
+      return;
+    }
+    if (outputFormats.length === 0) {
+      setError('Select at least one output format');
+      return;
+    }
+
+    setWorking(true);
+    setError('');
+    setNotice('');
+    try {
+      await generateLyrics(selectedMediaId, {
+        mediaFileId: selectedFileId ? Number(selectedFileId) : undefined,
+        sourcePreference,
+        outputFormats
+      });
+      setNotice('Lyrics generation job was created. Sync the job until it completes.');
+      await loadWorkspace(selectedMediaId);
+    } catch (err) {
+      setError(err.message || 'Generate lyrics failed');
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function handleSyncJob(jobId) {
+    setWorking(true);
+    setError('');
+    try {
+      await syncAiJob(selectedMediaId, jobId);
+      setNotice('Job synced from ai-media-service.');
+      await loadWorkspace(selectedMediaId);
+    } catch (err) {
+      setError(err.message || 'Sync job failed');
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function handleDownload(jobId, format) {
+    setWorking(true);
+    setError('');
+    try {
+      const { blob, filename } = await downloadAiJobOutput(selectedMediaId, jobId, format);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err.message || `Download ${format} failed`);
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function openVersion(versionId) {
+    if (!versionId) return;
+    setWorking(true);
+    setError('');
+    try {
+      const version = await getLyricsVersion(selectedMediaId, versionId);
+      setSelectedVersionId(String(version.id));
+      setEditorVersion(version);
+      setLines((version.lines || []).map(normalizeLine));
+    } catch (err) {
+      setError(err.message || 'Could not open lyrics version');
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function handleCreateManualDraft() {
+    if (!selectedMediaId) return;
+    setWorking(true);
+    setError('');
+    try {
+      const version = await createManualLyricsDraft(selectedMediaId, {
+        language: 'und',
+        sourceType: 'MANUAL',
+        lines: [{ index: 0, startMs: 0, endMs: 1000, text: 'New lyrics line' }]
+      });
+      setNotice('Manual draft created.');
+      await loadWorkspace(selectedMediaId);
+      await openVersion(version.id);
+    } catch (err) {
+      setError(err.message || 'Create draft failed');
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  function updateLine(index, field, value) {
+    setLines((prev) => prev.map((line, lineIndex) => (
+      lineIndex === index
+        ? { ...line, [field]: field === 'text' ? value : Number(value) }
+        : line
+    )));
+  }
+
+  function addLine() {
+    setLines((prev) => {
+      const previous = prev[prev.length - 1];
+      const startMs = previous ? Number(previous.endMs) : 0;
+      return [...prev, {
+        index: prev.length,
+        startMs,
+        endMs: startMs + 1000,
+        text: ''
+      }];
+    });
+  }
+
+  function removeLine(index) {
+    setLines((prev) => prev.filter((_, lineIndex) => lineIndex !== index).map(normalizeLine));
+  }
+
+  async function handleSaveDraft() {
+    if (!editorVersion) return;
+    setWorking(true);
+    setError('');
+    try {
+      const normalizedLines = lines.map((line, index) => ({
+        index,
+        startMs: Number(line.startMs),
+        endMs: Number(line.endMs),
+        text: String(line.text || '').trim()
+      }));
+      const saved = await saveLyricsDraft(selectedMediaId, editorVersion.id, {
+        expectedRevision: editorVersion.revision,
+        language: editorVersion.language || 'und',
+        lines: normalizedLines
+      });
+      setEditorVersion(saved);
+      setLines((saved.lines || []).map(normalizeLine));
+      setNotice('Draft saved.');
+      await loadWorkspace(selectedMediaId);
+    } catch (err) {
+      setError(err.message || 'Save draft failed');
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function handleTransition(action) {
+    if (!editorVersion) return;
+    setWorking(true);
+    setError('');
+    try {
+      const updated = await transitionLyricsVersion(selectedMediaId, editorVersion.id, action);
+      setEditorVersion({ ...editorVersion, ...updated });
+      setNotice(`Version ${action} completed.`);
+      await loadWorkspace(selectedMediaId);
+      await openVersion(editorVersion.id);
+    } catch (err) {
+      setError(err.message || `${action} failed`);
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function handleCloneDraft() {
+    if (!editorVersion) return;
+    setWorking(true);
+    setError('');
+    try {
+      const draft = await cloneLyricsDraft(selectedMediaId, editorVersion.id);
+      setNotice('Draft cloned.');
+      await loadWorkspace(selectedMediaId);
+      await openVersion(draft.id);
+    } catch (err) {
+      setError(err.message || 'Clone draft failed');
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  function toggleFormat(format) {
+    setOutputFormats((prev) => (
+      prev.includes(format)
+        ? prev.filter((item) => item !== format)
+        : [...prev, format]
+    ));
+  }
 
   if (loading) {
     return (
       <div style={{ textAlign: 'center', padding: '60px 20px' }}>
         <div className="admin-loading-spinner" style={{ margin: '0 auto', marginBottom: '16px' }} />
-        <p style={{ color: 'var(--text-light)' }}>Loading AI jobs...</p>
+        <p style={{ color: 'var(--text-light)' }}>Loading AI lyrics workspace...</p>
       </div>
     );
   }
 
   return (
     <div>
-      {/* Page Header */}
       <div style={{ marginBottom: '24px' }}>
-        <h1 className="admin-page-title">AI Lyrics Job Monitor</h1>
-        <p className="admin-page-subtitle">Track and manage automatic lyrics generation jobs</p>
+        <h1 className="admin-page-title">AI Lyrics Workspace</h1>
+        <p className="admin-page-subtitle">
+          Generate lyrics through media-core-service, then review and publish approved lyrics versions.
+        </p>
       </div>
 
-      {/* Actions */}
-      <div style={{
-        display: 'flex',
-        gap: '12px',
-        marginBottom: '24px',
-        alignItems: 'center',
-        flexWrap: 'wrap',
-      }}>
-        <button 
-          className="admin-btn admin-btn-primary"
-          onClick={() => alert('Navigate to create new job')}
-        >
-          <span>➕</span> Request Auto-Lyrics Generation
-        </button>
-        <div className="admin-search-bar" style={{ flex: 1, minWidth: '250px' }}>
-          <svg className="admin-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor">
-            <circle cx="11" cy="11" r="8"></circle>
-            <path d="m21 21-4.35-4.35"></path>
-          </svg>
-          <input
-            type="text"
-            placeholder="Search by Media ID..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
+      {error && (
+        <div className="admin-empty-state" style={{ borderColor: '#ef4444', marginBottom: '16px', padding: '16px' }}>
+          <strong style={{ color: '#ef4444' }}>Error:</strong> {error}
+        </div>
+      )}
+      {notice && (
+        <div className="admin-empty-state" style={{ borderColor: '#10b981', marginBottom: '16px', padding: '16px' }}>
+          <strong style={{ color: '#10b981' }}>Done:</strong> {notice}
+        </div>
+      )}
+
+      <div className="admin-form" style={{ marginBottom: '24px' }}>
+        <h3 className="admin-form-group-title">1. Select Media And Audio File</h3>
+        <div className="admin-form-row">
+          <div className="admin-form-group">
+            <label className="admin-form-label">Media</label>
+            <select
+              className="admin-form-select"
+              value={selectedMediaId}
+              onChange={(event) => setSelectedMediaId(event.target.value)}
+            >
+              <option value="">Select media...</option>
+              {mediaItems.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.title} #{item.id}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="admin-form-group">
+            <label className="admin-form-label">Audio File</label>
+            <select
+              className="admin-form-select"
+              value={selectedFileId}
+              onChange={(event) => setSelectedFileId(event.target.value)}
+            >
+              <option value="">Use default audio file</option>
+              {audioFiles.map((file) => (
+                <option key={file.id} value={file.id}>
+                  {fileName(file)} #{file.id}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+          <Link className="admin-btn admin-btn-secondary" to="/admin/upload">Upload audio</Link>
+          {selectedMediaId && (
+            <Link className="admin-btn admin-btn-secondary" to={`/admin/media/${selectedMediaId}/edit`}>
+              Edit selected media
+            </Link>
+          )}
+          <button className="admin-btn admin-btn-secondary" onClick={() => loadWorkspace(selectedMediaId)} disabled={working || !selectedMediaId}>
+            Refresh workspace
+          </button>
         </div>
       </div>
 
-      {/* Table */}
-      {paginatedJobs.length > 0 ? (
-        <>
+      <div className="admin-form" style={{ marginBottom: '24px' }}>
+        <h3 className="admin-form-group-title">2. Generate Lyrics</h3>
+        <p style={{ color: 'var(--text-light)', fontSize: '13px', marginBottom: '16px' }}>
+          FE calls POST /api/media/:id/lyrics/generate. The backend then calls ai-media-service and stores jobs plus draft versions.
+        </p>
+        <div className="admin-form-row">
+          <div className="admin-form-group">
+            <label className="admin-form-label">Source Preference</label>
+            <select
+              className="admin-form-select"
+              value={sourcePreference}
+              onChange={(event) => setSourcePreference(event.target.value)}
+            >
+              <option value="quality">quality</option>
+              <option value="speed">speed</option>
+              <option value="lyrics-first">lyrics-first</option>
+            </select>
+          </div>
+          <div className="admin-form-group">
+            <label className="admin-form-label">Output Formats</label>
+            <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+              {OUTPUT_FORMATS.map((format) => (
+                <label key={format} style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                  <input
+                    type="checkbox"
+                    checked={outputFormats.includes(format)}
+                    onChange={() => toggleFormat(format)}
+                  />
+                  {format.toUpperCase()}
+                </label>
+              ))}
+            </div>
+          </div>
+        </div>
+        <button className="admin-btn admin-btn-primary" onClick={handleGenerate} disabled={working || !selectedMediaId}>
+          {working ? 'Working...' : 'Generate Lyrics'}
+        </button>
+      </div>
+
+      <div className="admin-form" style={{ marginBottom: '24px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', alignItems: 'center', marginBottom: '16px' }}>
+          <h3 className="admin-form-group-title" style={{ margin: 0 }}>3. AI Jobs</h3>
+          <div className="admin-search-bar" style={{ maxWidth: '320px' }}>
+            <input
+              type="text"
+              placeholder="Search jobs..."
+              value={searchTerm}
+              onChange={(event) => setSearchTerm(event.target.value)}
+            />
+          </div>
+        </div>
+        {filteredJobs.length > 0 ? (
           <div className="admin-table-wrapper">
             <table className="admin-table" style={{ fontSize: '12px' }}>
               <thead>
                 <tr>
-                  <th style={{ width: '90px' }}>JOB ID</th>
-                  <th style={{ width: '140px' }}>MEDIA INFO</th>
-                  <th style={{ width: '100px' }}>MEDIA ID</th>
-                  <th style={{ width: '100px' }}>AI ENGINE</th>
-                  <th style={{ width: '80px' }}>STATUS</th>
-                  <th style={{ width: '120px' }}>PROGRESS</th>
-                  <th style={{ width: '140px' }}>CREATED AT</th>
-                  <th style={{ width: '160px' }}>ACTIONS</th>
+                  <th>Job</th>
+                  <th>Status</th>
+                  <th>Progress</th>
+                  <th>Outputs</th>
+                  <th>Created</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {paginatedJobs.map((job) => {
-                  const statusInfo = getStatusBadge(job.status);
-                  return (
-                    <tr key={job.id}>
-                      <td>
-                        <div style={{ fontWeight: '600' }}>{job.id}</div>
-                        <div style={{ fontSize: '11px', color: 'var(--text-light)' }}>{job.jobHash}</div>
-                      </td>
-                      <td>
-                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                          <img
-                            src={job.image}
-                            alt={job.title}
-                            style={{
-                              width: '40px',
-                              height: '40px',
-                              borderRadius: '4px',
-                              objectFit: 'cover',
-                            }}
-                          />
-                          <div>
-                            <div style={{ fontWeight: '600', fontSize: '12px' }}>{job.title}</div>
-                            <div style={{ fontSize: '11px', color: 'var(--text-light)' }}>{job.artist}</div>
-                          </div>
-                        </div>
-                      </td>
-                      <td>
-                        <div style={{ fontSize: '12px' }}>{job.mediaId}</div>
-                        <button
-                          style={{
-                            background: 'none',
-                            border: 'none',
-                            color: 'var(--primary-pink)',
-                            cursor: 'pointer',
-                            fontSize: '11px',
-                            padding: 0,
-                            marginTop: '2px',
-                          }}
-                          title="Copy"
-                        >
-                          📋
+                {filteredJobs.map((job) => (
+                  <tr key={job.id}>
+                    <td>
+                      <div style={{ fontWeight: 600 }}>#{job.id}</div>
+                      <div style={{ color: 'var(--text-light)', fontSize: '11px' }}>{job.taskId || 'local job'}</div>
+                      <div style={{ color: 'var(--text-light)', fontSize: '11px' }}>{job.route || '-'}</div>
+                    </td>
+                    <td>
+                      <span className={`admin-badge admin-badge--${String(job.status).toLowerCase()}`}>
+                        {job.status}
+                      </span>
+                      {job.error && <div style={{ color: '#ef4444', marginTop: '4px' }}>{job.error}</div>}
+                    </td>
+                    <td>
+                      <div className="admin-progress" style={{ marginBottom: '4px' }}>
+                        <div className="admin-progress-bar" style={{ width: `${Math.min(100, Math.max(0, job.progress))}%` }} />
+                      </div>
+                      <span style={{ color: 'var(--text-light)' }}>{job.progress}%</span>
+                    </td>
+                    <td>
+                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                        {(job.outputs.length > 0 ? job.outputs : job.requestedOutputs).map((format) => (
+                          <span key={format} className="admin-badge">{String(format).toUpperCase()}</span>
+                        ))}
+                      </div>
+                    </td>
+                    <td>{formatDate(job.createdAt)}</td>
+                    <td>
+                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                        <button className="admin-btn admin-btn-secondary" style={{ padding: '4px 10px', fontSize: '11px' }} onClick={() => handleSyncJob(job.id)} disabled={working}>
+                          Sync
                         </button>
-                      </td>
-                      <td>
-                        <div style={{ fontSize: '12px' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                            <span>⚡</span> {job.engine}
-                          </div>
-                          <div style={{ fontSize: '11px', color: 'var(--text-light)' }}>{job.engineVersion}</div>
-                        </div>
-                      </td>
-                      <td>
-                        <span className={`admin-badge admin-badge--${job.status.toLowerCase()}`}>
-                          {statusInfo.icon} {statusInfo.label}
-                        </span>
-                      </td>
-                      <td>
-                        {job.status === 'PROCESSING' ? (
-                          <div>
-                            <div className="admin-progress" style={{ marginBottom: '4px' }}>
-                              <div
-                                className="admin-progress-bar"
-                                style={{ width: `${job.progress}%` }}
-                              />
-                            </div>
-                            <div style={{ fontSize: '11px', color: 'var(--text-light)' }}>
-                              {job.progress}% Completed
-                            </div>
-                            {job.currentStage && (
-                              <div style={{ fontSize: '11px', color: 'var(--text-light)', marginTop: '2px' }}>
-                                {job.currentStage}
-                              </div>
-                            )}
-                          </div>
-                        ) : job.status === 'COMPLETED' ? (
-                          <div style={{ fontSize: '11px', color: '#10b981' }}>
-                            100% ✓
-                          </div>
-                        ) : (
-                          <div style={{ fontSize: '11px', color: 'var(--text-light)' }}>—</div>
-                        )}
-                      </td>
-                      <td style={{ fontSize: '11px', color: 'var(--text-light)' }}>
-                        {job.createdAt}
-                      </td>
-                      <td>
-                        <div style={{
-                          display: 'flex',
-                          gap: '6px',
-                          alignItems: 'center',
-                          flexWrap: 'wrap',
-                        }}>
-                          {job.status === 'COMPLETED' && job.artifacts && (
-                            <>
-                              {job.artifacts.map(format => (
-                                <button
-                                  key={format}
-                                  className="admin-btn admin-btn-success"
-                                  style={{ padding: '4px 10px', fontSize: '11px' }}
-                                  onClick={() => handleDownload(format)}
-                                >
-                                  {format.toUpperCase()} ↓
-                                </button>
-                              ))}
-                            </>
-                          )}
-                          {job.status === 'FAILED' && (
-                            <>
-                              <div style={{ fontSize: '11px', color: '#ef4444' }}>
-                                {job.errorReason}
-                              </div>
-                              <button
-                                className="admin-btn admin-btn-danger"
-                                style={{ padding: '4px 10px', fontSize: '11px' }}
-                                onClick={() => handleRetry(job.id)}
-                              >
-                                🔄 Retry
-                              </button>
-                            </>
-                          )}
-                          {job.status === 'PROCESSING' && (
-                            <button
-                              className="admin-btn admin-btn-secondary"
-                              style={{ padding: '4px 10px', fontSize: '11px' }}
-                              onClick={() => alert('Refreshing job status...')}
-                            >
-                              🔄 Refresh
-                            </button>
-                          )}
+                        {job.status === 'COMPLETED' && job.outputs.map((format) => (
                           <button
-                            className="admin-btn admin-btn-secondary"
+                            key={format}
+                            className="admin-btn admin-btn-success"
                             style={{ padding: '4px 10px', fontSize: '11px' }}
-                            onClick={() => setSelectedJobId(selectedJobId === job.id ? null : job.id)}
+                            onClick={() => handleDownload(job.id, format)}
+                            disabled={working}
                           >
-                            ⋮
+                            {format.toUpperCase()} download
                           </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
+                        ))}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
-
-          {/* Pagination */}
-          {totalPages > 1 && (
-            <div className="admin-pagination">
-              <button
-                className="admin-pagination-btn"
-                disabled={currentPage === 1}
-                onClick={() => setCurrentPage(p => p - 1)}
-              >
-                ← Prev
-              </button>
-              {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => {
-                const page = i + 1;
-                return (
-                  <button
-                    key={page}
-                    className={`admin-pagination-btn ${currentPage === page ? 'active' : ''}`}
-                    onClick={() => setCurrentPage(page)}
-                  >
-                    {page}
-                  </button>
-                );
-              })}
-              {totalPages > 5 && <span style={{ color: 'var(--text-light)' }}>...</span>}
-              {totalPages > 5 && (
-                <button
-                  className={`admin-pagination-btn ${currentPage === totalPages ? 'active' : ''}`}
-                  onClick={() => setCurrentPage(totalPages)}
-                >
-                  {totalPages}
-                </button>
-              )}
-              <button
-                className="admin-pagination-btn"
-                disabled={currentPage === totalPages}
-                onClick={() => setCurrentPage(p => p + 1)}
-              >
-                Next →
-              </button>
-            </div>
-          )}
-
-          {/* Results Info */}
-          <div style={{
-            marginTop: '16px',
-            fontSize: '13px',
-            color: 'var(--text-light)',
-            textAlign: 'center',
-          }}>
-            Showing {(currentPage - 1) * itemsPerPage + 1} to {Math.min(currentPage * itemsPerPage, filteredJobs.length)} of {filteredJobs.length} results
+        ) : (
+          <div className="admin-empty-state">
+            <div className="admin-empty-icon">AI</div>
+            <h3 className="admin-empty-title">No AI jobs for this media</h3>
+            <p className="admin-empty-description">Generate lyrics after uploading an audio file.</p>
           </div>
-        </>
-      ) : (
-        <div className="admin-empty-state">
-          <div className="admin-empty-icon">✨</div>
-          <h3 className="admin-empty-title">No AI Jobs Yet</h3>
-          <p className="admin-empty-description">
-            {searchTerm ? 'No jobs match your search.' : 'No AI lyrics generation jobs found.'}
-          </p>
-          <button 
-            className="admin-btn admin-btn-primary"
-            onClick={() => alert('Navigate to create new job')}
-          >
-            <span>➕</span> Request First Job
+        )}
+      </div>
+
+      <div className="admin-form" style={{ marginBottom: '24px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', alignItems: 'center', marginBottom: '16px' }}>
+          <h3 className="admin-form-group-title" style={{ margin: 0 }}>4. Lyrics Versions</h3>
+          <button className="admin-btn admin-btn-secondary" onClick={handleCreateManualDraft} disabled={working || !selectedMediaId}>
+            Create manual draft
           </button>
         </div>
-      )}
+
+        {selectedMedia && (
+          <p style={{ color: 'var(--text-light)', fontSize: '13px' }}>
+            Current media: <strong>{selectedMedia.title}</strong>
+          </p>
+        )}
+
+        {versions.length > 0 ? (
+          <div className="admin-table-wrapper" style={{ marginBottom: '20px' }}>
+            <table className="admin-table" style={{ fontSize: '12px' }}>
+              <thead>
+                <tr>
+                  <th>Version</th>
+                  <th>Status</th>
+                  <th>Source</th>
+                  <th>Lines</th>
+                  <th>Revision</th>
+                  <th>Updated</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {versions.map((version) => (
+                  <tr key={version.id}>
+                    <td>#{version.versionNumber || version.id}</td>
+                    <td><span className={`admin-badge admin-badge--${String(version.status).toLowerCase()}`}>{version.status}</span></td>
+                    <td>{version.sourceType}</td>
+                    <td>{version.lineCount ?? '-'}</td>
+                    <td>{version.revision}</td>
+                    <td>{formatDate(version.updatedAt || version.updated_at)}</td>
+                    <td>
+                      <button
+                        className="admin-btn admin-btn-primary"
+                        style={{ padding: '4px 10px', fontSize: '11px' }}
+                        onClick={() => openVersion(version.id)}
+                        disabled={working}
+                      >
+                        Open review
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="admin-empty-state" style={{ marginBottom: '20px' }}>
+            <div className="admin-empty-icon">TXT</div>
+            <h3 className="admin-empty-title">No lyrics versions</h3>
+            <p className="admin-empty-description">A completed AI job can import a draft, or you can create a manual draft.</p>
+          </div>
+        )}
+
+        {editorVersion && (
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', alignItems: 'center', marginBottom: '16px' }}>
+              <div>
+                <h3 className="admin-form-group-title" style={{ marginBottom: '4px' }}>
+                  Review Version #{editorVersion.versionNumber || editorVersion.id}
+                </h3>
+                <p style={{ color: 'var(--text-light)', fontSize: '13px', margin: 0 }}>
+                  Status {editorVersion.status} | revision {editorVersion.revision} | language {editorVersion.language || 'und'}
+                </p>
+              </div>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <button className="admin-btn admin-btn-secondary" onClick={addLine} disabled={working}>Add line</button>
+                <button className="admin-btn admin-btn-primary" onClick={handleSaveDraft} disabled={working || editorVersion.status !== 'DRAFT'}>
+                  Save draft
+                </button>
+                {VERSION_ACTIONS.map((action) => (
+                  <button
+                    key={action}
+                    className="admin-btn admin-btn-secondary"
+                    onClick={() => handleTransition(action)}
+                    disabled={working}
+                  >
+                    {action}
+                  </button>
+                ))}
+                <button className="admin-btn admin-btn-secondary" onClick={handleCloneDraft} disabled={working}>
+                  Clone draft
+                </button>
+              </div>
+            </div>
+
+            <div className="admin-table-wrapper">
+              <table className="admin-table" style={{ fontSize: '12px' }}>
+                <thead>
+                  <tr>
+                    <th style={{ width: '70px' }}>Index</th>
+                    <th style={{ width: '120px' }}>Start ms</th>
+                    <th style={{ width: '120px' }}>End ms</th>
+                    <th>Text</th>
+                    <th style={{ width: '90px' }}>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {lines.map((line, index) => (
+                    <tr key={`${selectedVersionId}-${index}`}>
+                      <td>{index}</td>
+                      <td>
+                        <input
+                          className="admin-form-input"
+                          type="number"
+                          min="0"
+                          value={line.startMs}
+                          onChange={(event) => updateLine(index, 'startMs', event.target.value)}
+                          disabled={editorVersion.status !== 'DRAFT'}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          className="admin-form-input"
+                          type="number"
+                          min="1"
+                          value={line.endMs}
+                          onChange={(event) => updateLine(index, 'endMs', event.target.value)}
+                          disabled={editorVersion.status !== 'DRAFT'}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          className="admin-form-input"
+                          value={line.text}
+                          onChange={(event) => updateLine(index, 'text', event.target.value)}
+                          disabled={editorVersion.status !== 'DRAFT'}
+                        />
+                      </td>
+                      <td>
+                        <button
+                          className="admin-table-action-btn"
+                          onClick={() => removeLine(index)}
+                          disabled={editorVersion.status !== 'DRAFT'}
+                        >
+                          Delete
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

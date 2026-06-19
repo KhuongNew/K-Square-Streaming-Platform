@@ -35,9 +35,10 @@ function Login() {
       setSession(session);
       setStatus({ type: 'success', message: 'Đăng nhập thành công.' });
       
-      const userRole = session?.user?.role || session?.role; 
+      const userRole = session?.user?.role || session?.role;
+      const userRoles = session?.user?.roles || [];
       
-      if (userRole === 'ADMIN') {
+      if (userRole === 'ADMIN' || userRoles.includes('ADMIN')) {
         navigate('/admin/media');
       } else {
         navigate('/');

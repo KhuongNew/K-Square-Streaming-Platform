@@ -1,76 +1,83 @@
-import { NavLink, useNavigate } from 'react-router-dom';
-import { logout } from '../services/authApi';
+import { useEffect, useState } from 'react';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import useAuthStore from '../store/authStore';
+import { performLogout } from '../utils/logout';
 
 const DEFAULT_USER_IMAGE = '/default_user_image.svg';
 
 function Header() {
   const navigate = useNavigate();
+  const location = useLocation();
   const user = useAuthStore((state) => state.user);
-  const refreshToken = useAuthStore((state) => state.refreshToken);
-  const clearSession = useAuthStore((state) => state.clearSession);
+  const isAdmin = user?.role === 'ADMIN' || user?.roles?.includes('ADMIN');
+  const [searchQuery, setSearchQuery] = useState('');
 
-  async function handleLogout() {
-    try {
-      await logout(refreshToken);
-    } catch {
-      // Local session is still cleared when the downstream service is unavailable.
-    } finally {
-      clearSession();
-      navigate('/login');
-    }
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    setSearchQuery(location.pathname === '/search' ? params.get('q') || '' : '');
+  }, [location.pathname, location.search]);
+
+  function submitSearch(event) {
+    event.preventDefault();
+    const query = searchQuery.trim();
+    navigate(query ? `/search?q=${encodeURIComponent(query)}` : '/search');
   }
 
   return (
     <header className="header-bar">
-      <div className="search-bar">
+      <form className="search-bar" onSubmit={submitSearch}>
         <img src="/search.svg" alt="search" className="search-icon" />
-        <input type="text" placeholder="Tìm kiếm bài hát, nghệ sĩ, ..." />
-      </div>
+        <input
+          type="search"
+          value={searchQuery}
+          onChange={(event) => setSearchQuery(event.target.value)}
+          placeholder="Tim kiem bai hat, nghe si, album..."
+        />
+      </form>
 
       <div className="account-actions">
         {user ? (
-          /* Giao diện User Card bọc viền hồng khi đăng nhập thành công */
-          <div 
-            className="user-card-container" 
-            onClick={() => navigate('/profile')} 
-            style={{ cursor: 'pointer' }} 
-            title="Xem hồ sơ cá nhân"
-          >
+          <div className="user-card-container">
             <div className="user-card-body">
-              <img 
-                src={DEFAULT_USER_IMAGE} 
-                alt="User Vinyl Avatar" 
+              <img
+                src={DEFAULT_USER_IMAGE}
+                alt="User avatar"
                 className="user-card-avatar"
-                onError={(e) => {
-                  e.target.src = "https://cdn-icons-png.flaticon.com/512/2698/2698170.png";
-                }} 
+                onError={(event) => {
+                  event.currentTarget.src = DEFAULT_USER_IMAGE;
+                }}
               />
-              <div className="user-card-info">
+              <button
+                type="button"
+                className="user-card-info user-card-profile-button"
+                onClick={() => navigate('/profile')}
+                title="Xem ho so ca nhan"
+              >
                 <span className="user-card-name" title={user.email}>
                   {user.display_name || user.email?.split('@')[0]}
                 </span>
                 <span className="user-card-status">
-                  {/* Kiểm tra phân quyền ADMIN trước, sau đó dùng toán tử ba ngôi check gói Premium */}
-                  {user.role?.includes('ADMIN') 
-                    ? 'Admin' 
-                    : (user.isPremium ? 'Premium' : 'Free')}
+                  {isAdmin ? 'Admin' : user.isPremium ? 'Premium' : 'Free'}
                 </span>
-              </div>
-              
-              {/* ĐÃ LƯỢC BỎ NÚT MŨI TÊN ĐĂNG XUẤT TẠI ĐÂY */}
+              </button>
+              <button
+                type="button"
+                className="user-card-logout-btn"
+                onClick={() => performLogout(navigate)}
+              >
+                Dang xuat
+              </button>
             </div>
           </div>
         ) : (
-          /* Giao diện nút bấm khi chưa đăng nhập - Thêm viền hồng cho nút Đăng nhập */
           <div className="auth-buttons">
             <div className="login-btn-border-wrapper">
               <NavLink className="btn btn-secondary" to="/login">
-                Đăng nhập
+                Dang nhap
               </NavLink>
             </div>
             <NavLink className="btn btn-primary" to="/register">
-              Đăng ký
+              Dang ky
             </NavLink>
           </div>
         )}

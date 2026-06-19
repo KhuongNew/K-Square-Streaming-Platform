@@ -1,46 +1,47 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import '../../assets/css/admin.css';
+import { deleteAdminArtist, listAdminArtists, unwrapItems, updateAdminArtist } from '../../services/adminApi';
+import { resolveApiUrl } from '../../services/apiClient';
 /**
  * AdminArtistList Component
  * Route: /admin/artists
  * Quản lý danh sách nghệ sĩ
  */
-const USE_MOCK = true;
-
-const MOCK_ARTISTS = Array.from({ length: 15 }, (_, i) => ({
-  id: `ARTIST-${String(i + 1).padStart(4, '0')}`,
-  name: [
-    'Luna Wave', 'Sunset Boulevard', 'Midnight Riders', 'The Noise Division',
-    'Astral Drift', 'Glass Hearts', 'Electric Dreams', 'Cosmic Whispers',
-    'Neon Phoenix', 'Silver Echo', 'Golden Horizon', 'Purple Dream',
-    'Blue Ocean', 'Red Fire', 'Green Garden'
-  ][i % 15],
-  bio: 'Award-winning artist with multiple platinum records',
-  followers: Math.floor(Math.random() * 100000),
-  mediaCount: Math.floor(Math.random() * 50),
-  status: ['ACTIVE', 'INACTIVE'][Math.floor(Math.random() * 2)],
-  image: `https://picsum.photos/60/60?random=${i + 100}`,
-}));
-
 function AdminArtistList() {
   const navigate = useNavigate();
   const [artists, setArtists] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const itemsPerPage = 10;
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      if (USE_MOCK) {
-        setArtists(MOCK_ARTISTS);
-      }
-      setLoading(false);
-    }, 500);
-    return () => clearTimeout(timer);
+    loadArtists();
   }, []);
+
+  const loadArtists = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await listAdminArtists({ limit: 100, offset: 0 });
+      setArtists(unwrapItems(result).map((artist) => ({
+        id: artist.id,
+        name: artist.name,
+        bio: artist.bio || artist.biography || '',
+        followers: 0,
+        mediaCount: Number(artist.mediaCount || artist.media_count || 0),
+        status: artist.status || 'ACTIVE',
+        image: resolveApiUrl(artist.avatarUrl || artist.avatar_url || artist.image_url || artist.imageUrl) || '/default_user_image.svg'
+      })));
+    } catch (err) {
+      setError(err.message || 'Could not load artists');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   // Filter
   let filtered = artists;
@@ -50,7 +51,7 @@ function AdminArtistList() {
   if (searchTerm) {
     filtered = filtered.filter(a =>
       a.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      a.id.toLowerCase().includes(searchTerm.toLowerCase())
+      String(a.id).toLowerCase().includes(searchTerm.toLowerCase())
     );
   }
 
@@ -60,14 +61,24 @@ function AdminArtistList() {
     currentPage * itemsPerPage
   );
 
-  const handleDelete = (id) => {
+  const handleDelete = async (id) => {
     if (confirm('Are you sure? This will remove the artist from the system.')) {
-      setArtists(artists.filter(a => a.id !== id));
+      try {
+        await deleteAdminArtist(id);
+        setArtists(artists.filter(a => a.id !== id));
+      } catch (err) {
+        alert(err.message || 'Delete artist failed');
+      }
     }
   };
 
-  const handleStatusChange = (id, newStatus) => {
-    setArtists(artists.map(a => a.id === id ? { ...a, status: newStatus } : a));
+  const handleStatusChange = async (id, newStatus) => {
+    try {
+      await updateAdminArtist(id, { status: newStatus });
+      setArtists(artists.map(a => a.id === id ? { ...a, status: newStatus } : a));
+    } catch (err) {
+      alert(err.message || 'Update artist status failed');
+    }
   };
 
   if (loading) {
@@ -75,6 +86,17 @@ function AdminArtistList() {
       <div style={{ textAlign: 'center', padding: '60px 20px' }}>
         <div className="admin-loading-spinner" style={{ margin: '0 auto', marginBottom: '16px' }} />
         <p style={{ color: 'var(--text-light)' }}>Loading artists...</p>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="admin-empty-state">
+        <div className="admin-empty-icon">!</div>
+        <h3 className="admin-empty-title">Artists load failed</h3>
+        <p className="admin-empty-description">{error}</p>
+        <button className="admin-btn admin-btn-primary" onClick={loadArtists}>Retry</button>
       </div>
     );
   }
@@ -146,6 +168,10 @@ function AdminArtistList() {
                       <img
                         src={artist.image}
                         alt={artist.name}
+                        onError={(event) => {
+                          event.currentTarget.onerror = null;
+                          event.currentTarget.src = '/default_user_image.svg';
+                        }}
                         style={{
                           width: '40px',
                           height: '40px',
@@ -159,7 +185,7 @@ function AdminArtistList() {
                     </td>
                     <td style={{ fontSize: '12px', color: 'var(--text-light)' }}>{artist.id}</td>
                     <td style={{ fontSize: '12px', color: 'var(--text-light)' }}>
-                      {artist.bio.substring(0, 30)}...
+                      {(artist.bio || '').substring(0, 30)}{artist.bio?.length > 30 ? '...' : ''}
                     </td>
                     <td>{artist.followers.toLocaleString()}</td>
                     <td style={{ textAlign: 'center' }}>{artist.mediaCount}</td>

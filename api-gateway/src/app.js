@@ -22,7 +22,24 @@ if (Number.isSafeInteger(trustProxyHops) && trustProxyHops > 0) {
   app.set('trust proxy', trustProxyHops);
 }
 
-app.use(helmet());
+app.use(helmet({
+  crossOriginResourcePolicy: { policy: 'cross-origin' },
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      baseUri: ["'self'"],
+      fontSrc: ["'self'", 'https:', 'data:'],
+      formAction: ["'self'"],
+      frameAncestors: ["'self'"],
+      imgSrc: ["'self'", 'data:', 'blob:', 'http://localhost:4000', 'http://localhost:4002', 'http://localhost:5173'],
+      mediaSrc: ["'self'", 'data:', 'blob:', 'http://localhost:4000', 'http://localhost:4002', 'http://localhost:5173'],
+      objectSrc: ["'none'"],
+      scriptSrc: ["'self'"],
+      scriptSrcAttr: ["'none'"],
+      styleSrc: ["'self'", 'https:', "'unsafe-inline'"]
+    }
+  }
+}));
 app.use(cors({
   origin: process.env.CORS_ORIGIN
     || process.env.FRONTEND_ORIGIN

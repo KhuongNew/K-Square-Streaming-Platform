@@ -1,13 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import useAuthStore from '../store/authStore';
-import usePlayerStore from '../store/usePlayerStore';
+import { listPublicAlbums, normalizeAlbum } from '../services/catalogApi';
 import '../assets/css/album.css';
 
 // ─────────────────────────────────────────────
 // ⚙️  ĐẶT true → dùng mock, false → gọi API thật
 // ─────────────────────────────────────────────
-const USE_MOCK = true;
+const USE_MOCK = false;
 
 // ─────────────────────────────────────────────
 // MOCK DATA
@@ -113,12 +112,8 @@ function useAlbumList() {
         await new Promise(r => setTimeout(r, 400));
         setAlbums(MOCK_ALBUMS);
       } else {
-        const res = await fetch('/api/media/albums', {
-          headers: { Authorization: `Bearer ${localStorage.getItem('token') ?? ''}` },
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = await res.json();
-        setAlbums(Array.isArray(json) ? json : (json.data ?? []));
+        const result = await listPublicAlbums({ limit: 100 });
+        setAlbums((result.items || []).map(normalizeAlbum));
       }
     } catch (e) {
       setError(e.message);
@@ -136,28 +131,9 @@ function useAlbumList() {
 // ─────────────────────────────────────────────
 function AlbumCard({ album }) {
   const navigate = useNavigate();
-  const user = useAuthStore(s => s.user);
-  const { playSong } = usePlayerStore();
-  const [isFav, setIsFav] = useState(false);
-
-  const handlePlayFirst = (e) => {
-    e.stopPropagation();
-    if (!album.tracks?.[0]) return;
-    const track = album.tracks[0];
-    if (track.isPremium && !user?.isPremium) {
-      navigate('/plans');
-      return;
-    }
-    playSong({ ...track, albumId: album.id });
-  };
 
   const handleViewAlbum = () => {
     navigate(`/albums/${album.id}`);
-  };
-
-  const handleFav = (e) => {
-    e.stopPropagation();
-    setIsFav(!isFav);
   };
 
   const formatDate = (dateStr) => {
@@ -174,7 +150,15 @@ function AlbumCard({ album }) {
   return (
     <div className="alb-card" onClick={handleViewAlbum}>
       <div className="alb-card__cover-wrapper">
-        <img src={album.cover} alt={album.title} className="alb-card__cover" />
+        <img
+          src={album.cover}
+          alt={album.title}
+          className="alb-card__cover"
+          onError={(event) => {
+            event.currentTarget.onerror = null;
+            event.currentTarget.src = '/album.svg';
+          }}
+        />
         <div className="alb-card__overlay" />
       </div>
 
@@ -200,24 +184,13 @@ function AlbumCard({ album }) {
         <div className="alb-card__actions">
           <button
             className="alb-btn alb-btn--pink"
-            onClick={handlePlayFirst}
-            title="Phát bài đầu tiên"
-          >
-            ▶ Phát
-          </button>
-          <button
-            className="alb-btn alb-btn--outline"
-            onClick={handleViewAlbum}
-            title="Xem Album"
+            onClick={(event) => {
+              event.stopPropagation();
+              handleViewAlbum();
+            }}
+            title="Mở album"
           >
             Xem Album
-          </button>
-          <button
-            className="alb-btn alb-btn--icon"
-            onClick={handleFav}
-            title={isFav ? 'Bỏ yêu thích' : 'Yêu thích'}
-          >
-            <img src={isFav ? '/hearted.svg' : '/heart.svg'} alt="Favorite" />
           </button>
         </div>
       </div>

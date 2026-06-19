@@ -65,13 +65,13 @@ apiClient.interceptors.response.use(
         if (refreshToken) {
           // Try to refresh the token
           const response = await apiClient.post('/api/auth/refresh', { refreshToken });
-          const { accessToken, refreshToken: newRefreshToken } = response.data.data;
+          const { accessToken, refreshToken: newRefreshToken, user } = response.data.data;
           
           // Update the store with new tokens
           authStore.setSession({
             accessToken,
-            refreshToken: newRefreshToken,
-            user: authStore.user
+            refreshToken: newRefreshToken || refreshToken,
+            user: user || authStore.user
           });
           
           // Retry the original request with new token

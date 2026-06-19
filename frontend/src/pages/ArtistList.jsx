@@ -2,12 +2,13 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import useAuthStore from '../store/authStore';
 import usePlayerStore from '../store/usePlayerStore';
-import '../assets/css/Artist.css'; // Tham chiếu đến CSS tương tự Album.css
+import { listPublicArtists, normalizeArtist } from '../services/catalogApi';
+import '../assets/css/artist.css'; // Tham chiếu đến CSS tương tự Album.css
 
 // ─────────────────────────────────────────────
 // ⚙️ ĐẶT true → dùng mock, false → gọi API thật
 // ─────────────────────────────────────────────
-const USE_MOCK = true;
+const USE_MOCK = false;
 
 // ─────────────────────────────────────────────
 // MOCK DATA
@@ -72,13 +73,11 @@ function useArtistList() {
         setArtists(MOCK_ARTISTS);
         setTotalPages(1);
       } else {
-        const res = await fetch(`/api/media/artists?page=${page}&limit=12`, {
-          headers: { Authorization: `Bearer ${localStorage.getItem('token') ?? ''}` },
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = await res.json();
-        setArtists(Array.isArray(json) ? json : (json.data ?? []));
-        setTotalPages(json.totalPages || 1);
+        const result = await listPublicArtists({ page, limit: 12 });
+        const items = result.items || result.artists || [];
+        const total = result.pagination?.total || result.total || items.length;
+        setArtists(items.map(normalizeArtist));
+        setTotalPages(Math.max(1, Math.ceil(total / 12)));
       }
     } catch (e) {
       setError(e.message);
@@ -109,11 +108,27 @@ function ArtistCard({ artist }) {
   return (
     <div className="art-card" onClick={handleViewArtist}>
       <div className="art-card__cover-wrapper">
-        <img src={artist.coverUrl} alt="Cover" className="art-card__cover" />
+        <img
+          src={artist.coverUrl}
+          alt="Cover"
+          className="art-card__cover"
+          onError={(event) => {
+            event.currentTarget.onerror = null;
+            event.currentTarget.src = '/home.jpg';
+          }}
+        />
       </div>
 
       <div className="art-card__body">
-        <img src={artist.avatarUrl} alt={artist.name} className="art-card__avatar" />
+        <img
+          src={artist.avatarUrl}
+          alt={artist.name}
+          className="art-card__avatar"
+          onError={(event) => {
+            event.currentTarget.onerror = null;
+            event.currentTarget.src = '/default_user_image.svg';
+          }}
+        />
         
         <h3 className="art-card__title">{artist.name}</h3>
         

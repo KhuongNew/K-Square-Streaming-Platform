@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import '../../assets/css/admin.css';
+import { listAdminAlbums, listAdminArtists, listAdminMedia, unwrapItems } from '../../services/adminApi';
+import { listPopularMedia, listTrendingMedia } from '../../services/mediaApi';
+import { resolveApiUrl } from '../../services/apiClient';
 /**
  * AdminDashboard Component
  * Route: /admin
@@ -10,35 +13,6 @@ import '../../assets/css/admin.css';
  * - Tổng số item từ pagination
  * - Các nút quick action
  */
-const USE_MOCK = true;
-
-const MOCK_STATS = {
-  totalMedia: 257,
-  totalArtists: 42,
-  totalAlbums: 18,
-  draftMedia: 23,
-  popularMedia: [
-    { id: 1, title: 'Neon Dreams', artist: 'Luna Wave', plays: 15420, image: 'https://picsum.photos/80/80?random=1' },
-    { id: 2, title: 'Golden Hour', artist: 'Sunset Boulevard', plays: 12890, image: 'https://picsum.photos/80/80?random=2' },
-    { id: 3, title: 'Fading Echoes', artist: 'Midnight Riders', plays: 10567, image: 'https://picsum.photos/80/80?random=3' },
-  ],
-  popularArtists: [
-    { id: 1, name: 'Luna Wave', followers: 8420, image: 'https://picsum.photos/80/80?random=10' },
-    { id: 2, name: 'Sunset Boulevard', followers: 7230, image: 'https://picsum.photos/80/80?random=11' },
-    { id: 3, name: 'The Noise Division', followers: 6150, image: 'https://picsum.photos/80/80?random=12' },
-  ],
-  popularAlbums: [
-    { id: 1, title: 'Synthwave Dreams', artist: 'Luna Wave', tracks: 12, image: 'https://picsum.photos/80/80?random=20' },
-    { id: 2, title: 'Sunset Paradise', artist: 'Sunset Boulevard', tracks: 10, image: 'https://picsum.photos/80/80?random=21' },
-    { id: 3, title: 'Neon City', artist: 'Midnight Riders', tracks: 15, image: 'https://picsum.photos/80/80?random=22' },
-  ],
-  recentMedia: [
-    { id: 1, title: 'Lost in the Static', artist: 'The Noise Division', status: 'DRAFT', createdAt: '2 hours ago' },
-    { id: 2, title: 'Echoes in the Night', artist: 'Luna Wave', status: 'PROCESSING', createdAt: '4 hours ago' },
-    { id: 3, title: 'Digital Sunset', artist: 'Astral Drift', status: 'ACTIVE', createdAt: '1 day ago' },
-  ],
-};
-
 function StatCard({ icon, label, value, trend, color = 'pink' }) {
   return (
     <div style={{
@@ -86,23 +60,87 @@ function AdminDashboard() {
   const navigate = useNavigate();
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
-    // Simulate loading
-    const timer = setTimeout(() => {
-      if (USE_MOCK) {
-        setStats(MOCK_STATS);
-      }
-      setLoading(false);
-    }, 500);
-    return () => clearTimeout(timer);
+    loadDashboard();
   }, []);
+
+  const loadDashboard = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [mediaResult, draftResult, activeResult, artistsResult, albumsResult, popularResult, trendingResult] = await Promise.all([
+        listAdminMedia({ limit: 100, offset: 0 }),
+        listAdminMedia({ limit: 100, offset: 0, status: 'DRAFT' }),
+        listAdminMedia({ limit: 100, offset: 0, status: 'ACTIVE' }),
+        listAdminArtists({ limit: 100 }),
+        listAdminAlbums({ limit: 100 }),
+        listPopularMedia({ limit: 5 }).catch(() => ({ items: [] })),
+        listTrendingMedia({ limit: 5 }).catch(() => ({ items: [] }))
+      ]);
+      const mediaItems = unwrapItems(mediaResult);
+      const artists = unwrapItems(artistsResult);
+      const albums = unwrapItems(albumsResult);
+      const toMediaCard = (item) => ({
+        id: item.id,
+        title: item.title,
+        artist: item.artist_names || item.artist || item.artists?.map((artist) => artist.name).join(', ') || 'Unknown Artist',
+        plays: Number(item.play_count || item.plays || 0),
+        image: resolveApiUrl(item.cover_url || item.coverUrl) || '/album.svg'
+      });
+      setStats({
+        totalMedia: mediaResult.pagination?.total || mediaResult.pagination?.count || mediaItems.length,
+        totalArtists: artistsResult.pagination?.total || artistsResult.pagination?.count || artists.length,
+        totalAlbums: albumsResult.pagination?.total || albumsResult.pagination?.count || albums.length,
+        draftMedia: draftResult.pagination?.total || draftResult.pagination?.count || unwrapItems(draftResult).length,
+        activeMedia: activeResult.pagination?.total || activeResult.pagination?.count || unwrapItems(activeResult).length,
+        popularMedia: unwrapItems(popularResult).map(toMediaCard),
+        popularArtists: artists.slice(0, 5).map((artist) => ({
+          id: artist.id,
+          name: artist.name,
+          followers: Number(artist.mediaCount || artist.media_count || 0),
+          image: resolveApiUrl(artist.avatarUrl || artist.image_url) || '/default_user_image.svg'
+        })),
+        popularAlbums: albums.slice(0, 5).map((album) => ({
+          id: album.id,
+          title: album.title,
+          artist: album.artists?.map((artist) => artist.name).join(', ') || album.artistNames || 'No artist',
+          tracks: Number(album.trackCount || album.track_count || 0),
+          image: resolveApiUrl(album.coverUrl || album.cover_url) || '/album.svg'
+        })),
+        recentMedia: mediaItems.slice(0, 5).map((item) => ({
+          id: item.id,
+          title: item.title,
+          artist: item.artist_names || item.artists?.map((artist) => artist.name).join(', ') || 'Unknown Artist',
+          status: item.status,
+          createdAt: item.updated_at || item.created_at
+        })),
+        trendingMedia: unwrapItems(trendingResult).map(toMediaCard)
+      });
+    } catch (err) {
+      setError(err.message || 'Could not load admin dashboard');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   if (loading) {
     return (
       <div style={{ textAlign: 'center', padding: '60px 20px' }}>
         <div className="admin-loading-spinner" style={{ margin: '0 auto', marginBottom: '16px' }} />
         <p style={{ color: 'var(--text-light)' }}>Loading dashboard...</p>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="admin-empty-state">
+        <div className="admin-empty-icon">!</div>
+        <h3 className="admin-empty-title">Dashboard load failed</h3>
+        <p className="admin-empty-description">{error}</p>
+        <button className="admin-btn admin-btn-primary" onClick={loadDashboard}>Refresh dashboard</button>
       </div>
     );
   }
@@ -148,9 +186,9 @@ function AdminDashboard() {
         </button>
         <button 
           className="admin-btn admin-btn-secondary"
-          onClick={() => navigate('/admin/ai-lyrics')}
+          onClick={loadDashboard}
         >
-          <span>✨</span> AI Jobs
+          <span>↻</span> Refresh dashboard
         </button>
       </div>
 
@@ -165,19 +203,16 @@ function AdminDashboard() {
           icon="🎵" 
           label="Total Media" 
           value={stats?.totalMedia || 0}
-          trend={{ increase: true, value: 12 }}
         />
         <StatCard 
           icon="🎤" 
           label="Total Artists" 
           value={stats?.totalArtists || 0}
-          trend={{ increase: true, value: 8 }}
         />
         <StatCard 
           icon="💿" 
           label="Total Albums" 
           value={stats?.totalAlbums || 0}
-          trend={{ increase: false, value: 3 }}
         />
         <StatCard 
           icon="📝" 

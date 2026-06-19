@@ -64,6 +64,11 @@ export async function getMediaLyrics(id) {
   return response.data.data.lyrics;
 }
 
+export async function getMediaTimedLyrics(id, params = {}) {
+  const response = await apiClient.get(`/api/media/${id}/lyrics/timed`, { params });
+  return response.data.data;
+}
+
 export async function getMediaSubtitles(id) {
   const response = await apiClient.get(`/api/media/${id}/subtitles`);
   return response.data.data.subtitles;

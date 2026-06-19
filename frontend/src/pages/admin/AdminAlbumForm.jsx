@@ -1,20 +1,23 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import AdminDatePicker from '../../components/admin/AdminDatePicker';
+import AdminSearchableSelect from '../../components/admin/AdminSearchableSelect';
 import '../../assets/css/admin.css';
+import {
+  createAdminAlbum,
+  getAdminAlbum,
+  listAdminArtists,
+  uploadAlbumCover,
+  unwrapItems,
+  updateAdminAlbum
+} from '../../services/adminApi';
 
 /**
  * AdminAlbumForm Component
  * Routes: /admin/albums/new, /admin/albums/:id/edit
  * Form tạo/sửa Album
  */
-const USE_MOCK = true;
-
-const MOCK_ALBUM_TYPES = ['Studio Album', 'EP', 'Compilation', 'Live Album', 'Remix Album'];
-const MOCK_ARTISTS = [
-  { id: '1', name: 'Luna Wave' },
-  { id: '2', name: 'Sunset Boulevard' },
-  { id: '3', name: 'Midnight Riders' },
-];
+const ALBUM_TYPES = ['SINGLE', 'EP', 'ALBUM', 'COMPILATION'];
 
 function AdminAlbumForm() {
   const { id } = useParams();
@@ -24,7 +27,7 @@ function AdminAlbumForm() {
   const [formData, setFormData] = useState({
     title: '',
     description: '',
-    albumType: 'Studio Album',
+    albumType: 'ALBUM',
     releaseDate: new Date().toISOString().split('T')[0],
     status: 'ACTIVE',
     coverUrl: '',
@@ -33,25 +36,34 @@ function AdminAlbumForm() {
 
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
+  const [artists, setArtists] = useState([]);
+  const [coverFile, setCoverFile] = useState(null);
 
   useEffect(() => {
-    if (isEdit && USE_MOCK) {
-      const timer = setTimeout(() => {
+    async function loadForm() {
+      setLoading(true);
+      try {
+        const artistResult = await listAdminArtists({ limit: 100, offset: 0 }).catch(() => ({ items: [] }));
+        setArtists(unwrapItems(artistResult));
+        if (!isEdit) return;
+        const album = await getAdminAlbum(id);
         setFormData({
-          title: 'Synthwave Dreams',
-          description: 'An electronic album showcasing modern synthwave music',
-          albumType: 'Studio Album',
-          releaseDate: '2025-03-15',
-          status: 'ACTIVE',
-          coverUrl: 'https://picsum.photos/200/200?random=20',
-          primaryArtist: '1',
+          title: album.title || '',
+          description: album.description || '',
+          albumType: album.albumType || album.album_type || 'ALBUM',
+          releaseDate: album.releaseDate ? String(album.releaseDate).slice(0, 10) : album.release_date ? String(album.release_date).slice(0, 10) : '',
+          status: album.status || 'ACTIVE',
+          coverUrl: album.coverUrl || album.cover_url || '',
+          primaryArtist: album.primary_artist_id ? String(album.primary_artist_id) : album.artists?.[0]?.id ? String(album.artists[0].id) : '',
         });
+      } catch (err) {
+        alert(err.message || 'Load album failed');
+      } finally {
         setLoading(false);
-      }, 500);
-      return () => clearTimeout(timer);
+      }
     }
-    setLoading(false);
-  }, [id]);
+    loadForm();
+  }, [id, isEdit]);
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -68,10 +80,30 @@ function AdminAlbumForm() {
     }
     
     setSaving(true);
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    
-    alert(`Album ${isEdit ? 'updated' : 'created'} successfully!`);
-    navigate('/admin/albums');
+    try {
+      const payload = {
+        title: formData.title.trim(),
+        description: formData.description || null,
+        albumType: formData.albumType,
+        releaseDate: formData.releaseDate || null,
+        status: formData.status,
+        coverUrl: formData.coverUrl || null,
+        artistIds: formData.primaryArtist ? [Number(formData.primaryArtist)] : []
+      };
+      const savedAlbum = isEdit
+        ? await updateAdminAlbum(id, payload)
+        : await createAdminAlbum(payload);
+      const albumId = savedAlbum?.id || id;
+      if (coverFile && albumId) {
+        await uploadAlbumCover(albumId, coverFile);
+      }
+      alert(`Album ${isEdit ? 'updated' : 'created'} successfully!`);
+      navigate('/admin/albums');
+    } catch (err) {
+      alert(err.message || `Album ${isEdit ? 'update' : 'create'} failed`);
+    } finally {
+      setSaving(false);
+    }
   };
 
   if (loading) {
@@ -133,35 +165,24 @@ function AdminAlbumForm() {
                 value={formData.albumType}
                 onChange={handleInputChange}
               >
-                {MOCK_ALBUM_TYPES.map(type => (
+                {ALBUM_TYPES.map(type => (
                   <option key={type} value={type}>{type}</option>
                 ))}
               </select>
             </div>
-            <div className="admin-form-group">
-              <label className="admin-form-label">Release Date</label>
-              <input
-                type="date"
-                name="releaseDate"
-                className="admin-form-input"
-                value={formData.releaseDate}
-                onChange={handleInputChange}
-              />
-            </div>
-            <div className="admin-form-group">
-              <label className="admin-form-label">Primary Artist</label>
-              <select
-                name="primaryArtist"
-                className="admin-form-select"
-                value={formData.primaryArtist}
-                onChange={handleInputChange}
-              >
-                <option value="">Select artist...</option>
-                {MOCK_ARTISTS.map(a => (
-                  <option key={a.id} value={a.id}>{a.name}</option>
-                ))}
-              </select>
-            </div>
+            <AdminDatePicker
+              label="Release Date"
+              name="releaseDate"
+              value={formData.releaseDate}
+              onChange={handleInputChange}
+            />
+            <AdminSearchableSelect
+              label="Primary Artist"
+              value={formData.primaryArtist}
+              options={artists.map((artist) => ({ value: artist.id, label: artist.name }))}
+              placeholder="Search artist..."
+              onChange={(value) => setFormData((prev) => ({ ...prev, primaryArtist: value }))}
+            />
           </div>
         </div>
 
@@ -178,9 +199,16 @@ function AdminAlbumForm() {
               value={formData.coverUrl}
               onChange={handleInputChange}
             />
-            {formData.coverUrl && (
+            <label className="admin-form-label" style={{ marginTop: '16px' }}>Upload Cover Image</label>
+            <input
+              type="file"
+              accept="image/*"
+              className="admin-form-input"
+              onChange={(event) => setCoverFile(event.target.files?.[0] || null)}
+            />
+            {(coverFile || formData.coverUrl) && (
               <img
-                src={formData.coverUrl}
+                src={coverFile ? URL.createObjectURL(coverFile) : formData.coverUrl}
                 alt="Cover Preview"
                 style={{
                   width: '150px',

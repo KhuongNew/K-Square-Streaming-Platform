@@ -20,6 +20,118 @@
   --status-queued: #f59e0b;
 }
 
+.toast-stack {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 4000;
+  display: grid;
+  gap: 10px;
+  width: min(360px, calc(100vw - 32px));
+}
+
+.toast-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 16px;
+  color: var(--text-white);
+  background: #1f1f1f;
+  border: 1px solid var(--border-color);
+  border-left: 4px solid var(--primary-pink);
+  border-radius: 8px;
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.35);
+}
+
+.toast-item--success { border-left-color: #21c078; }
+.toast-item--error { border-left-color: #ff4d4d; }
+.toast-item--warning { border-left-color: #ffc857; }
+.toast-item p { margin: 2px 0 0; color: var(--text-light); line-height: 1.4; }
+.toast-item button {
+  border: 0;
+  background: transparent;
+  color: var(--text-light);
+  cursor: pointer;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.admin-date-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 48px;
+  gap: 8px;
+}
+
+.admin-date-button {
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-card);
+  color: var(--text-white);
+  cursor: pointer;
+}
+
+.admin-searchable-select { position: relative; }
+.admin-selected-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--primary-pink);
+  border-radius: 8px;
+  background: rgba(238, 16, 176, 0.12);
+  color: var(--text-white);
+}
+
+.admin-selected-pill button {
+  border: 0;
+  background: transparent;
+  color: var(--primary-pink);
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.admin-select-results {
+  display: grid;
+  max-height: 190px;
+  overflow-y: auto;
+  margin-top: 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-card);
+}
+
+.admin-select-results button {
+  padding: 10px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--border-color);
+  background: transparent;
+  color: var(--text-white);
+  cursor: pointer;
+  text-align: left;
+}
+
+.admin-select-results button:hover,
+.admin-select-results button.active {
+  background: rgba(238, 16, 176, 0.16);
+}
+
+.admin-select-empty,
+.admin-file-summary {
+  padding: 12px;
+  color: var(--text-light);
+}
+
+.admin-file-summary {
+  margin-top: 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 13px;
+}
+
 /* ===== Global Admin Styles ===== */
 .admin-container {
   display: flex;

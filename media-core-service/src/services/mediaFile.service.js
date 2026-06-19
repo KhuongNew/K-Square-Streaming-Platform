@@ -172,8 +172,15 @@ async function uploadMediaFile(id, payload, file) {
       })
     });
 
+    const apiFile = toApiFile(created);
+    if (fileType === 'COVER_IMAGE') {
+      await mediaRepository.update(mediaId, {
+        coverUrl: `/api/media/files/${created.id}/download`
+      });
+    }
+
     console.info(`[storage] upload driver=${provider.driver} key=${objectKey}`);
-    return toApiFile(created);
+    return apiFile;
   } catch (error) {
     await fs.promises.unlink(file.path).catch(() => {});
     throw error;

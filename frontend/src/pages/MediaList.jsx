@@ -1,96 +1,94 @@
-import { useParams, useNavigate } from 'react-router-dom';
-import { useEffect, useState } from 'react';
-import usePlayerStore from '../store/usePlayerStore';
-import '../assets/css/home.css'; // Tái sử dụng lại CSS grid của trang chủ công thức chung
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 
-// Dữ liệu mô phỏng mở rộng (sau này khi gắn API, bạn có thể gọi từ services/mediaApi.js)
-const EXTENDED_DATA_MAP = {
-  'weekly-top': {
-    title: 'Bài Hát Top Tuần',
-    items: [
-      { id: 1, title: 'Whatever It Takes', artist: 'Imagine Dragons' },
-      { id: 2, title: 'Believer', artist: 'Imagine Dragons' },
-      { id: 3, title: 'Thunder', artist: 'Imagine Dragons' },
-      { id: 4, title: 'Demons', artist: 'Imagine Dragons' },
-      { id: 5, title: 'Radioactive', artist: 'Imagine Dragons' },
-      { id: 6, title: 'Natural', artist: 'Imagine Dragons' },
-      { id: 7, title: 'Enemy', artist: 'Imagine Dragons' },
-    ]
-  },
-  'new-releases': {
-    title: 'Bài Hát Phát Hành Mới',
-    items: [
-      { id: 11, title: 'New Song 1', artist: 'Artist Name' },
-      { id: 12, title: 'New Song 2', artist: 'Artist Name' },
-      { id: 13, title: 'New Song 3', artist: 'Artist Name' },
-      { id: 14, title: 'New Song 4', artist: 'Artist Name' },
-      { id: 15, title: 'New Song 5', artist: 'Artist Name' },
-    ]
-  },
-  'trending': {
-    title: 'Bài Hát Xu Hướng',
-    items: [
-      { id: 101, title: 'Blinding Lights', artist: 'The Weeknd' },
-      { id: 102, title: 'As It Was', artist: 'Harry Styles' },
-      { id: 103, title: 'Gravy', artist: 'Stray' },
-      { id: 104, title: 'Lights On Me', artist: 'Pattaya' },
-      { id: 105, title: 'Catch Us Night', artist: 'Boston' },
-      { id: 106, title: 'Water', artist: 'Stray' },
-    ]
-  },
-  'artists': {
-    title: 'Nghệ Sĩ Nổi Tiếng',
-    isArtist: true,
-    items: [
-      { id: 21, name: 'Eminem' },
-      { id: 22, name: 'The Weeknd' },
-      { id: 23, name: 'Adele' },
-      { id: 24, name: 'Lisa Der Key' },
-      { id: 25, name: 'Olivia' },
-      { id: 26, name: 'Dua Lipa' },
-    ]
-  },
-  'videos': {
-    title: 'Video Âm Nhạc',
-    items: [
-      { id: 31, title: 'GOSSIP', artist: 'Gossip' },
-      { id: 32, title: 'Shape Of You', artist: 'Shaper' },
-      { id: 33, title: 'Someone Like You', artist: 'Like You' },
-    ]
-  },
-  'albums': {
-    title: 'Album Hàng Đầu',
-    items: [
-      { id: 41, title: 'Album 1', artist: 'Artist Name' },
-      { id: 42, title: 'Imagine', artist: 'Imagine Dragons' },
-      { id: 43, title: 'Sunset Album', artist: 'Sunset' },
-      { id: 44, title: 'Dark Vibe', artist: 'Dark Vibes' },
-      { id: 45, title: 'Melody Bell', artist: 'Beauty' },
-    ]
-  }
+import MediaCard from '../components/MediaCard';
+import LoadingState from '../components/LoadingState';
+import ErrorState from '../components/ErrorState';
+import {
+  listPublicAlbums,
+  listPublicArtists,
+  listPublicMedia,
+  normalizeAlbum,
+  normalizeArtist,
+  normalizeMediaItem
+} from '../services/catalogApi';
+import { listPopularMedia, listTrendingMedia } from '../services/mediaApi';
+import '../assets/css/home.css';
+
+const CATEGORY_CONFIG = {
+  'weekly-top': { title: 'Bài Hát Top Tuần', kind: 'media', loader: 'popular' },
+  'new-releases': { title: 'Bài Hát Phát Hành Mới', kind: 'media', loader: 'new' },
+  trending: { title: 'Bài Hát Xu Hướng', kind: 'media', loader: 'trending' },
+  videos: { title: 'Video Âm Nhạc', kind: 'media', loader: 'videos' },
+  artists: { title: 'Nghệ Sĩ', kind: 'artists' },
+  albums: { title: 'Album', kind: 'albums' }
 };
 
 function MediaList() {
-  const { type } = useParams(); // Lấy loại danh sách từ URL động
+  const { type } = useParams();
   const navigate = useNavigate();
-  const playSong = usePlayerStore((state) => state.playSong);
-  const [categoryData, setCategoryData] = useState({ title: '', items: [], isArtist: false });
+  const config = useMemo(() => CATEGORY_CONFIG[type], [type]);
+
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  const load = useCallback(async () => {
+    if (!config) {
+      navigate('/not-found', { replace: true });
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+    try {
+      if (config.kind === 'artists') {
+        const result = await listPublicArtists({ limit: 48, offset: 0 });
+        setItems((result.items || []).map(normalizeArtist));
+        return;
+      }
+
+      if (config.kind === 'albums') {
+        const result = await listPublicAlbums({ limit: 48, offset: 0 });
+        setItems((result.items || []).map(normalizeAlbum));
+        return;
+      }
+
+      if (config.loader === 'popular') {
+        const result = await listPopularMedia({ limit: 48, mediaType: 'AUDIO' });
+        setItems((result.items || result.media || []).map(normalizeMediaItem));
+        return;
+      }
+
+      if (config.loader === 'trending') {
+        const result = await listTrendingMedia({ limit: 48, mediaType: 'AUDIO', window: '7d' });
+        setItems((result.items || result.media || []).map(normalizeMediaItem));
+        return;
+      }
+
+      const result = await listPublicMedia({
+        type: config.loader === 'videos' ? 'VIDEO' : 'AUDIO',
+        limit: 48,
+        offset: 0
+      });
+      setItems((result.items || []).map(normalizeMediaItem));
+    } catch (err) {
+      setError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [config, navigate]);
 
   useEffect(() => {
-    // Tìm kiếm dữ liệu tương ứng dựa trên type
-    if (EXTENDED_DATA_MAP[type]) {
-      setCategoryData(EXTENDED_DATA_MAP[type]);
-    } else {
-      // Nếu nhập sai type không tồn tại, tự động chuyển về trang NotFound
-      navigate('/not-found');
-    }
-  }, [type, navigate]);
+    load();
+  }, [load]);
+
+  if (!config) return null;
 
   return (
     <div className="media-list-page" style={{ padding: '40px 20px' }}>
-      {/* Nút quay lại tiện lợi */}
-      <button 
-        onClick={() => navigate(-1)} 
+      <button
+        onClick={() => navigate(-1)}
         style={{
           background: 'none',
           border: '1px solid var(--text-pink, #ff4081)',
@@ -102,46 +100,67 @@ function MediaList() {
           fontSize: '14px'
         }}
       >
-        ← Quay lại trang chủ
+        ← Quay lại
       </button>
 
-      {/* Tiêu đề mục chi tiết */}
       <div className="section-header" style={{ marginBottom: '30px' }}>
         <h2 className="section-title">
-          Danh Sách <span className="text-pink">{categoryData.title}</span>
+          Danh Sách <span className="text-pink">{config.title}</span>
         </h2>
       </div>
 
-      {/* Tái sử dụng grid layout từ trang chủ */}
-      <div className={categoryData.isArtist ? "artists-grid" : "music-grid"}>
-        {categoryData.items.map((item) => (
-          <div key={item.id} className={categoryData.isArtist ? "artist-card" : "music-card"}>
-            <div className={categoryData.isArtist ? "" : "music-card-image-wrapper"}>
+      {loading && <LoadingState label="Đang tải dữ liệu..." />}
+      {!loading && error && <ErrorState error={error} onRetry={load} />}
+      {!loading && !error && items.length === 0 && (
+        <div className="empty-state">Chưa có dữ liệu để hiển thị.</div>
+      )}
+
+      {!loading && !error && config.kind === 'media' && (
+        <div className="music-grid">
+          {items.map((item) => <MediaCard key={item.id} media={item} queue={items} />)}
+        </div>
+      )}
+
+      {!loading && !error && config.kind === 'artists' && (
+        <div className="artists-grid">
+          {items.map((artist) => (
+            <button key={artist.id} className="artist-card" onClick={() => navigate(`/artists/${artist.id}`)}>
               <img
-                src={`https://picsum.photos/300/300?random=${item.id}`}
-                alt={item.title || item.name}
-                className={categoryData.isArtist ? "artist-avatar" : "music-card-image"}
+                src={artist.avatarUrl}
+                alt={artist.name}
+                className="artist-avatar"
+                onError={(event) => {
+                  event.currentTarget.onerror = null;
+                  event.currentTarget.src = '/default_user_image.svg';
+                }}
               />
-              
-              {/* Nếu không phải là Nghệ Sĩ thì hiển thị nút phát bài nhạc */}
-              {!categoryData.isArtist && (
-                <button 
-                  className="play-hover-btn"
-                  onClick={() => playSong(item)}
-                  title={`Phát bài ${item.title}`}
-                >
-                  <img src="/Play.svg" alt="Play" />
-                </button>
-              )}
-            </div>
-            
-            <h3 className={categoryData.isArtist ? "artist-name" : "music-card-title"}>
-              {item.title || item.name}
-            </h3>
-            {item.artist && <p className="music-card-artist">{item.artist}</p>}
-          </div>
-        ))}
-      </div>
+              <h3 className="artist-name">{artist.name}</h3>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {!loading && !error && config.kind === 'albums' && (
+        <div className="music-grid">
+          {items.map((album) => (
+            <button key={album.id} className="music-card" onClick={() => navigate(`/albums/${album.id}`)}>
+              <div className="music-card-image-wrapper">
+                <img
+                  src={album.cover}
+                  alt={album.title}
+                  className="music-card-image"
+                  onError={(event) => {
+                    event.currentTarget.onerror = null;
+                    event.currentTarget.src = '/album.svg';
+                  }}
+                />
+              </div>
+              <h3 className="music-card-title">{album.title}</h3>
+              <p className="music-card-artist">{album.artists?.join(', ') || 'Unknown Artist'}</p>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

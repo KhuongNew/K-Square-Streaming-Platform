@@ -6,6 +6,7 @@ module.exports={
   artistMedia:handler((r)=>service.getArtistMedia(r.params.artistId)),artistAlbums:handler((r)=>service.getArtistAlbums(r.params.artistId,r.query)),
   listAlbums:handler((r)=>service.listAlbums(r.query)),getAlbum:handler((r)=>service.getAlbum(r.params.albumId)),
   albumTracks:handler((r)=>service.getAlbumTracks(r.params.albumId)),
+  adminAlbumTracks:handler((r)=>service.getAdminAlbumTracks(r.params.albumId)),
   popularArtists:handler((r)=>service.popularArtists(r.query)),
   popularAlbums:handler((r)=>service.popularAlbums(r.query)),
   createArtist:handler((r)=>service.createArtist(r.body),201),updateArtist:handler((r)=>service.updateArtist(r.params.artistId,r.body)),

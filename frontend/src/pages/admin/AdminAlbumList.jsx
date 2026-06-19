@@ -1,47 +1,46 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import '../../assets/css/admin.css';
+import { deleteAdminAlbum, listAdminAlbums, unwrapItems } from '../../services/adminApi';
+import { resolveApiUrl } from '../../services/apiClient';
 /**
  * AdminAlbumList Component
  * Route: /admin/albums
  * Quản lý danh sách album
  */
-const USE_MOCK = true;
-
-const MOCK_ALBUMS = Array.from({ length: 12 }, (_, i) => ({
-  id: `ALBUM-${String(i + 1).padStart(4, '0')}`,
-  title: [
-    'Synthwave Dreams', 'Sunset Paradise', 'Neon City', 'Digital Horizon',
-    'Electric Nights', 'Cosmic Journey', 'Ocean Waves', 'Mountain Echo',
-    'Desert Wind', 'Forest Dreams', 'Urban Lights', 'Starlight'
-  ][i % 12],
-  artist: [
-    'Luna Wave', 'Sunset Boulevard', 'Midnight Riders', 'The Noise Division',
-    'Astral Drift', 'Glass Hearts'
-  ][i % 6],
-  releaseDate: `2025-0${(i % 6) + 1}-${(i % 28) + 1}`,
-  trackCount: Math.floor(Math.random() * 20) + 5,
-  status: ['ACTIVE', 'INACTIVE'][Math.floor(Math.random() * 2)],
-  image: `https://picsum.photos/60/60?random=${i + 200}`,
-}));
-
 function AdminAlbumList() {
   const navigate = useNavigate();
   const [albums, setAlbums] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [searchTerm, setSearchTerm] = useState('');
   const itemsPerPage = 10;
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      if (USE_MOCK) {
-        setAlbums(MOCK_ALBUMS);
-      }
-      setLoading(false);
-    }, 500);
-    return () => clearTimeout(timer);
+    loadAlbums();
   }, []);
+
+  const loadAlbums = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await listAdminAlbums({ limit: 100, offset: 0 });
+      setAlbums(unwrapItems(result).map((album) => ({
+        id: album.id,
+        title: album.title,
+        artist: album.artists?.map((artist) => artist.name).join(', ') || album.artistNames || 'No artist',
+        releaseDate: album.releaseDate || album.release_date,
+        trackCount: Number(album.trackCount || album.track_count || 0),
+        status: album.status || 'ACTIVE',
+        image: resolveApiUrl(album.coverUrl || album.cover_url) || '/album.svg',
+      })));
+    } catch (err) {
+      setError(err.message || 'Could not load albums');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   // Filter
   let filtered = albums;
@@ -49,7 +48,7 @@ function AdminAlbumList() {
     filtered = albums.filter(a =>
       a.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
       a.artist.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      a.id.toLowerCase().includes(searchTerm.toLowerCase())
+      String(a.id).toLowerCase().includes(searchTerm.toLowerCase())
     );
   }
 
@@ -59,9 +58,14 @@ function AdminAlbumList() {
     currentPage * itemsPerPage
   );
 
-  const handleDelete = (id) => {
+  const handleDelete = async (id) => {
     if (confirm('Delete this album? Media tracks will not be deleted.')) {
-      setAlbums(albums.filter(a => a.id !== id));
+      try {
+        await deleteAdminAlbum(id);
+        setAlbums(albums.filter(a => a.id !== id));
+      } catch (err) {
+        alert(err.message || 'Delete album failed');
+      }
     }
   };
 
@@ -70,6 +74,17 @@ function AdminAlbumList() {
       <div style={{ textAlign: 'center', padding: '60px 20px' }}>
         <div className="admin-loading-spinner" style={{ margin: '0 auto', marginBottom: '16px' }} />
         <p style={{ color: 'var(--text-light)' }}>Loading albums...</p>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="admin-empty-state">
+        <div className="admin-empty-icon">!</div>
+        <h3 className="admin-empty-title">Albums load failed</h3>
+        <p className="admin-empty-description">{error}</p>
+        <button className="admin-btn admin-btn-primary" onClick={loadAlbums}>Retry</button>
       </div>
     );
   }
@@ -144,7 +159,7 @@ function AdminAlbumList() {
                     </td>
                     <td>{album.artist}</td>
                     <td style={{ fontSize: '12px', color: 'var(--text-light)' }}>
-                      {new Date(album.releaseDate).toLocaleDateString()}
+                      {album.releaseDate ? new Date(album.releaseDate).toLocaleDateString() : '—'}
                     </td>
                     <td style={{ textAlign: 'center' }}>{album.trackCount}</td>
                     <td>

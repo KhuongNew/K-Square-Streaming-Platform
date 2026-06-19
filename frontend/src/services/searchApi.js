@@ -1,10 +1,11 @@
 import apiClient from './apiClient';
 
-export async function searchMedia({ q, type = 'MEDIA', limit = 20, offset = 0 } = {}) {
+export async function searchMedia({ q, type, types = 'MEDIA,ARTIST,ALBUM', limit = 20, offset = 0 } = {}) {
   const response = await apiClient.get('/api/search', {
     params: {
       q: q || undefined,
-      type,
+      type: type || undefined,
+      types: type ? undefined : types,
       limit,
       offset
     }

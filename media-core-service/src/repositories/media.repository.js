@@ -6,6 +6,18 @@ const mediaColumns = `
   created_by_user_id, play_count, last_played_at, created_at, updated_at
 `;
 
+const mediaSelect = `
+  ${mediaColumns},
+  (SELECT GROUP_CONCAT(ar.name ORDER BY ma.display_order, ar.name SEPARATOR ', ')
+   FROM media_artists ma
+   JOIN artists ar ON ar.id = ma.artist_id
+   WHERE ma.media_item_id = media_items.id) AS artist_names,
+  (SELECT GROUP_CONCAT(g.name ORDER BY g.name SEPARATOR ', ')
+   FROM media_genres mg
+   JOIN genres g ON g.id = mg.genre_id
+   WHERE mg.media_item_id = media_items.id) AS genre_names
+`;
+
 async function list({ type, q, limit, offset }) {
   const conditions = ["status = 'ACTIVE'", "visibility = 'PUBLIC'"];
   const parameters = [];
@@ -22,7 +34,7 @@ async function list({ type, q, limit, offset }) {
   }
 
   const [rows] = await pool.execute(
-    `SELECT ${mediaColumns}
+    `SELECT ${mediaSelect}
      FROM media_items
      WHERE ${conditions.join(' AND ')}
      ORDER BY created_at DESC
@@ -34,7 +46,7 @@ async function list({ type, q, limit, offset }) {
 
 async function findById(id) {
   const [rows] = await pool.execute(
-    `SELECT ${mediaColumns} FROM media_items WHERE id = ? LIMIT 1`,
+    `SELECT ${mediaSelect} FROM media_items WHERE id = ? LIMIT 1`,
     [id]
   );
   return rows[0] || null;
@@ -42,7 +54,7 @@ async function findById(id) {
 
 async function findPublicById(id) {
   const [rows] = await pool.execute(
-    `SELECT ${mediaColumns}
+    `SELECT ${mediaSelect}
      FROM media_items
      WHERE id = ? AND status = 'ACTIVE' AND visibility = 'PUBLIC'
      LIMIT 1`,
@@ -53,7 +65,7 @@ async function findPublicById(id) {
 
 async function findBySlug(slug) {
   const [rows] = await pool.execute(
-    `SELECT ${mediaColumns} FROM media_items WHERE slug = ? LIMIT 1`,
+    `SELECT ${mediaSelect} FROM media_items WHERE slug = ? LIMIT 1`,
     [slug]
   );
   return rows[0] || null;

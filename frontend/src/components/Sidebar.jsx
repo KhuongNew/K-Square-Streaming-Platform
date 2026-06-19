@@ -1,7 +1,9 @@
-import { NavLink } from 'react-router-dom';
+import { NavLink, useNavigate } from 'react-router-dom';
 import useAuthStore from '../store/authStore';
+import { performLogout } from '../utils/logout';
 
 function Sidebar() {
+  const navigate = useNavigate();
   // Lấy thông tin user đăng nhập thực tế từ authStore hệ thống để xử lý logic ẩn/hiện
   const user = useAuthStore((state) => state.user);
 
@@ -58,9 +60,9 @@ function Sidebar() {
         </a>
         {/* Nút đăng xuất (logout) chỉ xuất hiện khi user đã đăng nhập */}
         {user && (
-          <a href="#" className="sidebar-nav-item logout">
+          <button type="button" className="sidebar-nav-item logout" onClick={() => performLogout(navigate)}>
             <img src="/logout.svg" alt="" className="sidebar-icon" /> Đăng xuất
-          </a>
+          </button>
         )}
       </nav>
     </aside>

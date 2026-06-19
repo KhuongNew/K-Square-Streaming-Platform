@@ -2,10 +2,22 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import useAuthStore from '../store/authStore';
 import usePlayerStore from '../store/usePlayerStore';
-import '../assets/css/Artist.css'; 
+import {
+  getPublicArtist,
+  getPublicArtistAlbums,
+  getPublicArtistMedia,
+  normalizeAlbum,
+  normalizeArtist,
+  normalizeMediaItem
+} from '../services/catalogApi';
+import {
+  favoriteMedia,
+  unfavoriteMedia
+} from '../services/userLibraryApi';
+import '../assets/css/artist.css'; 
 import '../assets/css/album.css'; // Import thêm album.css để dùng chung cấu trúc table
 
-const USE_MOCK = true;
+const USE_MOCK = false;
 
 const MOCK_ARTIST_DETAIL = {
   1: {
@@ -45,23 +57,16 @@ function useArtistDetail(artistId) {
         if (!found) throw new Error('Nghệ sĩ không tồn tại');
         setData(found);
       } else {
-        const headers = { Authorization: `Bearer ${localStorage.getItem('token') ?? ''}` };
-        const [artistRes, mediaRes, albumsRes] = await Promise.all([
-          fetch(`/api/media/artists/${artistId}`, { headers }),
-          fetch(`/api/media/artists/${artistId}/media?limit=10`, { headers }),
-          fetch(`/api/media/artists/${artistId}/albums?limit=10`, { headers })
+        const [artistJson, mediaJson, albumsJson] = await Promise.all([
+          getPublicArtist(artistId),
+          getPublicArtistMedia(artistId, { limit: 10 }).catch(() => []),
+          getPublicArtistAlbums(artistId, { limit: 10 }).catch(() => [])
         ]);
 
-        if (!artistRes.ok) throw new Error(`HTTP ${artistRes.status}`);
-
-        const artistJson = await artistRes.json();
-        const mediaJson = mediaRes.ok ? await mediaRes.json() : [];
-        const albumsJson = albumsRes.ok ? await albumsRes.json() : [];
-
         setData({
-          artist: Array.isArray(artistJson) ? artistJson[0] : artistJson,
-          media: Array.isArray(mediaJson) ? mediaJson : (mediaJson.data ?? []),
-          albums: Array.isArray(albumsJson) ? albumsJson : (albumsJson.data ?? [])
+          artist: normalizeArtist(artistJson),
+          media: (Array.isArray(mediaJson) ? mediaJson : []).map(normalizeMediaItem),
+          albums: (Array.isArray(albumsJson) ? albumsJson : []).map(normalizeAlbum)
         });
       }
     } catch (e) {
@@ -122,13 +127,27 @@ function MediaRow({ track, index }) {
     if (isCurrentTrack) {
       setPlaying(!isPlaying);
     } else {
-      playSong(track);
+      playSong(track, media);
     }
   };
 
-  const handleAction = (e, action) => {
+  const handleAction = async (e, action) => {
     e.stopPropagation();
-    if (action === 'fav') setIsFav(!isFav);
+    if (action === 'fav') {
+      if (!user) {
+        navigate('/login');
+        return;
+      }
+      const next = !isFav;
+      setIsFav(next);
+      try {
+        if (next) await favoriteMedia(track.id);
+        else await unfavoriteMedia(track.id);
+      } catch (error) {
+        setIsFav(!next);
+        alert(error.message || 'Không cập nhật được yêu thích');
+      }
+    }
     if (action === 'detail') navigate(`/media/${track.id}`);
   };
 
@@ -144,7 +163,7 @@ function MediaRow({ track, index }) {
       <td className="ad-track-title-cell">
         <div className="trending-image-wrapper">
           <img
-            src={track.image || `https://picsum.photos/50/50?random=${track.id}`}
+            src={track.image || '/album.svg'}
             alt={track.title}
             className="trending-artist-img"
           />
@@ -193,7 +212,7 @@ export default function ArtistDetail() {
       navigate('/plans');
       return;
     }
-    playSong(firstAudio);
+    playSong(firstAudio, audioList);
   };
 
   if (loading) {
@@ -238,7 +257,15 @@ export default function ArtistDetail() {
       }}>
         <div className="art-header__overlay" />
         <div className="art-header__content">
-          <img src={artist.avatarUrl} alt={artist.name} className="art-header__avatar" />
+          <img
+            src={artist.avatarUrl}
+            alt={artist.name}
+            className="art-header__avatar"
+            onError={(event) => {
+              event.currentTarget.onerror = null;
+              event.currentTarget.src = '/default_user_image.svg';
+            }}
+          />
 
           <div className="art-header__meta">
             <h1 className="art-header__title">{artist.name}</h1>
@@ -257,7 +284,7 @@ export default function ArtistDetail() {
         <div className="art-section ad-track-list-section" id="media" style={{ padding: '40px var(--art-padding, 40px)' }}>
           <div className="art-section-header">
             <h2 className="art-section-title">Bài hát phổ biến</h2>
-            <button className="art-btn art-btn--outline" onClick={() => navigate(`/search?artist=${artist.id}`)}>
+            <button className="art-btn art-btn--outline" onClick={() => navigate(`/search?q=${encodeURIComponent(artist.name)}`)}>
               Xem tất cả Media
             </button>
           </div>
@@ -287,7 +314,15 @@ export default function ArtistDetail() {
           <div className="art-grid-albums">
             {albums.map((album) => (
               <div key={album.id} className="art-mini-album-card" onClick={() => navigate(`/albums/${album.id}`)}>
-                <img src={album.cover} alt={album.title} className="art-mini-album-cover" />
+                <img
+                  src={album.cover}
+                  alt={album.title}
+                  className="art-mini-album-cover"
+                  onError={(event) => {
+                    event.currentTarget.onerror = null;
+                    event.currentTarget.src = '/album.svg';
+                  }}
+                />
                 <h4 className="art-mini-album-title">{album.title}</h4>
                 <p className="art-mini-album-meta">{new Date(album.releaseDate).getFullYear()} • {album.trackCount} bài</p>
                 <button className="art-btn art-btn--outline" style={{width: '100%', marginTop: '8px'}}>Xem Album</button>
@@ -303,7 +338,7 @@ export default function ArtistDetail() {
           <div className="art-grid-videos">
             {videoList.map((video) => (
               <div key={video.id} className="art-video-card" onClick={() => navigate(`/media/${video.id}`)}>
-                <img src={video.thumbnail} alt={video.title} className="art-video-thumbnail" />
+                <img src={video.thumbnail || video.image} alt={video.title} className="art-video-thumbnail" />
                 <div className="art-video-info">
                   <h4 className="art-video-title">{video.title}</h4>
                 </div>

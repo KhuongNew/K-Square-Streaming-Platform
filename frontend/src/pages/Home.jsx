@@ -21,7 +21,7 @@ const EMPTY_HOME_DATA = {
   albums: []
 };
 
-const getPlaceholderImage = (seed) => `https://picsum.photos/300/300?random=${seed}`;
+const getPlaceholderImage = () => '/album.svg';
 
 function artistLabel(item) {
   if (Array.isArray(item.artists) && item.artists.length) {
@@ -141,7 +141,11 @@ function MusicGrid({ title, songs, showViewAll = true }) {
       </div>
       <div className="music-grid">
         {songs.map((song) => (
-          <MediaCard key={song.id} media={song.rawItem || song} />
+          <MediaCard
+            key={song.id}
+            media={song.rawItem || song}
+            queue={songs.map((item) => item.rawItem || item)}
+          />
         ))}
       </div>
       {showViewAll && (
@@ -177,7 +181,7 @@ function TrendingSection({ trendingRef, songs }) {
     if (currentSong?.id === targetItem.id) {
       setPlaying(!isPlaying);
     } else {
-      playSong(targetItem);
+      playSong(targetItem, songs.map((item) => item.rawItem || item));
     }
   };
 

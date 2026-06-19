@@ -128,14 +128,6 @@ function AdminSidebar() {
             <div className="admin-nav-section-label">Tools</div>
             <div className="admin-nav-list">
               <Link
-                to="/admin/upload"
-                className={`admin-nav-link ${isActive('/admin/upload') ? 'active' : ''}`}
-                onClick={handleNavClick}
-              >
-                <span className="admin-nav-icon">☁️</span>
-                <span>Upload Media</span>
-              </Link>
-              <Link
                 to="/admin/ai-lyrics"
                 className={`admin-nav-link ${isActive('/admin/ai-lyrics') ? 'active' : ''}`}
                 onClick={handleNavClick}

@@ -34,7 +34,8 @@ const useSearchStore = create((set, get) => ({
     try {
       const result = await searchMedia({
         q: query,
-        type: options.type || 'MEDIA',
+        type: options.type,
+        types: options.types || 'MEDIA,ARTIST,ALBUM',
         limit: options.limit || 20,
         offset: options.offset || 0
       });

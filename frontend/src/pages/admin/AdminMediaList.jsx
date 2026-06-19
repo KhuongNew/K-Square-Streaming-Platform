@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import '../../assets/css/admin.css';
+import { deleteAdminMedia, listAdminMedia, unwrapItems } from '../../services/adminApi';
+import { resolveApiUrl } from '../../services/apiClient';
 /**
  * AdminMediaList Component
  * Route: /admin/media
@@ -10,25 +12,6 @@ import '../../assets/css/admin.css';
  * - Hiển thị bảng với: Thumbnail, Title, Artist, Genre, Access Mode, Actions
  * - Nút Edit, Delete, Search icon cho từng media
  */
-const USE_MOCK = true;
-
-const MOCK_MEDIA = Array.from({ length: 42 }, (_, i) => ({
-  id: `MEDIA-${String(i + 1).padStart(5, '0')}`,
-  title: [
-    'Neon Dreams', 'Golden Hour', 'Fading Echoes', 'Lost in the Static',
-    'Infinite Skies', 'Broken Mirrors', 'Echoes in the Night', 'Digital Sunset'
-  ][i % 8],
-  artist: [
-    'Luna Wave', 'Sunset Boulevard', 'Midnight Riders', 'The Noise Division',
-    'Astral Drift', 'Glass Hearts', 'Electric Dreams', 'Cosmic Whispers'
-  ][i % 8],
-  genre: ['Synthwave', 'Pop', 'Alternative Rock', 'Electronic', 'Ambient', 'Indie Pop', 'House', 'Electronic'][i % 8],
-  duration: `${3 + (i % 4)}:${30 + (i * 7) % 30}`,
-  status: ['DRAFT', 'PROCESSING', 'ACTIVE', 'DISABLED'][i % 4],
-  accessLevel: i % 3 === 0 ? 'Premium' : 'Free',
-  image: `https://picsum.photos/40/40?random=${i}`,
-}));
-
 function AdminMediaList() {
   const navigate = useNavigate();
   const [media, setMedia] = useState([]);
@@ -36,19 +19,38 @@ function AdminMediaList() {
   const [activeTab, setActiveTab] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
 
   useEffect(() => {
-    // Simulate loading
-    const timer = setTimeout(() => {
-      if (USE_MOCK) {
-        setMedia(MOCK_MEDIA);
-      }
-      setLoading(false);
-    }, 500);
-    return () => clearTimeout(timer);
+    loadMedia();
   }, []);
+
+  const loadMedia = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await listAdminMedia({ limit: 100, offset: 0 });
+      const items = unwrapItems(result).filter((item) => item.status !== 'DELETED').map((item) => ({
+        id: item.id,
+        title: item.title,
+        artist: item.artist_names || item.artists?.map((artist) => artist.name).join(', ') || 'Unknown Artist',
+        genre: item.genre_names || item.genres?.map((genre) => genre.name).join(', ') || 'General',
+        duration: item.duration_seconds ? `${Math.floor(Number(item.duration_seconds) / 60)}:${String(Math.floor(Number(item.duration_seconds) % 60)).padStart(2, '0')}` : '—',
+        status: item.status,
+        visibility: item.visibility,
+        mediaType: item.media_type,
+        accessLevel: item.access_tier === 'PREMIUM' ? 'Premium' : 'Free',
+        image: resolveApiUrl(item.cover_url) || '/album.svg'
+      }));
+      setMedia(items);
+    } catch (err) {
+      setError(err.message || 'Could not load media');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
     // Filter media based on active tab and search term
@@ -69,7 +71,7 @@ function AdminMediaList() {
         m.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
         m.artist.toLowerCase().includes(searchTerm.toLowerCase()) ||
         m.genre.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        m.id.toLowerCase().includes(searchTerm.toLowerCase())
+        String(m.id).toLowerCase().includes(searchTerm.toLowerCase())
       );
     }
 
@@ -84,9 +86,19 @@ function AdminMediaList() {
     currentPage * itemsPerPage
   );
 
-  const handleDelete = (id) => {
+  const handleDelete = async (id) => {
     if (confirm(`Are you sure you want to delete this media? This action cannot be undone.`)) {
-      setMedia(media.filter(m => m.id !== id));
+      try {
+        await deleteAdminMedia(id);
+        setMedia((items) => items.filter(m => m.id !== id));
+      } catch (err) {
+        if (err.code === 'MEDIA_NOT_FOUND' || err.status === 404) {
+          setMedia((items) => items.filter(m => m.id !== id));
+          alert('Media was already deleted. The list has been refreshed.');
+          return;
+        }
+        alert(err.message || 'Delete failed');
+      }
     }
   };
 
@@ -95,6 +107,17 @@ function AdminMediaList() {
       <div style={{ textAlign: 'center', padding: '60px 20px' }}>
         <div className="admin-loading-spinner" style={{ margin: '0 auto', marginBottom: '16px' }} />
         <p style={{ color: 'var(--text-light)' }}>Loading media library...</p>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="admin-empty-state">
+        <div className="admin-empty-icon">!</div>
+        <h3 className="admin-empty-title">Media load failed</h3>
+        <p className="admin-empty-description">{error}</p>
+        <button className="admin-btn admin-btn-primary" onClick={loadMedia}>Retry</button>
       </div>
     );
   }

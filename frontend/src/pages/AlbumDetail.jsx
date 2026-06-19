@@ -2,12 +2,23 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import useAuthStore from '../store/authStore';
 import usePlayerStore from '../store/usePlayerStore';
+import {
+  getPublicAlbum,
+  getPublicAlbumTracks,
+  normalizeAlbum,
+  normalizeMediaItem
+} from '../services/catalogApi';
+import {
+  addMediaToDefaultPlaylist,
+  favoriteMedia,
+  unfavoriteMedia
+} from '../services/userLibraryApi';
 import '../assets/css/album.css';
 
 // ─────────────────────────────────────────────
 // ⚙️  ĐẶT true → dùng mock, false → gọi API thật
 // ─────────────────────────────────────────────
-const USE_MOCK = true;
+const USE_MOCK = false;
 
 // ─────────────────────────────────────────────
 // MOCK DATA (từ AlbumList)
@@ -82,23 +93,17 @@ function useAlbumDetail(albumId) {
         if (!found) throw new Error('Album not found');
         setAlbum(found);
       } else {
-        const res = await fetch(`/api/media/albums/${albumId}`, {
-          headers: { Authorization: `Bearer ${localStorage.getItem('token') ?? ''}` },
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = await res.json();
-        const album = Array.isArray(json) ? json[0] : json;
+        const [albumData, trackData] = await Promise.all([
+          getPublicAlbum(albumId),
+          getPublicAlbumTracks(albumId).catch(() => [])
+        ]);
+        const album = normalizeAlbum(albumData);
 
         // Fetch tracks nếu chưa có
-        if (!album.tracks || album.tracks.length === 0) {
-          const tracksRes = await fetch(`/api/media/albums/${albumId}/tracks`, {
-            headers: { Authorization: `Bearer ${localStorage.getItem('token') ?? ''}` },
-          });
-          if (tracksRes.ok) {
-            const tracksJson = await tracksRes.json();
-            album.tracks = Array.isArray(tracksJson) ? tracksJson : tracksJson.data ?? [];
-          }
-        }
+        album.tracks = (Array.isArray(trackData) ? trackData : []).map((track, index) => ({
+          ...normalizeMediaItem(track),
+          trackNumber: track.trackNumber || track.track_number || index + 1
+        }));
         setAlbum(album);
       }
     } catch (e) {
@@ -166,23 +171,46 @@ function TrackRow({ track, album, index }) {
     if (isCurrentTrack) {
       setPlaying(!isPlaying);
     } else {
-      playSong({ ...track, albumId: album.id });
+      playSong({ ...track, albumId: album.id }, album.tracks.map((item) => ({ ...item, albumId: album.id })));
     }
   };
 
-  const handleFav = (e) => {
+  const handleFav = async (e) => {
     e.stopPropagation();
-    setIsFav(!isFav);
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+    const next = !isFav;
+    setIsFav(next);
+    try {
+      if (next) await favoriteMedia(track.id);
+      else await unfavoriteMedia(track.id);
+    } catch (error) {
+      setIsFav(!next);
+      alert(error.message || 'Không cập nhật được yêu thích');
+    }
   };
 
-  const handleAddPlaylist = (e) => {
+  const handleAddPlaylist = async (e) => {
     e.stopPropagation();
-    alert(`Thêm "${track.title}" vào danh sách phát`);
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+    try {
+      await addMediaToDefaultPlaylist(track.id);
+      alert(`Đã thêm "${track.title}" vào playlist.`);
+    } catch (error) {
+      alert(error.message || 'Không thêm được vào playlist');
+    }
   };
 
   const handleViewArtist = (e) => {
     e.stopPropagation();
-    navigate(`/artists/${encodeURIComponent(track.artist)}`);
+    const artistId = track.artists?.[0]?.id || track.artist_id || track.artistId;
+    if (artistId) navigate(`/artists/${artistId}`);
+    else navigate(`/search?q=${encodeURIComponent(track.artist || '')}`);
   };
 
   const formatDuration = (seconds) => {
@@ -264,7 +292,7 @@ export default function AlbumDetail() {
       navigate('/plans');
       return;
     }
-    playSong({ ...track, albumId: album.id });
+    playSong({ ...track, albumId: album.id }, album.tracks.map((item) => ({ ...item, albumId: album.id })));
   };
 
   const formatDate = (dateStr) => {
@@ -318,7 +346,15 @@ export default function AlbumDetail() {
       }}>
         <div className="ad-header__overlay" />
         <div className="ad-header__content">
-          <img src={album.cover} alt={album.title} className="ad-header__cover" />
+          <img
+            src={album.cover}
+            alt={album.title}
+            className="ad-header__cover"
+            onError={(event) => {
+              event.currentTarget.onerror = null;
+              event.currentTarget.src = '/album.svg';
+            }}
+          />
 
           <div className="ad-header__meta">
             <span className={`ad-badge ad-badge--${album.type.toLowerCase()}`}>

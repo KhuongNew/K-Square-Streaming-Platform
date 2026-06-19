@@ -1,5 +1,12 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
+import useAuthStore from '../store/authStore';
 import usePlayerStore from '../store/usePlayerStore';
+import {
+  addMediaToDefaultPlaylist,
+  favoriteMedia,
+  unfavoriteMedia
+} from '../services/userLibraryApi';
 import '../assets/css/MusicPlayer.css';
 
 /**
@@ -13,7 +20,21 @@ import '../assets/css/MusicPlayer.css';
  *  - Khi src thay đổi (bài mới), MediaSource instance cũ bị huỷ và tạo mới.
  */
 function MusicPlayer() {
-  const { currentSong, isPlaying, setPlaying } = usePlayerStore();
+  const navigate = useNavigate();
+  const user = useAuthStore((state) => state.user);
+  const {
+    currentSong,
+    currentIndex,
+    isPlaying,
+    playNext,
+    playPrevious,
+    queue,
+    repeatMode,
+    setPlaying,
+    shuffle,
+    toggleRepeatMode,
+    toggleShuffle
+  } = usePlayerStore();
 
   const audioRef        = useRef(null);
   const mediaSourceRef  = useRef(null);   // MediaSource instance hiện tại
@@ -130,9 +151,12 @@ function MusicPlayer() {
   useEffect(() => {
     if (!currentSong?.src || !audioRef.current) return;
     rangeSupported.current = null; // reset mỗi bài mới
+    const initialDuration = Number(currentSong.duration_seconds || currentSong.duration || 0);
+    rangeSupported.current = false;
     setCurrentTime(0);
-    setDuration(0);
-    initMediaSource(audioRef.current, currentSong.src);
+    setDuration(Number.isFinite(initialDuration) ? initialDuration : 0);
+    teardown();
+    useFallbackSrc(audioRef.current, currentSong.src);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentSong?.src]);
 
@@ -160,9 +184,54 @@ function MusicPlayer() {
     return `${m}:${s < 10 ? '0' : ''}${s}`;
   };
 
-  const handleTimeUpdate  = () => setCurrentTime(audioRef.current.currentTime);
-  const handleLoadedMeta  = () => setDuration(audioRef.current.duration);
+  const handleTimeUpdate  = () => setCurrentTime(audioRef.current.currentTime || 0);
+  const handleLoadedMeta  = () => {
+    const nextDuration = audioRef.current.duration;
+    if (Number.isFinite(nextDuration) && nextDuration > 0) setDuration(nextDuration);
+  };
   const handleCanPlay     = () => { if (isPlaying) audioRef.current.play().catch(() => setPlaying(false)); };
+  const hasNext = queue.length > 1 && (shuffle || repeatMode === 'all' || currentIndex < queue.length - 1);
+  const hasPrevious = queue.length > 1 && currentIndex > 0;
+
+  const handleEnded = () => {
+    if (repeatMode === 'one' && audioRef.current) {
+      audioRef.current.currentTime = 0;
+      setCurrentTime(0);
+      setPlaying(true);
+      audioRef.current.play().catch(() => setPlaying(false));
+      return;
+    }
+    playNext({ fromEnded: true });
+  };
+
+  const handleFavorite = async () => {
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+    const next = !isHearted;
+    setIsHearted(next);
+    try {
+      if (next) await favoriteMedia(currentSong.id);
+      else await unfavoriteMedia(currentSong.id);
+    } catch (error) {
+      setIsHearted(!next);
+      alert(error.message || 'Không cập nhật được yêu thích');
+    }
+  };
+
+  const handleAddToPlaylist = async () => {
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+    try {
+      await addMediaToDefaultPlaylist(currentSong.id);
+      alert(`Đã thêm "${currentSong.title}" vào playlist.`);
+    } catch (error) {
+      alert(error.message || 'Không thêm được vào playlist');
+    }
+  };
 
   /**
    * handleProgressChange — seek có Range
@@ -239,7 +308,7 @@ function MusicPlayer() {
     }
   };
 
-  const songImage       = currentSong.image || `https://picsum.photos/300/300?random=${currentSong.id}`;
+  const songImage       = currentSong.image || '/album.svg';
   const progressPercent = duration ? (currentTime / duration) * 100 : 0;
 
   return (
@@ -248,22 +317,28 @@ function MusicPlayer() {
         ref={audioRef}
         onTimeUpdate={handleTimeUpdate}
         onLoadedMetadata={handleLoadedMeta}
+        onDurationChange={handleLoadedMeta}
         onCanPlay={handleCanPlay}
-        onEnded={() => setPlaying(false)}
+        onEnded={handleEnded}
       />
 
       {/* 1. CỤM BÊN TRÁI */}
       <div className="player-left">
-        <img src={songImage} alt={currentSong.title} className="player-song-cover" />
+        <img
+          src={songImage}
+          alt={currentSong.title}
+          className="player-song-cover"
+          onError={(event) => { event.currentTarget.src = '/album.svg'; }}
+        />
         <div className="player-song-details">
           <h4 className="player-song-title">{currentSong.title}</h4>
           <p className="player-song-artist">{currentSong.artist}</p>
         </div>
         <div className="player-song-actions-vertical">
-          <button className="player-action-btn" onClick={() => setIsHearted(!isHearted)}>
+          <button className="player-action-btn" onClick={handleFavorite}>
             <img src={isHearted ? '/hearted.svg' : '/heart.svg'} alt="Like" />
           </button>
-          <button className="player-action-btn">
+          <button className="player-action-btn" onClick={handleAddToPlaylist}>
             <img src="/AddtoPlaylist.svg" alt="Add to playlist" />
           </button>
         </div>
@@ -272,13 +347,40 @@ function MusicPlayer() {
       {/* 2. CỤM GIỮA */}
       <div className="player-center">
         <div className="player-controls">
-          <button className="control-btn"><img src="/Shuffle.svg"  alt="Shuffle" /></button>
-          <button className="control-btn"><img src="/SkipBack.svg" alt="Back"    /></button>
+          <button
+            className={`control-btn ${shuffle ? 'active' : ''}`}
+            onClick={toggleShuffle}
+            title={shuffle ? 'Tắt phát ngẫu nhiên' : 'Bật phát ngẫu nhiên'}
+          >
+            <img src="/Shuffle.svg" alt="Shuffle" />
+          </button>
+          <button
+            className="control-btn"
+            onClick={playPrevious}
+            disabled={!hasPrevious}
+            title="Bài trước"
+          >
+            <img src="/SkipBack.svg" alt="Back" />
+          </button>
           <button className="control-btn play-pause-main-btn" onClick={() => setPlaying(!isPlaying)}>
             <img src={isPlaying ? '/Pause.svg' : '/Play.svg'} alt="Toggle" />
           </button>
-          <button className="control-btn"><img src="/SkipFwd.svg" alt="Next"   /></button>
-          <button className="control-btn"><img src="/Repeat.svg"  alt="Repeat" /></button>
+          <button
+            className="control-btn"
+            onClick={() => playNext()}
+            disabled={!hasNext}
+            title="Bài tiếp theo"
+          >
+            <img src="/SkipFwd.svg" alt="Next" />
+          </button>
+          <button
+            className={`control-btn ${repeatMode !== 'off' ? 'active' : ''}`}
+            onClick={toggleRepeatMode}
+            title={repeatMode === 'one' ? 'Lặp lại một bài' : repeatMode === 'all' ? 'Lặp lại danh sách' : 'Không lặp'}
+          >
+            <img src="/Repeat.svg" alt="Repeat" />
+            {repeatMode === 'one' && <span className="repeat-one">1</span>}
+          </button>
         </div>
 
         <div className="player-timeline">

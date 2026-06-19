@@ -1,13 +1,17 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import '../../assets/css/admin.css';
+import {
+  createAdminArtist,
+  getAdminArtist,
+  updateAdminArtist,
+  uploadArtistAsset
+} from '../../services/adminApi';
 /**
  * AdminArtistForm Component
  * Routes: /admin/artists/new, /admin/artists/:id/edit
  * Form tạo/sửa Artist
  */
-const USE_MOCK = true;
-
 function AdminArtistForm() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -23,23 +27,37 @@ function AdminArtistForm() {
 
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
+  const [avatarFile, setAvatarFile] = useState(null);
+  const [coverFile, setCoverFile] = useState(null);
+  const [avatarPreview, setAvatarPreview] = useState('');
+  const [coverPreview, setCoverPreview] = useState('');
 
   useEffect(() => {
-    if (isEdit && USE_MOCK) {
-      const timer = setTimeout(() => {
-        setFormData({
-          name: 'Luna Wave',
-          bio: 'Award-winning electronic music producer and performer',
-          status: 'ACTIVE',
-          avatarUrl: 'https://picsum.photos/150/150?random=10',
-          coverUrl: 'https://picsum.photos/400/200?random=11',
-        });
+    async function loadArtist() {
+      if (!isEdit) {
         setLoading(false);
-      }, 500);
-      return () => clearTimeout(timer);
+        return;
+      }
+      setLoading(true);
+      try {
+        const artist = await getAdminArtist(id);
+        setFormData({
+          name: artist.name || '',
+          bio: artist.bio || artist.biography || '',
+          status: artist.status || 'ACTIVE',
+          avatarUrl: artist.avatarUrl || artist.image_url || '',
+          coverUrl: artist.coverUrl || artist.cover_url || '',
+        });
+        setAvatarPreview(artist.avatarUrl || artist.image_url || '');
+        setCoverPreview(artist.coverUrl || artist.cover_url || '');
+      } catch (err) {
+        alert(err.message || 'Load artist failed');
+      } finally {
+        setLoading(false);
+      }
     }
-    setLoading(false);
-  }, [id]);
+    loadArtist();
+  }, [id, isEdit]);
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -47,6 +65,27 @@ function AdminArtistForm() {
       ...prev,
       [name]: value
     }));
+    if (name === 'avatarUrl' && !avatarFile) setAvatarPreview(value);
+    if (name === 'coverUrl' && !coverFile) setCoverPreview(value);
+  };
+
+  const handleImageChange = (assetType, file) => {
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      alert('Please select a JPEG, PNG, or WebP image');
+      return;
+    }
+
+    const previewUrl = URL.createObjectURL(file);
+    if (assetType === 'avatar') {
+      if (avatarPreview?.startsWith('blob:')) URL.revokeObjectURL(avatarPreview);
+      setAvatarFile(file);
+      setAvatarPreview(previewUrl);
+    } else {
+      if (coverPreview?.startsWith('blob:')) URL.revokeObjectURL(coverPreview);
+      setCoverFile(file);
+      setCoverPreview(previewUrl);
+    }
   };
 
   const handleSave = async () => {
@@ -56,10 +95,30 @@ function AdminArtistForm() {
     }
     
     setSaving(true);
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    
-    alert(`Artist ${isEdit ? 'updated' : 'created'} successfully!`);
-    navigate('/admin/artists');
+    try {
+      const payload = {
+        name: formData.name.trim(),
+        bio: formData.bio || null,
+        status: formData.status,
+        avatarUrl: avatarFile ? null : formData.avatarUrl || null,
+        coverUrl: coverFile ? null : formData.coverUrl || null
+      };
+      const artist = isEdit
+        ? await updateAdminArtist(id, payload)
+        : await createAdminArtist(payload);
+      const artistId = artist?.id || id;
+      if ((avatarFile || coverFile) && !artistId) {
+        throw new Error('Artist was saved but the response did not include a valid id for image upload');
+      }
+      if (avatarFile) await uploadArtistAsset(artistId, 'avatar', avatarFile);
+      if (coverFile) await uploadArtistAsset(artistId, 'cover', coverFile);
+      alert(`Artist ${isEdit ? 'updated' : 'created'} successfully!`);
+      navigate('/admin/artists');
+    } catch (err) {
+      alert(err.message || `Artist ${isEdit ? 'update' : 'create'} failed`);
+    } finally {
+      setSaving(false);
+    }
   };
 
   if (loading) {
@@ -114,18 +173,28 @@ function AdminArtistForm() {
           <h3 className="admin-form-group-title">Images</h3>
           
           <div className="admin-form-group">
-            <label className="admin-form-label">Avatar URL</label>
+            <label className="admin-form-label">Avatar Image</label>
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="admin-form-input"
+              onChange={(e) => handleImageChange('avatar', e.target.files?.[0])}
+            />
+            <div style={{ fontSize: '12px', color: 'var(--text-light)', marginTop: '8px' }}>
+              Upload a local image, or leave it empty and use an external URL below.
+            </div>
             <input
               type="url"
               name="avatarUrl"
               className="admin-form-input"
-              placeholder="https://example.com/avatar.jpg"
+              placeholder="Optional fallback URL: https://example.com/avatar.jpg"
               value={formData.avatarUrl}
               onChange={handleInputChange}
+              style={{ marginTop: '10px' }}
             />
-            {formData.avatarUrl && (
+            {avatarPreview && (
               <img
-                src={formData.avatarUrl}
+                src={avatarPreview}
                 alt="Avatar Preview"
                 style={{
                   width: '100px',
@@ -139,18 +208,28 @@ function AdminArtistForm() {
           </div>
 
           <div className="admin-form-group">
-            <label className="admin-form-label">Cover URL</label>
+            <label className="admin-form-label">Cover Image</label>
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="admin-form-input"
+              onChange={(e) => handleImageChange('cover', e.target.files?.[0])}
+            />
+            <div style={{ fontSize: '12px', color: 'var(--text-light)', marginTop: '8px' }}>
+              Upload a local cover image, or leave it empty and use an external URL below.
+            </div>
             <input
               type="url"
               name="coverUrl"
               className="admin-form-input"
-              placeholder="https://example.com/cover.jpg"
+              placeholder="Optional fallback URL: https://example.com/cover.jpg"
               value={formData.coverUrl}
               onChange={handleInputChange}
+              style={{ marginTop: '10px' }}
             />
-            {formData.coverUrl && (
+            {coverPreview && (
               <img
-                src={formData.coverUrl}
+                src={coverPreview}
                 alt="Cover Preview"
                 style={{
                   width: '100%',

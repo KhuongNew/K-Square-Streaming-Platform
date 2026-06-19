@@ -28,6 +28,7 @@ router.delete('/admin/albums/:albumId',requireAdminContext,controller.deleteAlbu
 router.post('/admin/albums/:albumId/cover',requireAdminContext,upload.single('file'),controller.uploadAlbumCover);
 router.delete('/admin/albums/:albumId/cover',requireAdminContext,controller.deleteAlbumCover);
 router.put('/admin/items/:mediaId/artists',requireAdminContext,controller.replaceMediaArtists);
+router.get('/admin/albums/:albumId/tracks',requireAdminContext,controller.adminAlbumTracks);
 router.post('/admin/albums/:albumId/tracks',requireAdminContext,controller.addTrack);
 router.delete('/admin/albums/:albumId/tracks/:mediaId',requireAdminContext,controller.removeTrack);
 router.patch('/admin/albums/:albumId/tracks/reorder',requireAdminContext,controller.reorderTracks);

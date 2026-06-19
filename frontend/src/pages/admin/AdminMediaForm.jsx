@@ -1,6 +1,18 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import AdminDatePicker from '../../components/admin/AdminDatePicker';
+import AdminSearchableSelect from '../../components/admin/AdminSearchableSelect';
 import '../../assets/css/admin.css';
+import {
+  createAdminMedia,
+  getAdminMedia,
+  listAdminAlbums,
+  listAdminArtists,
+  slugify,
+  unwrapItems,
+  updateAdminMedia
+} from '../../services/adminApi';
+import { uploadMediaFile } from '../../services/mediaFileApi';
 /**
  * AdminMediaForm Component
  * Routes: /admin/media/new, /admin/media/:id/edit
@@ -11,26 +23,57 @@ import '../../assets/css/admin.css';
  * - Duration, Cover URL
  * - Access Level
  */
-const USE_MOCK = true;
-
-const MOCK_GENRES = [
+const GENRES = [
   'Pop', 'Rock', 'Hip Hop', 'Electronic', 'Jazz', 'Classical',
   'Country', 'R&B', 'Indie', 'Alternative', 'Synthwave', 'Ambient'
 ];
 
-const MOCK_ARTISTS = [
-  { id: '1', name: 'Luna Wave' },
-  { id: '2', name: 'Sunset Boulevard' },
-  { id: '3', name: 'Midnight Riders' },
-  { id: '4', name: 'The Noise Division' },
-  { id: '5', name: 'Astral Drift' },
-];
+function formatDuration(seconds) {
+  if (!seconds) return 'Will be detected after choosing a file';
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+}
 
-const MOCK_ALBUMS = [
-  { id: '1', title: 'Synthwave Dreams' },
-  { id: '2', title: 'Sunset Paradise' },
-  { id: '3', title: 'Neon City' },
-];
+function synchsafeToInt(bytes) {
+  return ((bytes[0] & 0x7f) << 21) | ((bytes[1] & 0x7f) << 14) | ((bytes[2] & 0x7f) << 7) | (bytes[3] & 0x7f);
+}
+
+async function extractMp3Cover(file) {
+  if (!file || file.type !== 'audio/mpeg') return null;
+  const buffer = await file.slice(0, 1024 * 1024).arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+  if (bytes[0] !== 0x49 || bytes[1] !== 0x44 || bytes[2] !== 0x33) return null;
+  const version = bytes[3];
+  const tagSize = synchsafeToInt(bytes.slice(6, 10)) + 10;
+  let offset = 10;
+
+  while (offset + 10 < Math.min(tagSize, bytes.length)) {
+    const frameId = String.fromCharCode(...bytes.slice(offset, offset + 4));
+    const frameSize = version === 4
+      ? synchsafeToInt(bytes.slice(offset + 4, offset + 8))
+      : ((bytes[offset + 4] << 24) | (bytes[offset + 5] << 16) | (bytes[offset + 6] << 8) | bytes[offset + 7]);
+    if (!frameId.trim() || frameSize <= 0) break;
+
+    if (frameId === 'APIC') {
+      let cursor = offset + 10;
+      cursor += 1;
+      const mimeStart = cursor;
+      while (cursor < offset + 10 + frameSize && bytes[cursor] !== 0) cursor += 1;
+      const mimeType = new TextDecoder().decode(bytes.slice(mimeStart, cursor)) || 'image/jpeg';
+      cursor += 2;
+      while (cursor < offset + 10 + frameSize && bytes[cursor] !== 0) cursor += 1;
+      cursor += 1;
+      const imageBytes = bytes.slice(cursor, offset + 10 + frameSize);
+      if (imageBytes.length) {
+        const extension = mimeType.includes('png') ? 'png' : mimeType.includes('webp') ? 'webp' : 'jpg';
+        return new File([imageBytes], `${file.name.replace(/\.[^.]+$/, '')}-cover.${extension}`, { type: mimeType });
+      }
+    }
+    offset += 10 + frameSize;
+  }
+  return null;
+}
 
 function AdminMediaForm() {
   const { id } = useParams();
@@ -47,38 +90,60 @@ function AdminMediaForm() {
     duration: '',
     coverUrl: '',
     accessLevel: 'FREE',
+    visibility: 'PRIVATE',
     primaryArtist: '',
     featuredArtists: [],
     albumId: '',
+    trackNumber: '1',
   });
 
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
+  const [artists, setArtists] = useState([]);
+  const [albums, setAlbums] = useState([]);
+  const [coverFile, setCoverFile] = useState(null);
+  const [mediaFile, setMediaFile] = useState(null);
+  const [detectedDuration, setDetectedDuration] = useState(0);
+  const [coverPreview, setCoverPreview] = useState('');
 
   useEffect(() => {
-    if (isEdit && USE_MOCK) {
-      // Simulate loading existing media
-      const timer = setTimeout(() => {
-        setFormData({
-          title: 'Neon Dreams',
-          description: 'A beautiful synthwave track with neon vibes',
-          mediaType: 'AUDIO',
-          genre: 'Synthwave',
-          status: 'DRAFT',
-          releaseDate: '2025-06-19',
-          duration: '03:42',
-          coverUrl: 'https://picsum.photos/200/200?random=1',
-          accessLevel: 'PREMIUM',
-          primaryArtist: '1',
-          featuredArtists: [],
-          albumId: '1',
-        });
+    async function loadForm() {
+      setLoading(true);
+      try {
+        const [artistResult, albumResult, mediaItem] = await Promise.all([
+          listAdminArtists({ limit: 100 }).catch(() => ({ items: [] })),
+          listAdminAlbums({ limit: 100 }).catch(() => ({ items: [] })),
+          isEdit ? getAdminMedia(id) : Promise.resolve(null)
+        ]);
+        setArtists(unwrapItems(artistResult));
+        setAlbums(unwrapItems(albumResult));
+        if (mediaItem) {
+          const primaryArtist = mediaItem.artists?.find((artist) => artist.credit_role === 'PRIMARY') || mediaItem.artists?.[0];
+          setFormData({
+            title: mediaItem.title || '',
+            description: mediaItem.description || '',
+            mediaType: mediaItem.media_type || 'AUDIO',
+            genre: mediaItem.genres?.[0]?.name || '',
+            status: mediaItem.status || 'DRAFT',
+            releaseDate: mediaItem.release_date ? String(mediaItem.release_date).slice(0, 10) : '',
+            duration: mediaItem.duration_seconds || '',
+            coverUrl: mediaItem.cover_url || '',
+            accessLevel: mediaItem.access_tier || 'FREE',
+            visibility: mediaItem.visibility || 'PRIVATE',
+            primaryArtist: primaryArtist?.id ? String(primaryArtist.id) : '',
+            featuredArtists: [],
+            albumId: mediaItem.album_id ? String(mediaItem.album_id) : '',
+            trackNumber: mediaItem.track_number ? String(mediaItem.track_number) : '1',
+          });
+          setDetectedDuration(Number(mediaItem.duration_seconds || 0));
+          setCoverPreview(mediaItem.cover_url || '');
+        }
+      } finally {
         setLoading(false);
-      }, 500);
-      return () => clearTimeout(timer);
+      }
     }
-    setLoading(false);
-  }, [id]);
+    loadForm();
+  }, [id, isEdit]);
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -86,20 +151,81 @@ function AdminMediaForm() {
       ...prev,
       [name]: value
     }));
+    if (name === 'coverUrl' && !coverFile) setCoverPreview(value);
   };
 
-  const handleSave = async () => {
+  const handleSave = async (forcedStatus) => {
     if (!formData.title.trim()) {
       alert('Please enter a title');
       return;
     }
     
     setSaving(true);
-    // Simulate API call
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    
-    alert(`Media ${isEdit ? 'updated' : 'created'} successfully!`);
-    navigate('/admin/media');
+    try {
+      const payload = {
+        title: formData.title.trim(),
+        slug: slugify(formData.title, 'media'),
+        description: formData.description || null,
+        mediaType: formData.mediaType,
+        status: forcedStatus || formData.status,
+        releaseDate: formData.releaseDate || null,
+        coverUrl: formData.coverUrl || null,
+        durationSeconds: detectedDuration || null,
+        accessTier: formData.accessLevel,
+        visibility: formData.visibility || 'PRIVATE',
+        albumId: formData.albumId || null,
+        trackNumber: formData.albumId ? Number(formData.trackNumber || 1) : null,
+        artistIds: formData.primaryArtist ? [Number(formData.primaryArtist)] : []
+      };
+      const saved = isEdit
+        ? await updateAdminMedia(id, payload)
+        : await createAdminMedia(payload);
+      const mediaId = saved?.id || id;
+      if (mediaFile && mediaId) {
+        await uploadMediaFile(mediaId, {
+          file: mediaFile,
+          fileType: formData.mediaType === 'VIDEO' ? 'VIDEO' : 'AUDIO'
+        });
+      }
+      if (coverFile && mediaId) {
+        await uploadMediaFile(mediaId, { file: coverFile, fileType: 'COVER_IMAGE' });
+      }
+      alert(`Media ${isEdit ? 'updated' : 'created'} successfully!`);
+      navigate(`/admin/media/${saved.id || id}/edit`);
+    } catch (err) {
+      alert(err.message || `Media ${isEdit ? 'update' : 'create'} failed`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleMediaFileChange = async (file) => {
+    setMediaFile(file || null);
+    if (!file) return;
+
+    const objectUrl = URL.createObjectURL(file);
+    const element = document.createElement(formData.mediaType === 'VIDEO' ? 'video' : 'audio');
+    element.preload = 'metadata';
+    element.src = objectUrl;
+    element.onloadedmetadata = () => {
+      const seconds = Number.isFinite(element.duration) ? Math.round(element.duration) : 0;
+      setDetectedDuration(seconds);
+      URL.revokeObjectURL(objectUrl);
+    };
+    element.onerror = () => URL.revokeObjectURL(objectUrl);
+
+    if (!coverFile && !formData.coverUrl) {
+      const embeddedCover = await extractMp3Cover(file).catch(() => null);
+      if (embeddedCover) {
+        setCoverFile(embeddedCover);
+        setCoverPreview(URL.createObjectURL(embeddedCover));
+      }
+    }
+  };
+
+  const handleCoverChange = (file) => {
+    setCoverFile(file || null);
+    setCoverPreview(file ? URL.createObjectURL(file) : formData.coverUrl);
   };
 
   if (loading) {
@@ -147,7 +273,7 @@ function AdminMediaForm() {
                 onChange={handleInputChange}
               >
                 <option value="">Select genre...</option>
-                {MOCK_GENRES.map(g => (
+                {GENRES.map(g => (
                   <option key={g} value={g}>{g}</option>
                 ))}
               </select>
@@ -187,23 +313,37 @@ function AdminMediaForm() {
               <label className="admin-form-label">Duration</label>
               <input
                 type="text"
-                name="duration"
                 className="admin-form-input"
-                placeholder="MM:SS (e.g., 3:42)"
-                value={formData.duration}
-                onChange={handleInputChange}
+                value={formatDuration(detectedDuration)}
+                readOnly
               />
             </div>
-            <div className="admin-form-group">
-              <label className="admin-form-label">Release Date</label>
-              <input
-                type="date"
-                name="releaseDate"
-                className="admin-form-input"
-                value={formData.releaseDate}
-                onChange={handleInputChange}
-              />
-            </div>
+            <AdminDatePicker
+              label="Release Date"
+              name="releaseDate"
+              value={formData.releaseDate}
+              onChange={handleInputChange}
+            />
+          </div>
+        </div>
+
+        <div style={{ marginBottom: '24px' }}>
+          <h3 className="admin-form-group-title">Media File</h3>
+          <div className="admin-form-group">
+            <label className="admin-form-label">{formData.mediaType === 'VIDEO' ? 'Upload WebM Video' : 'Upload Audio'}</label>
+            <input
+              type="file"
+              accept={formData.mediaType === 'VIDEO' ? 'video/webm' : 'audio/mpeg,audio/wav,audio/flac,audio/ogg,audio/aac,audio/mp4'}
+              className="admin-form-input"
+              onChange={(event) => handleMediaFileChange(event.target.files?.[0])}
+            />
+            {mediaFile && (
+              <div className="admin-file-summary">
+                <strong>{mediaFile.name}</strong>
+                <div>Duration: {formatDuration(detectedDuration)}</div>
+                {coverFile && !formData.coverUrl && <div>Cover detected from MP3 or selected manually.</div>}
+              </div>
+            )}
           </div>
         </div>
 
@@ -220,9 +360,16 @@ function AdminMediaForm() {
               value={formData.coverUrl}
               onChange={handleInputChange}
             />
-            {formData.coverUrl && (
+            <label className="admin-form-label" style={{ marginTop: '16px' }}>Upload Cover Image</label>
+            <input
+              type="file"
+              accept="image/*"
+              className="admin-form-input"
+              onChange={(event) => handleCoverChange(event.target.files?.[0])}
+            />
+            {(coverFile || formData.coverUrl) && (
               <img
-                src={formData.coverUrl}
+                src={coverPreview || formData.coverUrl}
                 alt="Cover Preview"
                 style={{
                   width: '120px',
@@ -240,34 +387,33 @@ function AdminMediaForm() {
         <div style={{ marginBottom: '24px' }}>
           <h3 className="admin-form-group-title">Artist & Album</h3>
           <div className="admin-form-row">
-            <div className="admin-form-group">
-              <label className="admin-form-label">Primary Artist</label>
-              <select
-                name="primaryArtist"
-                className="admin-form-select"
-                value={formData.primaryArtist}
-                onChange={handleInputChange}
-              >
-                <option value="">Select artist...</option>
-                {MOCK_ARTISTS.map(a => (
-                  <option key={a.id} value={a.id}>{a.name}</option>
-                ))}
-              </select>
-            </div>
-            <div className="admin-form-group">
-              <label className="admin-form-label">Album</label>
-              <select
-                name="albumId"
-                className="admin-form-select"
-                value={formData.albumId}
-                onChange={handleInputChange}
-              >
-                <option value="">Select album...</option>
-                {MOCK_ALBUMS.map(a => (
-                  <option key={a.id} value={a.id}>{a.title}</option>
-                ))}
-              </select>
-            </div>
+            <AdminSearchableSelect
+              label="Primary Artist"
+              value={formData.primaryArtist}
+              options={artists.map((artist) => ({ value: artist.id, label: artist.name }))}
+              placeholder="Search artist..."
+              onChange={(value) => setFormData((prev) => ({ ...prev, primaryArtist: value }))}
+            />
+            <AdminSearchableSelect
+              label="Album"
+              value={formData.albumId}
+              options={albums.map((album) => ({ value: album.id, label: album.title }))}
+              placeholder="Search album..."
+              onChange={(value) => setFormData((prev) => ({ ...prev, albumId: value }))}
+            />
+            {formData.albumId && (
+              <div className="admin-form-group">
+                <label className="admin-form-label">Track Number</label>
+                <input
+                  type="number"
+                  min="1"
+                  name="trackNumber"
+                  className="admin-form-input"
+                  value={formData.trackNumber}
+                  onChange={handleInputChange}
+                />
+              </div>
+            )}
           </div>
         </div>
 
@@ -345,14 +491,14 @@ function AdminMediaForm() {
         </button>
         <button
           className="admin-btn admin-btn-primary"
-          onClick={() => setFormData(prev => ({ ...prev, status: 'DRAFT' }))}
+          onClick={() => handleSave('DRAFT')}
           disabled={saving}
         >
           Save Draft
         </button>
         <button
           className="admin-btn admin-btn-primary"
-          onClick={handleSave}
+          onClick={() => handleSave()}
           disabled={saving}
           style={{
             display: 'flex',

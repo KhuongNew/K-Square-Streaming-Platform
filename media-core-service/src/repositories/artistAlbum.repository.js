@@ -1,8 +1,16 @@
 const pool = require('../config/db');
 
-const mediaSelect = `m.id, m.title, m.slug, m.description, m.media_type, m.cover_url,
+const mediaSelect = `m.id, m.title, m.slug, m.description, m.media_type, m.album_id, m.cover_url,
   m.duration_seconds, m.release_date, m.visibility, m.status, m.access_tier,
-  m.play_count, m.created_at, m.updated_at`;
+  m.play_count, m.created_at, m.updated_at,
+  (SELECT GROUP_CONCAT(ar.name ORDER BY ma2.display_order, ar.name SEPARATOR ', ')
+   FROM media_artists ma2
+   JOIN artists ar ON ar.id = ma2.artist_id
+   WHERE ma2.media_item_id = m.id) AS artist_names,
+  (SELECT GROUP_CONCAT(g.name ORDER BY g.name SEPARATOR ', ')
+   FROM media_genres mg
+   JOIN genres g ON g.id = mg.genre_id
+   WHERE mg.media_item_id = m.id) AS genre_names`;
 
 async function uniqueSlug(table, base, excludeId = null) {
   const [rows] = await pool.execute(
@@ -91,9 +99,12 @@ async function listAlbums({ page, limit, artistId, albumType, sort, publicOnly =
   const [rows] = await pool.execute(
     `SELECT al.id, al.title, al.slug, al.description, al.cover_url AS coverUrl,
        al.release_date AS releaseDate, al.album_type AS albumType, al.status,
+       GROUP_CONCAT(DISTINCT a.id ORDER BY aa.position) artistIds,
+       GROUP_CONCAT(DISTINCT a.name ORDER BY aa.position SEPARATOR '||') artistNames,
        COUNT(DISTINCT CASE WHEN m.status='ACTIVE' AND m.visibility='PUBLIC' THEN at.media_item_id END) trackCount,
        COALESCE(SUM(DISTINCT CASE WHEN m.status='ACTIVE' AND m.visibility='PUBLIC' THEN m.duration_seconds END),0) totalDuration
      FROM albums al LEFT JOIN album_artists aa ON aa.album_id=al.id
+     LEFT JOIN artists a ON a.id=aa.artist_id
      LEFT JOIN album_tracks at ON at.album_id=al.id LEFT JOIN media_items m ON m.id=at.media_item_id
      ${where} GROUP BY al.id ORDER BY ${order}
      LIMIT ${limit} OFFSET ${(page - 1) * limit}`,
@@ -103,6 +114,13 @@ async function listAlbums({ page, limit, artistId, albumType, sort, publicOnly =
     `SELECT COUNT(DISTINCT al.id) total FROM albums al LEFT JOIN album_artists aa ON aa.album_id=al.id ${where}`,
     params
   );
+  for (const row of rows) {
+    const ids = String(row.artistIds || '').split(',').filter(Boolean);
+    const names = String(row.artistNames || '').split('||').filter(Boolean);
+    row.artists = ids.map((artistId, index) => ({ id: Number(artistId), name: names[index] || null }));
+    delete row.artistIds;
+    delete row.artistNames;
+  }
   return { rows, total: Number(count[0].total) };
 }
 
@@ -138,11 +156,11 @@ async function findAlbumAsset(id) {
   return rows[0] || null;
 }
 
-async function albumTracks(id) {
+async function albumTracks(id, publicOnly = true) {
   const [rows] = await pool.execute(
     `SELECT ${mediaSelect}, at.disc_number AS discNumber, at.track_number AS trackNumber
      FROM album_tracks at JOIN media_items m ON m.id=at.media_item_id
-     WHERE at.album_id=? AND m.status='ACTIVE' AND m.visibility='PUBLIC'
+     WHERE at.album_id=? ${publicOnly ? "AND m.status='ACTIVE' AND m.visibility='PUBLIC'" : ''}
      ORDER BY at.disc_number, at.track_number, m.id`,
     [id]
   );

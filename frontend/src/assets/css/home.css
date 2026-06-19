@@ -102,6 +102,13 @@ img {
   text-overflow: ellipsis;
 }
 
+button.sidebar-nav-item {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+
 .sidebar-nav-item:hover {
   background-color: var(--dark-card);
 }
@@ -258,6 +265,30 @@ img {
   flex-direction: column;
   justify-content: center;
   flex-grow: 1;
+}
+
+.user-card-profile-button {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+.user-card-logout-btn {
+  border: 1px solid rgba(238, 16, 176, 0.5);
+  border-radius: 999px;
+  background: rgba(238, 16, 176, 0.12);
+  color: var(--primary-pink);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 8px 10px;
+  white-space: nowrap;
+}
+
+.user-card-logout-btn:hover {
+  background: rgba(238, 16, 176, 0.22);
 }
 
 .user-card-name {

@@ -2,9 +2,34 @@ import { create } from 'zustand';
 
 const STORAGE_KEY = 'ksquare.auth';
 
+function normalizeUser(user) {
+  if (!user) return null;
+  const roles = Array.isArray(user.roles)
+    ? user.roles
+    : user.role
+      ? [user.role]
+      : [];
+  const role = roles.includes('ADMIN')
+    ? 'ADMIN'
+    : roles.includes('PREMIUM')
+      ? 'PREMIUM'
+      : (user.role || 'USER');
+
+  return {
+    ...user,
+    role,
+    roles,
+    isPremium: Boolean(user.isPremium || roles.includes('PREMIUM') || role === 'PREMIUM')
+  };
+}
+
 function readStoredSession() {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+    return {
+      ...stored,
+      user: normalizeUser(stored.user)
+    };
   } catch {
     localStorage.removeItem(STORAGE_KEY);
     return {};
@@ -13,66 +38,24 @@ function readStoredSession() {
 
 const storedSession = readStoredSession();
 
-// ========================================================
-// ĐIỀU CHỈNH DỮ LIỆU GIẢ LẬP ĐỂ TEST CÁC LOẠI TÀI KHOẢN
-// ========================================================
-
-const mockSession = {
-  accessToken: 'fake-access-token',
-  refreshToken: 'fake-refresh-token',
-  
-  // Bạn có thể mở khóa (uncomment) hoặc thay đổi thuộc tính bên dưới để test:
-  
-  // Cấu hình 1: Tài khoản người dùng THƯỜNG (Bị chặn Premium, Hiện nút mua gói)
-  //
-  // user: {
-  //   id: 'mock-normal',
-  //   name: 'Normal User',
-  //   email: 'user@ksquare.com',
-  //   role: 'USER',
-  //   isPremium: false 
-  // }
-  //
-
-  // Cấu hình 2: Tài khoản người dùng PREMIUM (Nghe được nhạc VIP, Ẩn nút mua gói)
-  //
-  user: {
-    id: 'mock-premium',
-    name: 'VIP Member',
-    email: 'premium@ksquare.com',
-    role: 'USER',
-    isPremium: true
-  }
-  //
-
-  // Cấu hình 3: Tài khoản ADMIN (Toàn quyền hệ thống, vượt qua mọi Gate, ẩn nút mua gói)
-  // user: {
-  //   id: 'mock-admin',
-  //   name: 'Tester Admin',
-  //   email: 'admin@ksquare.com',
-  //   role: 'ADMIN',
-  //   isPremium: false // Admin không cần mua gói nhưng vẫn vượt qua check nhờ logic (user.role === 'ADMIN')
-  // }
-};
-
 const useAuthStore = create((set) => ({
-  accessToken: storedSession.accessToken || mockSession.accessToken,
-  refreshToken: storedSession.refreshToken || mockSession.refreshToken,
-  user: storedSession.user || mockSession.user,
+  accessToken: storedSession.accessToken || null,
+  refreshToken: storedSession.refreshToken || null,
+  user: storedSession.user || null,
   setSession(session) {
     const nextSession = {
       accessToken: session.accessToken || null,
       refreshToken: session.refreshToken || null,
-      user: session.user || null
+      user: normalizeUser(session.user)
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(nextSession));
     set(nextSession);
   },
   setUser(user) {
     const current = readStoredSession();
-    const nextSession = { ...current, user };
+    const nextSession = { ...current, user: normalizeUser(user) };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(nextSession));
-    set({ user });
+    set({ user: nextSession.user });
   },
   clearSession() {
     localStorage.removeItem(STORAGE_KEY);

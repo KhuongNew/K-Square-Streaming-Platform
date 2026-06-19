@@ -54,6 +54,26 @@ function date(value, field) {
   return value;
 }
 
+function optionalPositiveNumber(value, field) {
+  if (value === undefined) return undefined;
+  if (value === null || value === '') return null;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    throw validationError(`${field} must be a positive number`);
+  }
+  return Math.round(parsed);
+}
+
+function optionalPositiveInteger(value, field) {
+  if (value === undefined) return undefined;
+  if (value === null || value === '') return null;
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed < 1) {
+    throw validationError(`${field} must be a positive integer`);
+  }
+  return parsed;
+}
+
 function ids(value, field) {
   if (value === undefined) return undefined;
   if (!Array.isArray(value) || value.length > 100) {
@@ -104,10 +124,12 @@ function validateMediaUpdate(payload) {
     mediaType: () => enumValue(payload.mediaType, 'mediaType', MEDIA_TYPES),
     albumId: () => id(payload.albumId, 'albumId', true),
     coverUrl: () => text(payload.coverUrl, 'coverUrl', 2048),
+    durationSeconds: () => optionalPositiveNumber(payload.durationSeconds, 'durationSeconds'),
     releaseDate: () => date(payload.releaseDate, 'releaseDate'),
     visibility: () => enumValue(payload.visibility, 'visibility', VISIBILITIES),
     status: () => enumValue(payload.status, 'status', STATUSES),
     accessTier: () => enumValue(payload.accessTier, 'accessTier', ACCESS_TIERS),
+    trackNumber: () => optionalPositiveInteger(payload.trackNumber, 'trackNumber'),
     artistIds: () => ids(payload.artistIds, 'artistIds'),
     genreIds: () => ids(payload.genreIds, 'genreIds')
   };

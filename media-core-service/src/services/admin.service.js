@@ -32,8 +32,16 @@ async function mediaDetail(id) {
 
 async function listMedia(query) {
   const filters = validator.validateMediaList(query);
-  const items = await repository.listMedia(filters);
-  return { items, pagination: { limit: filters.limit, offset: filters.offset, count: items.length } };
+  const result = await repository.listMedia(filters);
+  return {
+    items: result.rows,
+    pagination: {
+      limit: filters.limit,
+      offset: filters.offset,
+      count: result.rows.length,
+      total: result.total
+    }
+  };
 }
 
 async function createMedia(payload, userId) {
@@ -43,13 +51,24 @@ async function createMedia(payload, userId) {
   const genreIds = payload.genreIds === undefined
     ? undefined
     : validator.validateMediaUpdate({ genreIds: payload.genreIds }).genreIds;
+  const trackNumber = payload.trackNumber === undefined
+    ? undefined
+    : validator.validateMediaUpdate({ trackNumber: payload.trackNumber }).trackNumber;
   const createPayload = { ...payload, createdByUserId: userId || null };
   delete createPayload.artistIds;
   delete createPayload.genreIds;
+  delete createPayload.trackNumber;
 
   const created = await mediaService.createMedia(createPayload);
   if (artistIds !== undefined || genreIds !== undefined) {
     await repository.updateMedia(created.mediaItem.id, { artistIds, genreIds });
+  }
+  if (trackNumber !== undefined && created.mediaItem.album_id) {
+    await repository.syncMediaAlbumTrack(
+      created.mediaItem.id,
+      Number(created.mediaItem.album_id),
+      trackNumber || 1
+    );
   }
   const mediaItem = await repository.findMedia(created.mediaItem.id);
   const searchSync = await searchSyncService.syncMedia(mediaItem);
@@ -61,6 +80,10 @@ async function updateMedia(id, payload) {
   await mediaDetail(mediaId);
   const values = validator.validateMediaUpdate(payload);
   if (values.slug !== undefined) values.slug = normalizedSlug(values.slug);
+  const shouldSyncTrack = Object.prototype.hasOwnProperty.call(values, 'trackNumber')
+    || Object.prototype.hasOwnProperty.call(values, 'albumId');
+  const trackNumber = values.trackNumber === undefined ? undefined : values.trackNumber;
+  delete values.trackNumber;
   if (values.slug) {
     const owner = await mediaRepository.findBySlug(values.slug);
     if (owner && Number(owner.id) !== mediaId) {
@@ -68,6 +91,12 @@ async function updateMedia(id, payload) {
     }
   }
   await repository.updateMedia(mediaId, values);
+  if (shouldSyncTrack) {
+    const albumId = Object.prototype.hasOwnProperty.call(values, 'albumId')
+      ? values.albumId
+      : (await repository.findMedia(mediaId))?.album_id;
+    await repository.syncMediaAlbumTrack(mediaId, albumId ? Number(albumId) : null, trackNumber || 1);
+  }
   const mediaItem = await repository.findMedia(mediaId);
   const searchSync = await searchSyncService.syncMedia(mediaItem);
   return { mediaItem, searchSync };
@@ -93,8 +122,16 @@ function resourceService(name, resource, validatePayload) {
       if (name === 'albums' && query.artistId !== undefined) {
         filters.artistId = validator.validateId(query.artistId, 'artistId');
       }
-      const items = await resource.list(filters);
-      return { items, pagination: { limit: filters.limit, offset: filters.offset, count: items.length } };
+      const result = await resource.list(filters);
+      return {
+        items: result.rows,
+        pagination: {
+          limit: filters.limit,
+          offset: filters.offset,
+          count: result.rows.length,
+          total: result.total
+        }
+      };
     },
     async get(id) {
       const resourceId = validator.validateId(id, `${singular}Id`);

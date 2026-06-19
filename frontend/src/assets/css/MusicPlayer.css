@@ -113,6 +113,7 @@
   align-items: center;
   justify-content: center;
   padding: 6px;
+  position: relative;
 }
 
 .control-btn img {
@@ -124,6 +125,34 @@
 
 .control-btn:hover img {
   filter: brightness(1);
+}
+
+.control-btn.active img {
+  filter: brightness(1) saturate(1.3);
+}
+
+.control-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
+}
+
+.control-btn:disabled img {
+  filter: brightness(0.55);
+}
+
+.repeat-one {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  min-width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: #ee10b0;
+  color: #fff;
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 12px;
+  text-align: center;
 }
 
 /* Thiết lập trạng thái tĩnh ban đầu cho nút tròn Play/Pause */

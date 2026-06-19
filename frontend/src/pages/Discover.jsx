@@ -3,12 +3,17 @@ import { useNavigate, Link } from 'react-router-dom';
 import useAuthStore from '../store/authStore';
 import usePlayerStore from '../store/usePlayerStore';
 import MediaCard from '../components/MediaCard';
+import {
+  listPublicArtists,
+  listPublicMedia,
+  normalizeArtist,
+  normalizeMediaItem
+} from '../services/catalogApi';
 import '../assets/css/Discover.css';
 
 // ─────────────────────────────────────────────
 // ⚙️  ĐẶT true → dùng mock, false → gọi API thật
 // ─────────────────────────────────────────────
-const USE_MOCK = true;
 const PAGE_SIZE = 10;
 
 // ─────────────────────────────────────────────
@@ -69,27 +74,29 @@ function useDiscover(filters, page) {
     setLoading(true);
     setError(null);
     try {
-      if (USE_MOCK) {
-        await new Promise(r => setTimeout(r, 400));
-        const all    = applyMockFilters(filters);
-        const start  = (page - 1) * PAGE_SIZE;
-        setData(all.slice(start, start + PAGE_SIZE));
-        setTotal(all.length);
-      } else {
-        const params = new URLSearchParams({ page, limit: PAGE_SIZE });
-        if (filters.mediaType) params.set('type',   filters.mediaType);
-        if (filters.genre)     params.set('genre',  filters.genre);
-        if (filters.access)    params.set('access', filters.access);
-        if (filters.sort)      params.set('sort',   filters.sort);
-
-        const res  = await fetch(`/api/media?${params}`, {
-          headers: { Authorization: `Bearer ${localStorage.getItem('token') ?? ''}` },
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = await res.json();
-        setData(Array.isArray(json) ? json : (json.data ?? []));
-        setTotal(json.total ?? json.data?.length ?? 0);
+      const result = await listPublicMedia({
+        type: filters.mediaType ? filters.mediaType.toUpperCase() : undefined,
+        limit: 100,
+        offset: 0
+      });
+      let items = (result.items || []).map(normalizeMediaItem);
+      if (filters.genre) {
+        items = items.filter((item) => String(item.genre || '').toLowerCase().includes(filters.genre.toLowerCase()));
       }
+      if (filters.access === 'free') items = items.filter((item) => !item.isPremium);
+      if (filters.access === 'premium') items = items.filter((item) => item.isPremium);
+      if (filters.sort === 'newest') {
+        items = [...items].sort((a, b) => new Date(b.release_date || b.releaseDate || 0) - new Date(a.release_date || a.releaseDate || 0));
+      }
+      if (filters.sort === 'popular') {
+        items = [...items].sort((a, b) => (b.views || 0) - (a.views || 0));
+      }
+      if (filters.sort === 'trending') {
+        items = [...items].sort((a, b) => (b.play_count || b.views || 0) - (a.play_count || a.views || 0));
+      }
+      const start = (page - 1) * PAGE_SIZE;
+      setData(items.slice(start, start + PAGE_SIZE));
+      setTotal(items.length);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -267,8 +274,8 @@ function MediaGridSection({ filters, page, onPageChange, totalPages }) {
   const handlePlay = useCallback((e, media) => {
     e.stopPropagation();
     if (media.isPremium && !user?.isPremium) { navigate('/plans'); return; }
-    playSong(media);
-  }, [user, navigate, playSong]);
+    playSong(media, data);
+  }, [data, user, navigate, playSong]);
 
   const hasFilters = Object.values(filters).some(Boolean);
 
@@ -289,7 +296,7 @@ function MediaGridSection({ filters, page, onPageChange, totalPages }) {
       <p className="dc-results-count">{total} kết quả</p>
       <div className="dc-grid">
         {data.map(media => (
-          <MediaCard key={media.id} media={media} onPlayOverride={handlePlay} />
+          <MediaCard key={media.id} media={media} onPlayOverride={handlePlay} queue={data} />
         ))}
       </div>
 
@@ -359,6 +366,15 @@ function GenreSection({ onGenreClick }) {
 // POPULAR ARTISTS SECTION
 // ─────────────────────────────────────────────
 function ArtistsSection() {
+  const navigate = useNavigate();
+  const [artists, setArtists] = useState([]);
+
+  useEffect(() => {
+    listPublicArtists({ limit: 6, offset: 0 })
+      .then((result) => setArtists((result.items || []).map(normalizeArtist)))
+      .catch(() => setArtists([]));
+  }, []);
+
   return (
     <section className="dc-section">
       <div className="dc-section__header">
@@ -368,15 +384,19 @@ function ArtistsSection() {
         </Link>
       </div>
       <div className="dc-artists-grid">
-        {POPULAR_ARTISTS.map(a => (
-          <div key={a.id} className="dc-artist-card">
+        {artists.map(a => (
+          <button key={a.id} className="dc-artist-card" onClick={() => navigate(`/artists/${a.id}`)}>
             <img
-              src={`https://picsum.photos/120/120?random=${a.id}`}
+              src={a.avatarUrl}
               alt={a.name}
               className="dc-artist-card__avatar"
+              onError={(event) => {
+                event.currentTarget.onerror = null;
+                event.currentTarget.src = '/default_user_image.svg';
+              }}
             />
             <span className="dc-artist-card__name">{a.name}</span>
-          </div>
+          </button>
         ))}
       </div>
     </section>
@@ -416,8 +436,6 @@ export default function Discover() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const totalPages = Math.ceil(ALL_MOCK_MEDIA.length / PAGE_SIZE); // approximate
-
   return (
     <div className="dc-page">
       {/* ── Genre Cards ── */}
@@ -444,7 +462,6 @@ export default function Discover() {
           filters={activeFilters}
           page={page}
           onPageChange={handlePageChange}
-          totalPages={totalPages}
         />
       </section>
     </div>

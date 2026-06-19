@@ -3,10 +3,15 @@ import { useNavigate, Link } from 'react-router-dom';
 import useAuthStore from '../store/authStore';
 import usePlayerStore from '../store/usePlayerStore';
 import { resolveApiUrl } from '../services/apiClient';
+import {
+  addMediaToDefaultPlaylist,
+  favoriteMedia,
+  unfavoriteMedia
+} from '../services/userLibraryApi';
 import { formatDuration, labelFromEnum } from '../utils/formatters';
 import '../assets/css/MediaCard.css';
 
-const MediaCard = ({ media, onPlayOverride }) => {
+const MediaCard = ({ media, onPlayOverride, queue = [] }) => {
   const navigate = useNavigate();
   const user = useAuthStore((state) => state.user);
   const { currentSong, isPlaying, playSong, setPlaying } = usePlayerStore();
@@ -43,18 +48,39 @@ const MediaCard = ({ media, onPlayOverride }) => {
     if (isCurrentMedia) {
       setPlaying(!isPlaying);
     } else {
-      playSong(item);
+      playSong(item, queue.length ? queue : [item]);
     }
   };
 
-  const handleFavorite = (e) => {
+  const handleFavorite = async (e) => {
     e.stopPropagation();
-    setIsFav(!isFav);
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+    const next = !isFav;
+    setIsFav(next);
+    try {
+      if (next) await favoriteMedia(item.id);
+      else await unfavoriteMedia(item.id);
+    } catch (error) {
+      setIsFav(!next);
+      alert(error.message || 'Không cập nhật được yêu thích');
+    }
   };
 
-  const handleAddToPlaylist = (e) => {
+  const handleAddToPlaylist = async (e) => {
     e.stopPropagation();
-    alert(`Thêm "${item.title}" vào danh sách phát thành công!`);
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+    try {
+      await addMediaToDefaultPlaylist(item.id);
+      alert(`Đã thêm "${item.title}" vào playlist.`);
+    } catch (error) {
+      alert(error.message || 'Không thêm được vào playlist');
+    }
   };
 
   const handleViewDetails = () => {
@@ -64,7 +90,7 @@ const MediaCard = ({ media, onPlayOverride }) => {
   // Ưu tiên url từ API backend trả về qua hàm xử lý hình ảnh
   const coverImage = item.cover_url 
     ? resolveApiUrl(item.cover_url) 
-    : (item.image || `https://picsum.photos/300/300?random=${item.id}`);
+    : (item.image || '/album.svg');
 
   // Xác định text hiển thị cho Access Tier (Premium / Free)
   const isPremiumTier = item.isPremium || item.access_tier === 'PREMIUM';
@@ -76,7 +102,16 @@ const MediaCard = ({ media, onPlayOverride }) => {
     >
       <div className="media-card-image-wrapper">
         {item.cover_url || item.image ? (
-          <img src={coverImage} alt={item.title || 'No title'} className="media-card-image" loading="lazy" />
+          <img
+            src={coverImage}
+            alt={item.title || 'No title'}
+            className="media-card-image"
+            loading="lazy"
+            onError={(event) => {
+              event.currentTarget.onerror = null;
+              event.currentTarget.src = '/album.svg';
+            }}
+          />
         ) : (
           <div className="media-cover-fallback" aria-hidden="true">
             {item.title?.charAt(0)?.toUpperCase() || 'K'}

@@ -5,17 +5,17 @@ import usePlayerStore from '../store/usePlayerStore';
 import ErrorState from '../components/ErrorState';
 import LoadingState from '../components/LoadingState';
 import { resolveApiUrl } from '../services/apiClient';
-import { getMediaFileDownloadUrl } from '../services/mediaFileApi';
 import {
-  downloadAiJobOutput,
-  generateLyrics,
   getMedia,
-  getMediaAiJobs,
   getMediaLyrics,
-  getMediaSubtitles,
-  syncAiJob
+  getMediaTimedLyrics,
+  getMediaSubtitles
 } from '../services/mediaApi';
-import useMediaFileStore from '../store/mediaFileStore';
+import {
+  addMediaToDefaultPlaylist,
+  favoriteMedia,
+  unfavoriteMedia
+} from '../services/userLibraryApi';
 import {
   formatDate,
   formatDuration,
@@ -25,7 +25,7 @@ import {
 import '../assets/css/MediaDetail.css';
 
 const MediaDetail = () => {
-  const { mediaId } = useParams();
+  const { id: mediaId } = useParams();
   const navigate = useNavigate();
 
   // ── Stores ──────────────────────────────────────────────
@@ -55,7 +55,7 @@ const MediaDetail = () => {
 
       // Lấy thông tin Lyrics đi kèm nếu có
       try {
-        const lyricsData = await getMediaLyrics(mediaId);
+        const lyricsData = await getMediaTimedLyrics(mediaId).catch(() => getMediaLyrics(mediaId));
         if (lyricsData) setLyricsMeta(lyricsData);
       } catch (e) {
         console.log("Chưa có hoặc không tải được lyrics");
@@ -117,14 +117,41 @@ const MediaDetail = () => {
       artist: media.artist || media.artist_names || (media.artists?.map(a => a.name).join(', ')) || 'Unknown Artist',
       image: resolveApiUrl(media.cover_url) || '/default-cover.svg',
       cover: resolveApiUrl(media.cover_url) || '/default-cover.svg',
-      src: media.stream_url || resolveApiUrl(`/api/media/${mediaId}/playback`), // Fallback endpoint luồng phát
+      src: resolveApiUrl(media.stream_url || `/api/media/${mediaId}/stream`),
       isPremium: isPremiumItem,
     };
 
     playSong(songForPlayer);
   };
 
-  const toggleFavorite = () => setIsFavorite(prev => !prev);
+  const toggleFavorite = async () => {
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+    const next = !isFavorite;
+    setIsFavorite(next);
+    try {
+      if (next) await favoriteMedia(media.id);
+      else await unfavoriteMedia(media.id);
+    } catch (error) {
+      setIsFavorite(!next);
+      alert(error.message || 'Không cập nhật được yêu thích');
+    }
+  };
+
+  const handleAddPlaylist = async () => {
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+    try {
+      await addMediaToDefaultPlaylist(media.id);
+      alert(`Đã thêm "${media.title}" vào playlist.`);
+    } catch (error) {
+      alert(error.message || 'Không thêm được vào playlist');
+    }
+  };
 
   // ── Trạng thái Loading Components chuẩn ─────────────────
   if (loading) return <LoadingState message="Đang tải thông tin bài hát..." />;
@@ -185,7 +212,7 @@ const MediaDetail = () => {
               <img src={isFavorite ? '/hearted.svg' : '/heart.svg'} alt="Yêu thích" />
             </button>
 
-            <button onClick={() => alert(`Thêm "${media.title}" vào danh sách phát`)} className="btn-outline-rounded">
+            <button onClick={handleAddPlaylist} className="btn-outline-rounded">
               + Thêm Playlist
             </button>
 

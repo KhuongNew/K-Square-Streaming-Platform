@@ -148,8 +148,16 @@ function Search() {
               </>
             );
 
-            return item.source_type === 'MEDIA' ? (
-              <Link className="search-result" to={`/media/${item.source_id}`} key={`${item.source_type}-${item.source_id}`}>
+            const target = item.source_type === 'MEDIA'
+              ? `/media/${item.source_id}`
+              : item.source_type === 'ARTIST'
+                ? `/artists/${item.source_id}`
+                : item.source_type === 'ALBUM'
+                  ? `/albums/${item.source_id}`
+                  : null;
+
+            return target ? (
+              <Link className="search-result" to={target} key={`${item.source_type}-${item.source_id}`}>
                 {content}
               </Link>
             ) : (
