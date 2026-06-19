@@ -1,55 +1,165 @@
-import { NavLink } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import '../assets/css/admin.css';
 
+/**
+ * AdminSidebar Component
+ * Menu điều hướng chính của hệ thống Admin
+ * Hiển thị các liên kết đến các trang admin khác nhau
+ * Có trạng thái Active khi người dùng ở trang đó
+ */
 function AdminSidebar() {
+  const location = useLocation();
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  /**
+   * Kiểm tra xem route hiện tại có khớp với một đường dẫn không
+   * Hỗ trợ kiểm tra chính xác và partial matching
+   */
+  const isActive = (path, exact = false) => {
+    if (exact) {
+      return location.pathname === path;
+    }
+    return location.pathname.startsWith(path);
+  };
+
+  /**
+   * Đóng menu mobile khi người dùng click vào một link
+   */
+  const handleNavClick = () => {
+    setMobileOpen(false);
+  };
+
   return (
-    <aside className="admin-sidebar">
-      {/* Logo */}
-      <div className="sidebar-brand">
-        <div className="brand-logo">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>
-        </div>
-        <div className="brand-text">
-          <h1>KSQUARE</h1>
-          <p>MUSIC WITHOUT LIMITS</p>
-        </div>
-      </div>
+    <>
+      {/* Mobile Menu Toggle Button */}
+      <button 
+        className="admin-mobile-toggle"
+        onClick={() => setMobileOpen(!mobileOpen)}
+        style={{
+          position: 'fixed',
+          top: '16px',
+          left: '16px',
+          zIndex: '1500',
+          display: 'none',
+          background: 'var(--primary-pink)',
+          border: 'none',
+          color: 'white',
+          width: '40px',
+          height: '40px',
+          borderRadius: '6px',
+          cursor: 'pointer',
+          fontSize: '20px',
+        }}
+      >
+        ☰
+      </button>
 
-      {/* Menu Links */}
-      <nav className="sidebar-nav">
-        <NavLink to="/admin/media" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-          <svg className="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>
-          Media Management
-        </NavLink>
-        
-        <NavLink to="/admin/upload" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-          <svg className="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-          Upload Media
-        </NavLink>
+      {/* Sidebar */}
+      <aside className={`admin-sidebar ${mobileOpen ? 'mobile-open' : ''}`}>
+        {/* Logo */}
+        <Link to="/admin" className="admin-logo" onClick={handleNavClick}>
+          <div className="admin-logo-img">
+            <svg width="32" height="32" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M10 8H18V16H10V8Z" fill="url(#gradient)" />
+              <path d="M22 16H30V24H22V16Z" fill="url(#gradient)" />
+              <path d="M10 24H18V32H10V24Z" fill="url(#gradient)" />
+              <defs>
+                <linearGradient id="gradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" style={{ stopColor: '#ee10b0', stopOpacity: 1 }} />
+                  <stop offset="100%" style={{ stopColor: '#0e9eef', stopOpacity: 1 }} />
+                </linearGradient>
+              </defs>
+            </svg>
+          </div>
+          <div className="admin-logo-text">KQUARE</div>
+        </Link>
 
-        <NavLink to="/admin/lyrics" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-          <svg className="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="7.5 4.21 12 6.81 16.5 4.21"></polyline><polyline points="7.5 19.79 7.5 14.6 3 12"></polyline><polyline points="21 12 16.5 14.6 16.5 19.79"></polyline><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>
-          AI Lyrics Jobs
-        </NavLink>
-      </nav>
+        {/* Navigation Sections */}
+        <nav>
+          {/* Main Section */}
+          <div className="admin-nav-section">
+            <div className="admin-nav-section-label">Main</div>
+            <div className="admin-nav-list">
+              <Link
+                to="/admin"
+                className={`admin-nav-link ${isActive('/admin', true) ? 'active' : ''}`}
+                onClick={handleNavClick}
+              >
+                <span className="admin-nav-icon">📊</span>
+                <span>Dashboard</span>
+              </Link>
+            </div>
+          </div>
 
-      {/* Mini Player (Mô phỏng ở góc dưới bên trái) */}
-      <div className="sidebar-mini-player">
-        <button className="play-btn">
-          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-        </button>
-        <div className="track-info">
-          <span className="track-name">Echoes in the Night</span>
-          <span className="track-artist">Luna Wave</span>
+          {/* Content Management Section */}
+          <div className="admin-nav-section">
+            <div className="admin-nav-section-label">Content Management</div>
+            <div className="admin-nav-list">
+              <Link
+                to="/admin/artists"
+                className={`admin-nav-link ${isActive('/admin/artists') ? 'active' : ''}`}
+                onClick={handleNavClick}
+              >
+                <span className="admin-nav-icon">🎤</span>
+                <span>Artists</span>
+              </Link>
+              <Link
+                to="/admin/albums"
+                className={`admin-nav-link ${isActive('/admin/albums') ? 'active' : ''}`}
+                onClick={handleNavClick}
+              >
+                <span className="admin-nav-icon">💿</span>
+                <span>Albums</span>
+              </Link>
+              <Link
+                to="/admin/media"
+                className={`admin-nav-link ${isActive('/admin/media') ? 'active' : ''}`}
+                onClick={handleNavClick}
+              >
+                <span className="admin-nav-icon">🎵</span>
+                <span>Media Management</span>
+              </Link>
+            </div>
+          </div>
+
+          {/* Upload & Tools Section */}
+          <div className="admin-nav-section">
+            <div className="admin-nav-section-label">Tools</div>
+            <div className="admin-nav-list">
+              <Link
+                to="/admin/upload"
+                className={`admin-nav-link ${isActive('/admin/upload') ? 'active' : ''}`}
+                onClick={handleNavClick}
+              >
+                <span className="admin-nav-icon">☁️</span>
+                <span>Upload Media</span>
+              </Link>
+              <Link
+                to="/admin/ai-lyrics"
+                className={`admin-nav-link ${isActive('/admin/ai-lyrics') ? 'active' : ''}`}
+                onClick={handleNavClick}
+              >
+                <span className="admin-nav-icon">✨</span>
+                <span>AI Lyrics Jobs</span>
+              </Link>
+            </div>
+          </div>
+        </nav>
+
+        {/* Footer */}
+        <div style={{
+          marginTop: 'auto',
+          paddingTop: '24px',
+          borderTop: '1px solid var(--border-color)',
+          fontSize: '11px',
+          color: 'var(--text-muted)',
+          textAlign: 'center',
+        }}>
+          © 2025 KQUARE. All rights reserved.
         </div>
-        <div className="sound-wave">
-          <i></i><i></i><i></i><i></i><i></i>
-        </div>
-      </div>
-
-      <div className="sidebar-footer">
-        © 2025 KSQUARE. All rights reserved.
-      </div>
-    </aside>
+      </aside>
+    </>
   );
 }
 
