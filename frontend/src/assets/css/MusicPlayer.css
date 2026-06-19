@@ -1,0 +1,302 @@
+/* Container bao phủ toàn màn hình nằm cố định dưới đáy */
+.fixed-music-player {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 90px;
+  background-color: #000000;
+  border-top: 1px solid #1c1c1e;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px;
+  z-index: 9999;
+  box-sizing: border-box;
+  color: #ffffff;
+  font-family: sans-serif;
+}
+
+/* ==========================================================================
+   1. CỤM BÊN TRÁI: THÔNG TIN BÀI HÁT
+   ========================================================================== */
+.player-left {
+  display: flex;
+  align-items: center;
+  width: 25%;
+  min-width: 200px;
+}
+
+.player-song-cover {
+  width: 56px;
+  height: 56px;
+  border-radius: 4px;
+  object-fit: cover;
+  margin-right: 14px;
+}
+
+.player-song-details {
+  margin-right: 16px;
+  overflow: hidden;
+}
+
+.player-song-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: bold;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.player-song-artist {
+  margin: 0;
+  font-size: 13px;
+  color: #b3b3b3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.player-song-actions-vertical {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  justify-content: center;
+  align-items: center;
+  margin-left: 8px;
+}
+
+.player-action-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 2px;
+  display: flex;
+  align-items: center;
+}
+
+.player-action-btn img {
+  width: 18px;
+  height: 18px;
+  transition: transform 0.2s ease;
+}
+
+.player-action-btn:hover img {
+  transform: scale(1.1);
+}
+
+/* ==========================================================================
+   2. CỤM Ở GIỮA & BỘ ĐIỀU KHIỂN (ĐÃ XOÁ HOVER PHÓNG TO NÚT PAUSE)
+   ========================================================================== */
+.player-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 45%;
+  max-width: 600px;
+}
+
+.player-controls {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin-bottom: 8px;
+}
+
+.control-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+}
+
+.control-btn img {
+  width: 18px;
+  height: 18px;
+  filter: brightness(0.8);
+  transition: all 0.2s;
+}
+
+.control-btn:hover img {
+  filter: brightness(1);
+}
+
+/* Thiết lập trạng thái tĩnh ban đầu cho nút tròn Play/Pause */
+.play-pause-main-btn {
+  background-color: #ffffff !important; /* Buộc nền nút luôn luôn là màu trắng đặc */
+  border: none !important;
+  outline: none !important;
+  border-radius: 50% !important;
+  width: 38px !important;
+  height: 38px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  cursor: pointer !important;
+  transition: opacity 0.2s ease !important; /* Chỉ tạo hiệu ứng mờ nhẹ nếu muốn */
+}
+
+/* Định dạng icon SVG (tam giác Play / 2 vạch Pause) bên trong */
+.play-pause-main-btn img {
+  width: 16px !important;
+  height: 16px !important;
+  /* Đổi filter sang dùng mức độ tối đen tự nhiên thay vì ép brightness(0) lỗi */
+  filter: contrast(200%) brightness(0) !important; 
+  display: block !important;
+}
+
+/* Đẩy nhẹ icon Play (tam giác) sang phải 2px để trông cân bằng tâm hình tròn */
+.play-pause-main-btn img[src*="Play.svg"] {
+  margin-left: 2px !important;
+}
+
+/* KHẮC PHỤC HOVER: Giữ nguyên nền trắng đặc, chỉ giảm nhẹ độ sáng toàn nút để tạo hiệu ứng bấm mượt mà */
+.play-pause-main-btn:hover {
+  background-color: #ffffff !important; /* Ép cứng nền trắng, không cho trình duyệt tự biến đổi */
+  transform: none !important;            /* Giữ nguyên kích thước tĩnh lặng theo yêu cầu */
+  opacity: 0.9 !important;               /* Tạo hiệu ứng hover tinh tế bằng cách giảm mờ nhẹ */
+}
+
+/* Đảm bảo icon bên trong không bị biến mất hay đổi màu khi hover */
+.play-pause-main-btn:hover img {
+  filter: contrast(200%) brightness(0) !important; /* Giữ nguyên độ đen sắc nét của icon */
+}
+
+.player-timeline {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 12px;
+}
+
+.time-text {
+  font-size: 12px;
+  color: #a7a7a7;
+  font-weight: bold;
+  min-width: 30px;
+}
+
+/* ==========================================================================
+   XỬ LÝ THANH KIỂU THẲNG PHẲNG KHÔNG VIỀN, XOÁ HOVER ĐỔI MÀU HỒNG
+   ========================================================================== */
+.slider-container-wrapper {
+  position: relative;
+  flex-grow: 1;
+  height: 14px;
+  display: flex;
+  align-items: center;
+}
+
+.volume-slider-width {
+  width: 120px;
+  flex-grow: 0;
+}
+
+/* Thanh nền tĩnh */
+.custom-slider-track {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 4px; /* Độ mỏng cố định dứt khoát */
+  background-color: #4d4d4d;
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+/* Đoạn màu trắng chạy tiến trình (Giữ nguyên màu trắng khi hover) */
+.slider-fill-active {
+  height: 100%;
+  width: 0%;
+  background-color: #ffffff;
+  border-radius: 2px;
+}
+
+/* TRIỆT TIÊU TOÀN BỘ VIỀN KHUNG (BORDER/OUTLINE CHROME & FIREFOX LỖI TRÊN ẢNH) */
+.invisible-range-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent !important;
+  outline: none !important; /* Xoá viền xám thô xuất hiện khi focus */
+  border: none !important;    /* Xoá khung border */
+  cursor: pointer;
+  z-index: 5;
+  margin: 0;
+}
+
+/* Loại bỏ hoàn toàn viền focus cho cả Chrome, Firefox và Safari */
+.invisible-range-slider:focus,
+.invisible-range-slider:active,
+.invisible-range-slider::-moz-focus-inner {
+  outline: none !important;
+  border: none !important;
+}
+
+/* Loại bỏ hoàn toàn cục thumb kéo tròn (giữ thanh phẳng tĩnh 100%) */
+.invisible-range-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 0px !important;
+  height: 0px !important;
+}
+
+.invisible-range-slider::-moz-range-thumb {
+  width: 0px !important;
+  height: 0px !important;
+  border: none !important;
+}
+
+/* Xoá bỏ hoàn toàn các hiệu ứng hover đổi sang màu hồng */
+.slider-container-wrapper:hover .slider-fill-active {
+  background-color: #ffffff !important; /* Giữ nguyên màu trắng nguyên bản */
+}
+
+.slider-container-wrapper:hover .invisible-range-slider::-webkit-slider-thumb {
+  width: 0px !important;
+  height: 0px !important;
+}
+
+/* ==========================================================================
+   3. CỤM BÊN PHẢI: TIỆN ÍCH HỆ THỐNG
+   ========================================================================== */
+.player-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+  width: 25%;
+  min-width: 200px;
+}
+
+.utility-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+}
+
+.utility-btn img {
+  width: 18px;
+  height: 18px;
+  filter: brightness(0.8);
+}
+
+.utility-btn:hover img {
+  filter: brightness(1);
+}
+
+.volume-control-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
