@@ -2,8 +2,9 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import useAuthStore from '../store/authStore';
 import usePlayerStore from '../store/usePlayerStore';
-import '../assets/css/Artist.css'; 
-import '../assets/css/album.css'; // Import thêm album.css để dùng chung cấu trúc table
+import SongTable from '../components/SongTable';
+import '../assets/css/artist.css'; 
+import '../assets/css/song-table.css';
 
 const USE_MOCK = true;
 
@@ -17,9 +18,9 @@ const MOCK_ARTIST_DETAIL = {
       bio: 'Abel Makkonen Tesfaye, known professionally as The Weeknd, is a Canadian singer, songwriter, and record producer.',
     },
     media: [
-      { id: 101, title: 'Starboy (feat. Daft Punk)', artist: 'The Weeknd', duration: 230, isPremium: false, type: 'AUDIO', image: 'https://picsum.photos/50/50?random=1' },
-      { id: 102, title: 'Party Monster', artist: 'The Weeknd', duration: 249, isPremium: true, type: 'AUDIO', image: 'https://picsum.photos/50/50?random=1' },
-      { id: 103, title: 'Blinding Lights', artist: 'The Weeknd', duration: 200, isPremium: false, type: 'AUDIO', image: 'https://picsum.photos/50/50?random=2' },
+      { id: 101, title: 'Starboy (feat. Daft Punk)', artist: 'The Weeknd', duration: 230, isPremium: false, type: 'AUDIO', cover: 'https://picsum.photos/50/50?random=1' },
+      { id: 102, title: 'Party Monster', artist: 'The Weeknd', duration: 249, isPremium: true, type: 'AUDIO', cover: 'https://picsum.photos/50/50?random=1' },
+      { id: 103, title: 'Blinding Lights', artist: 'The Weeknd', duration: 200, isPremium: false, type: 'AUDIO', cover: 'https://picsum.photos/50/50?random=2' },
       { id: 104, title: 'Save Your Tears (Music Video)', artist: 'The Weeknd', duration: 245, isPremium: false, type: 'VIDEO', thumbnail: 'https://picsum.photos/300/150?random=11v' },
     ],
     albums: [
@@ -88,14 +89,6 @@ const SkeletonHeader = () => (
   </div>
 );
 
-const SkeletonRow = () => (
-  <div className="art-skeleton-row">
-    <div className="art-skeleton-line art-skeleton-line--tiny" />
-    <div className="art-skeleton-line art-skeleton-line--wide" />
-    <div className="art-skeleton-line art-skeleton-line--narrow" />
-  </div>
-);
-
 const ErrorBlock = ({ message, onRetry }) => (
   <div className="art-state art-state--error">
     <span className="art-state__icon">⚠</span>
@@ -104,85 +97,11 @@ const ErrorBlock = ({ message, onRetry }) => (
   </div>
 );
 
-function MediaRow({ track, index }) {
-  const navigate = useNavigate();
-  const user = useAuthStore(s => s.user);
-  const { currentSong, isPlaying, playSong, setPlaying } = usePlayerStore();
-  const [isFav, setIsFav] = useState(false);
-
-  const isCurrentTrack = currentSong?.id === track.id;
-
-  const handlePlayClick = (e) => {
-    e.stopPropagation();
-    const hasPremiumAccess = user?.isPremium || user?.role === 'ADMIN';
-    if (track.isPremium && !hasPremiumAccess) {
-      navigate('/plans');
-      return;
-    }
-    if (isCurrentTrack) {
-      setPlaying(!isPlaying);
-    } else {
-      playSong(track);
-    }
-  };
-
-  const handleAction = (e, action) => {
-    e.stopPropagation();
-    if (action === 'fav') setIsFav(!isFav);
-    if (action === 'detail') navigate(`/media/${track.id}`);
-  };
-
-  const formatDuration = (seconds) => {
-    const m = Math.floor(seconds / 60);
-    const s = seconds % 60;
-    return `${m}:${s < 10 ? '0' : ''}${s}`;
-  };
-
-  return (
-    <tr className={`ad-track-row ${isCurrentTrack ? 'ad-track-row--playing' : ''}`}>
-      <td className="ad-track-num"><span>{index + 1}</span></td>
-      <td className="ad-track-title-cell">
-        <div className="trending-image-wrapper">
-          <img
-            src={track.image || `https://picsum.photos/50/50?random=${track.id}`}
-            alt={track.title}
-            className="trending-artist-img"
-          />
-          <button className="trending-play-hover-btn" onClick={handlePlayClick}>
-            <img 
-              src={isCurrentTrack && isPlaying ? '/Pause.svg' : '/Play.svg'} 
-              alt="Play" 
-            />
-          </button>
-        </div>
-        <div className="ad-track-info">
-          <span className="ad-track-title">{track.title}</span>
-          <span className="ad-track-artist">{track.artist}</span>
-        </div>
-      </td>
-      <td className="ad-track-duration">{formatDuration(track.duration)}</td>
-      <td className="ad-track-access">
-        <span className={`ad-badge ad-badge--${track.isPremium ? 'premium' : 'free'}`}>
-          {track.isPremium ? 'Premium' : 'Free'}
-        </span>
-      </td>
-      <td className="ad-track-actions">
-        <button className="ad-icon-btn" onClick={(e) => handleAction(e, 'fav')}>
-          <img src={isFav ? '/hearted.svg' : '/heart.svg'} alt="Fav" />
-        </button>
-        <button className="ad-icon-btn" onClick={(e) => handleAction(e, 'detail')} title="Mở Media Detail">
-          <img src="/arrow-right.svg" alt="Detail" style={{ width: '14px' }} />
-        </button>
-      </td>
-    </tr>
-  );
-}
-
 export default function ArtistDetail() {
   const { artistId } = useParams();
   const navigate = useNavigate();
   const user = useAuthStore(s => s.user);
-  const { playSong } = usePlayerStore();
+  const { playSong, currentSong, isPlaying } = usePlayerStore();
   const { artist, media, albums, loading, error, refetch } = useArtistDetail(artistId);
 
   const handlePlayFirst = () => {
@@ -196,12 +115,20 @@ export default function ArtistDetail() {
     playSong(firstAudio);
   };
 
+  const handleAddToPlaylist = (track) => {
+    alert(`Thêm "${track.title}" vào danh sách phát`);
+  };
+
+  const handleViewDetail = (track) => {
+    navigate(`/media/${track.id}`);
+  };
+
   if (loading) {
     return (
       <div className="art-detail-page">
         <SkeletonHeader />
         <div className="art-section">
-          {Array(5).fill(0).map((_, i) => <SkeletonRow key={i} />)}
+          <SongTable isLoading={true} tableClassName="st" />
         </div>
       </div>
     );
@@ -262,22 +189,15 @@ export default function ArtistDetail() {
             </button>
           </div>
 
-          <table className="ad-track-table">
-            <thead>
-              <tr>
-                <th className="ad-th-num">#</th>
-                <th className="ad-th-title">Bài hát</th>
-                <th className="ad-th-duration">Thời lượng</th>
-                <th className="ad-th-access">Truy cập</th>
-                <th className="ad-th-actions"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {audioList.map((track, idx) => (
-                <MediaRow key={track.id} track={track} index={idx} />
-              ))}
-            </tbody>
-          </table>
+          <SongTable
+            songs={audioList}
+            currentTrackId={currentSong?.id}
+            isPlaying={isPlaying}
+            onAddPlaylist={handleAddToPlaylist}
+            onViewDetail={handleViewDetail}
+            tableClassName="st"
+            showArtistColumn={true}
+          />
         </div>
       )}
 
