@@ -12,7 +12,7 @@
   --border-radius-lg: 25px;
   
   /* Thêm màu nền xám cho user card */
-  --user-card-bg: #6e737d; 
+  --user-card-bg: #2d3035; 
 }
 
 /* ===== Global Styles ===== */
@@ -243,7 +243,7 @@ img {
   border-radius: 50px;
   padding: 6px 24px 6px 8px;
   gap: 16px;
-  min-width: 260px;
+  min-width: 220px;
 }
 
 .user-card-avatar {
@@ -813,33 +813,22 @@ img {
 /* ===== Responsive Design ===== */
 @media (max-width: 1200px) {
   .sidebar {
-    width: 250px;
+    width: 240px !important;
   }
 
   .main-content {
-    margin-left: 240px;
-    padding: 30px 40px;
-    max-width: 1300px;         /* Đặt chiều rộng tối đa cho vùng nội dung */
-    width: calc(100% - 240px); /* Chiều rộng chiếm toàn bộ phần còn lại trừ sidebar */
-    margin-right: auto;        /* Kết hợp với margin-left để tự động đẩy nội dung vào giữa */
-    margin-left: auto;         
-    left: 120px;               /* Bù trừ vị trí tương đối để cân bằng với Sidebar */
-    position: relative;
-  }
-
-  .music-grid {
-    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-  }
-
-  .footer-container {
-    grid-template-columns: 1fr 1fr 1fr;
-  }
-
-  .brand-col {
-    grid-column: 1 / -1;
-    align-items: center;
-    text-align: center;
-    margin-top: 20px;
+    /* 1. Ép sát lề menu Sidebar */
+    margin-left: 240px !important; 
+    
+    /* 2. Xóa bỏ hoàn toàn cơ chế tự căn giữa tự động gây ra khoảng trống */
+    margin-right: 0 !important; 
+    position: static !important;
+    left: unset !important;
+    
+    /* 3. Khóa độ rộng tự co giãn linh hoạt theo lề màn hình */
+    max-width: unset !important; 
+    width: calc(100% - 240px) !important;
+    padding: 30px 40px !important;
   }
 }
 
@@ -923,4 +912,211 @@ img {
 
 .auth-buttons .btn:hover {
   opacity: 0.85;
+}
+
+/* --- CSS HOVER NÚT PLAY TRÊN COVER ẢNH --- */
+
+/* Thẻ bọc ảnh để xác định phạm vi tuyệt đối */
+.music-card-image-wrapper {
+  position: relative;
+  width: 100%;
+  border-radius: var(--border-radius);
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+
+/* Đảm bảo ảnh hiển thị đẹp và có hiệu ứng chuyển đổi mượt */
+.music-card-image {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  display: block;
+  transition: filter 0.3s ease, transform 0.3s ease;
+}
+
+/* Thiết lập nút Play nằm ẩn chính giữa ảnh */
+.play-hover-btn {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(0.8); /* Nằm giữa và thu nhỏ nhẹ */
+  background: rgba(0, 0, 0, 0.65); /* Vòng tròn nền tối mờ */
+  border: none;
+  border-radius: 50%;
+  width: 46px;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0; /* Mặc định ẩn */
+  transition: all 0.3s ease;
+  z-index: 2;
+}
+
+/* Icon svg tam giác bên trong */
+.play-hover-btn img {
+  width: 18px;
+  height: 18px;
+  margin-left: 2px; /* Nhích nhẹ sang phải để tam giác trông cân đối */
+  filter: brightness(1);
+}
+
+/* --- HIỆU ỨNG KHI ĐƯA CHUỘT VÀO CARD ẢNH --- */
+.music-card-image-wrapper:hover .music-card-image {
+  filter: brightness(0.6); /* Làm mờ/tối ảnh cover đi như yêu cầu */
+  transform: scale(1.04); /* Phóng lớn nhẹ tấm ảnh tạo cảm giác sống động */
+}
+
+.music-card-image-wrapper:hover .play-hover-btn {
+  opacity: 1; /* Hiện nút Play sắc nét */
+  transform: translate(-50%, -50%) scale(1); /* Phóng lớn về kích cỡ chuẩn */
+}
+
+/* Hiệu ứng khi rê chuột trực tiếp vào vòng tròn nút Play */
+.play-hover-btn:hover {
+  background: var(--primary-pink); /* Đổi sang màu hồng thương hiệu của bạn */
+  transform: translate(-50%, -50%) scale(1.1); /* Phóng lớn thêm chút nữa */
+}
+
+/* 2. Áp dụng cho vùng ảnh nhỏ trong bảng Trending Section */
+.trending-image-wrapper {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 4px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.trending-artist-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: filter 0.2s ease;
+}
+
+.trending-play-hover-btn {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(0, 0, 0, 0.6);
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.trending-play-hover-btn img {
+  width: 14px;
+  height: 14px;
+  margin-left: 1px;
+}
+
+/* Hiệu ứng kích hoạt hover trên ảnh của bảng Trending */
+.trending-image-wrapper:hover .trending-artist-img {
+  filter: brightness(0.5);
+}
+
+.trending-image-wrapper:hover .trending-play-hover-btn {
+  opacity: 1;
+}
+
+.trending-play-hover-btn:hover img {
+  transform: scale(1.1);
+}
+
+/* 1. Khung bọc ảnh cover làm gốc tọa độ định vị */
+.media-card-image-wrapper {
+  position: relative !important;
+  width: 100%;
+  border-radius: var(--border-radius, 10px);
+  overflow: hidden;
+}
+
+/* 2. Cụm chứa các nhãn bay lên góc trên bên trái của ảnh cover */
+.media-card-badges {
+  position: absolute !important;
+  top: 12px !important;
+  left: 12px !important;
+  /* Đặt z-index là 10 để nằm dưới nút Play (z-index 20) khi hiển thị */
+  z-index: 10 !important; 
+  display: flex !important;
+  flex-direction: column !important; /* Xếp dọc các tag ngăn nắp */
+  gap: 6px !important;
+  pointer-events: none; /* Tránh cản trở sự kiện click chuột vào ảnh */
+}
+
+/* 3. Nút điều khiển Play khi hover - Nổi lên trên cùng */
+.media-play-hover-btn,
+.play-hover-btn {
+  position: absolute !important;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(0.8);
+  background: rgba(0, 0, 0, 0.65);
+  border: none;
+  border-radius: 50%;
+  width: 46px;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: all 0.3s ease;
+  
+  /* Ép nút Play nhận mức ưu tiên 20 (cao hơn mức 10 của nhãn) để nằm trên cùng */
+  z-index: 20 !important; 
+}
+
+/* 4. Class bọc chung thiết kế bạn chọn */
+.media-card-badge, 
+.card-badge {
+  display: inline-block !important;
+  padding: 4px 12px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  border-radius: 4px !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.5px !important;
+  line-height: 1 !important;
+}
+
+/* 5. Hiệu ứng nhãn FREE xanh cyan mờ của bạn */
+.media-card-badge--free,
+.card-badge--free,
+.ad-badge--free {
+  background-color: rgba(0, 0, 0, 0.5) !important; /* Màu xanh cyan mờ tinh tế */
+  color: var(--primary-cyan, #0e9eef) !important;
+  border: 1px solid rgba(14, 158, 239, 0.3) !important;
+}
+
+/* 6. Hiệu ứng nhãn PREMIUM hồng neon phát sáng nhẹ của bạn */
+.media-card-badge--premium,
+.card-badge--premium,
+.ad-badge--premium {
+  background-color: rgba(0, 0, 0, 0.5) !important; /* Màu hồng pink mờ */
+  color: var(--primary-pink, #ee10b0) !important;
+  border: 1px solid rgba(238, 16, 176, 0.3) !important;
+  box-shadow: 0 0 10px rgba(238, 16, 176, 0.2) !important; /* Hiệu ứng hơi phát sáng nhẹ */
+}
+
+/* 7. Định dạng bổ sung cho badge chữ AUDIO/VIDEO đi kèm cho đồng điệu */
+.badge-type {
+  display: inline-block !important;
+  padding: 4px 12px !important;
+  background-color: rgba(0, 0, 0, 0.5) !important; /* Nền tối mờ nhẹ */
+  color: #fff !important;
+  font-size: 10px !important;
+  font-weight: 600 !important;
+  border-radius: 4px !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.5px !important;
+  line-height: 1 !important;
 }

@@ -31,7 +31,12 @@ function Header() {
       <div className="account-actions">
         {user ? (
           /* Giao diện User Card bọc viền hồng khi đăng nhập thành công */
-          <div className="user-card-container">
+          <div 
+            className="user-card-container" 
+            onClick={() => navigate('/profile')} 
+            style={{ cursor: 'pointer' }} 
+            title="Xem hồ sơ cá nhân"
+          >
             <div className="user-card-body">
               <img 
                 src={DEFAULT_USER_IMAGE} 
@@ -43,17 +48,17 @@ function Header() {
               />
               <div className="user-card-info">
                 <span className="user-card-name" title={user.email}>
-                  {user.display_name || user.email.split('@')[0]}
+                  {user.display_name || user.email?.split('@')[0]}
                 </span>
                 <span className="user-card-status">
-                  {user.role?.includes('ADMIN') ? 'Admin' : 'Free'}
+                  {/* Kiểm tra phân quyền ADMIN trước, sau đó dùng toán tử ba ngôi check gói Premium */}
+                  {user.role?.includes('ADMIN') 
+                    ? 'Admin' 
+                    : (user.isPremium ? 'Premium' : 'Free')}
                 </span>
               </div>
-              <div className="user-card-dropdown-icon" onClick={handleLogout} style={{ cursor: 'pointer' }} title="Đăng xuất">
-                <svg width="18" height="11" viewBox="0 0 24 14" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <path d="M2 2L12 12L22 2" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
-                </svg>
-              </div>
+              
+              {/* ĐÃ LƯỢC BỎ NÚT MŨI TÊN ĐĂNG XUẤT TẠI ĐÂY */}
             </div>
           </div>
         ) : (
