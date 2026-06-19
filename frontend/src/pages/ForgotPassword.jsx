@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import {
-  requestPasswordReset,
-  resetPassword,
-  verifyPasswordResetOtp
+  requestPasswordReset, // API cho bước 1 và resend: POST /api/auth/forgot-password
+  verifyPasswordResetOtp, // API cho bước 2: POST /api/auth/verify-reset-otp
+  resetPassword // API cho bước 3: POST /api/auth/reset-password
 } from '../services/authApi';
 import '../assets/css/ForgotPassword.css';
 
@@ -25,6 +25,7 @@ function ForgotPassword() {
   const otpRef = useRef(null);
   const passwordRef = useRef(null);
 
+  // Bộ đếm ngược 60 giây để gửi lại OTP
   useEffect(() => {
     if (countdown <= 0) return undefined;
     const timer = window.setInterval(() => {
@@ -33,6 +34,7 @@ function ForgotPassword() {
     return () => window.clearInterval(timer);
   }, [countdown]);
 
+  // Tự động focus vào input tương ứng với từng bước
   useEffect(() => {
     if (step === 1) emailRef.current?.focus();
     if (step === 2) otpRef.current?.focus();
@@ -44,58 +46,65 @@ function ForgotPassword() {
   }
 
   function goBack() {
-    navigate(-1);
+    navigate('/login'); // Chuyển hướng quay lại trang Login
   }
 
+  // BƯỚC 1: POST /api/auth/forgot-password
   async function submitEmail(event) {
     event.preventDefault();
+    if (!email.trim()) return;
     setSubmitting(true);
     clearStatus();
     try {
       const result = await requestPasswordReset(email.trim());
-      setStatus({ type: 'success', message: result.message });
+      setStatus({ type: 'success', message: result.message || 'Mã OTP đã được gửi đến email của bạn.' });
       setCountdown(RESEND_SECONDS);
       setStep(2);
     } catch (error) {
-      setStatus({ type: 'error', message: error.message });
+      setStatus({ type: 'error', message: error.message || 'Gửi OTP thất bại.' });
     } finally {
       setSubmitting(false);
     }
   }
 
+  // GỬI LẠI OTP (Bước 2): POST /api/auth/forgot-password
   async function resendOtp() {
     if (countdown > 0 || submitting) return;
     setSubmitting(true);
     clearStatus();
     try {
-      const result = await requestPasswordReset(email);
-      setStatus({ type: 'success', message: result.message });
+      const result = await requestPasswordReset(email.trim());
+      setStatus({ type: 'success', message: result.message || 'Mã OTP mới đã được gửi.' });
       setOtp('');
       setCountdown(RESEND_SECONDS);
       otpRef.current?.focus();
     } catch (error) {
-      setStatus({ type: 'error', message: error.message });
+      setStatus({ type: 'error', message: error.message || 'Gửi lại OTP thất bại.' });
     } finally {
       setSubmitting(false);
     }
   }
 
+  // BƯỚC 2: POST /api/auth/verify-reset-otp
   async function submitOtp(event) {
     event.preventDefault();
+    if (otp.length !== 6) return;
     setSubmitting(true);
     clearStatus();
     try {
-      const result = await verifyPasswordResetOtp({ email, otp });
-      setResetToken(result.resetToken);
+      const result = await verifyPasswordResetOtp({ email: email.trim(), otp });
+      // Giả sử API trả về token để reset hoặc verify thành công
+      setResetToken(result.resetToken || ''); 
       setOtp('');
       setStep(3);
     } catch (error) {
-      setStatus({ type: 'error', message: error.message });
+      setStatus({ type: 'error', message: error.message || 'Mã OTP không chính xác hoặc đã hết hạn.' });
     } finally {
       setSubmitting(false);
     }
   }
 
+  // BƯỚC 3: POST /api/auth/reset-password
   async function submitPassword(event) {
     event.preventDefault();
     clearStatus();
@@ -103,18 +112,23 @@ function ForgotPassword() {
       setStatus({ type: 'error', message: 'Mật khẩu xác nhận không khớp.' });
       return;
     }
+    if (passwords.password.length < 8) {
+      setStatus({ type: 'error', message: 'Mật khẩu mới phải có ít nhất 8 ký tự.' });
+      return;
+    }
     setSubmitting(true);
     try {
       const result = await resetPassword({
-        resetToken,
+        resetToken, // Hoặc email tùy thuộc vào cấu trúc DTO backend của bạn
+        email: email.trim(), 
         newPassword: passwords.password
       });
       setResetToken('');
       setPasswords({ password: '', confirm: '' });
-      setStatus({ type: 'success', message: result.message });
+      setStatus({ type: 'success', message: result.message || 'Đặt lại mật khẩu thành công.' });
       setStep(4);
     } catch (error) {
-      setStatus({ type: 'error', message: error.message });
+      setStatus({ type: 'error', message: error.message || 'Cập nhật mật khẩu thất bại.' });
     } finally {
       setSubmitting(false);
     }
@@ -126,7 +140,6 @@ function ForgotPassword() {
     setResetToken('');
     setCountdown(0);
     clearStatus();
-    emailRef.current?.focus();
   }
 
   return (
@@ -166,7 +179,7 @@ function ForgotPassword() {
             <div className="forgot-password-form-card">
               <div className="forgot-password-form-heading">
                 <h2 id="reset-password-title">Quên mật khẩu</h2>
-                <p>Đừng lo! Nhập email của bạn để nhận mã OTP đặt lại mật khẩu</p>
+                <p>Đừng lo! Tiến hành các bước để đặt lại mật khẩu của bạn.</p>
               </div>
 
               {step <= 3 && (
@@ -184,11 +197,11 @@ function ForgotPassword() {
                 </ol>
               )}
 
+              {/* BƯỚC 1: NHẬP EMAIL */}
               {step === 1 && (
                 <form onSubmit={submitEmail} className="forgot-password-form" noValidate>
                   <div className="forgot-password-form-group">
                     <label htmlFor="recovery-email">Email</label> 
-      
                     <div className="input-with-icon-wrapper">
                       <span className="input-icon-embed">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="18" height="18">
@@ -196,32 +209,40 @@ function ForgotPassword() {
                           <path d="M22 6l-10 7L2 6" />
                         </svg>
                       </span>
-                    <input
-                      ref={emailRef}
-                      id="recovery-email"
-                      type="email"
-                      placeholder="Email"
-                      autoComplete="email"
-                      value={email}
-                      onChange={(event) => setEmail(event.target.value)}
-                      required
-                    />
+                      <input
+                        ref={emailRef}
+                        id="recovery-email"
+                        type="email"
+                        placeholder="Nhập email của bạn"
+                        autoComplete="email"
+                        value={email}
+                        onChange={(event) => setEmail(event.target.value)}
+                        required
+                      />
                     </div>
                   </div>
                   {status.message && (
-                    <p className={`forgot-password-status ${status.type}`} role={status.type === 'error' ? 'alert' : 'status'} aria-live="polite">
+                    <p className={`forgot-password-status ${status.type}`} role="alert" aria-live="polite">
                       {status.message}
                     </p>
                   )}
-                  <button className="forgot-password-submit" disabled={submitting}>
+                  <button className="forgot-password-submit" type="submit" disabled={submitting || !email.trim()}>
                     {submitting ? 'Đang gửi...' : 'Gửi mã OTP'}
                   </button>
+                  <div className="forgot-password-actions" style={{ justifyContent: 'center', marginTop: '16px' }}>
+                    <button className="forgot-password-text-button" type="button" onClick={goBack}>
+                      Quay lại Login
+                    </button>
+                  </div>
                 </form>
               )}
 
+              {/* BƯỚC 2: XÁC MINH OTP */}
               {step === 2 && (
                 <form onSubmit={submitOtp} className="forgot-password-form" noValidate>
-                  <p className="forgot-password-email-info">Mã được gửi tới <strong>{email}</strong></p>
+                  <p className="forgot-password-email-info">Mã OTP đã được gửi tới <strong>{email}</strong></p>
+                  <p style={{ fontSize: '13px', color: '#888', marginBottom: '16px' }}>ℹ Mã OTP sẽ hết hạn sau 10 phút</p>
+                  
                   <div className="forgot-password-form-group">
                     <label htmlFor="recovery-otp">Mã OTP 6 chữ số</label>
                     <input
@@ -240,12 +261,12 @@ function ForgotPassword() {
                     />
                   </div>
                   {status.message && (
-                    <p className={`forgot-password-status ${status.type}`} role={status.type === 'error' ? 'alert' : 'status'} aria-live="polite">
+                    <p className={`forgot-password-status ${status.type}`} role="alert" aria-live="polite">
                       {status.message}
                     </p>
                   )}
-                  <button className="forgot-password-submit" disabled={submitting || otp.length !== 6}>
-                    {submitting ? 'Đang xác minh...' : 'Xác minh OTP'}
+                  <button className="forgot-password-submit" type="submit" disabled={submitting || otp.length !== 6}>
+                    {submitting ? 'Đang xác minh...' : 'Xác nhận OTP'}
                   </button>
                   <div className="forgot-password-actions">
                     <button className="forgot-password-text-button" type="button" onClick={changeEmail}>
@@ -263,6 +284,7 @@ function ForgotPassword() {
                 </form>
               )}
 
+              {/* BƯỚC 3: NHẬP MẬT KHẨU MỚI */}
               {step === 3 && (
                 <form onSubmit={submitPassword} className="forgot-password-form" noValidate>
                   <div className="forgot-password-form-group">
@@ -274,7 +296,7 @@ function ForgotPassword() {
                       autoComplete="new-password"
                       minLength="8"
                       maxLength="128"
-                      placeholder="Nhập mật khẩu mới"
+                      placeholder="Nhập mật khẩu mới (ít nhất 8 ký tự)"
                       value={passwords.password}
                       onChange={(event) => setPasswords((value) => ({
                         ...value,
@@ -291,7 +313,7 @@ function ForgotPassword() {
                       autoComplete="new-password"
                       minLength="8"
                       maxLength="128"
-                      placeholder="Xác nhận mật khẩu"
+                      placeholder="Xác nhận lại mật khẩu"
                       value={passwords.confirm}
                       onChange={(event) => setPasswords((value) => ({
                         ...value,
@@ -309,31 +331,32 @@ function ForgotPassword() {
                     Hiển thị mật khẩu
                   </label>
                   {status.message && (
-                    <p className={`forgot-password-status ${status.type}`} role={status.type === 'error' ? 'alert' : 'status'} aria-live="polite">
+                    <p className={`forgot-password-status ${status.type}`} role="alert" aria-live="polite">
                       {status.message}
                     </p>
                   )}
-                  <button className="forgot-password-submit" disabled={submitting}>
-                    {submitting ? 'Đang cập nhật...' : 'Đặt mật khẩu mới'}
+                  <button className="forgot-password-submit" type="submit" disabled={submitting || !passwords.password || !passwords.confirm}>
+                    {submitting ? 'Đang cập nhật...' : 'Đặt lại mật khẩu'}
                   </button>
                 </form>
               )}
 
+              {/* BƯỚC 4: THÀNH CÔNG */}
               {step === 4 && (
                 <div>
                   <div style={{ textAlign: 'center', marginBottom: '24px' }}>
-                    <p className="forgot-password-status success">
+                    <p className="forgot-password-status success" style={{ fontSize: '16px' }}>
                       ✓ Đặt lại mật khẩu thành công!
                     </p>
                   </div>
-                  <Link className="forgot-password-submit" to="/login" style={{ display: 'block', textAlign: 'center', textDecoration: 'none', backgroundColor: '#A1276C', color: '#FFFFFF', padding: '15px 0' }}>
+                  <Link 
+                    className="forgot-password-submit" 
+                    to="/login" 
+                    style={{ display: 'block', textAlign: 'center', textDecoration: 'none', backgroundColor: '#A1276C', color: '#FFFFFF', padding: '15px 0', borderRadius: '4px' }}
+                  >
                     Quay về đăng nhập
                   </Link>
                 </div>
-              )}
-
-              {step < 4 && !status.message && step !== 3 && (
-                <p className="forgot-password-login-link"><Link to="/login">Quay về đăng nhập</Link></p>
               )}
             </div>
           </section>

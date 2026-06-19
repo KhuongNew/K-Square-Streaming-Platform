@@ -1,0 +1,417 @@
+/* =========================================================
+   Discover.css — KSquare Music — trang /discover
+   Kế thừa CSS variables từ home.css (global.css)
+   ========================================================= */
+
+/* ─── Page wrapper ─────────────────────────────────────── */
+.dc-page {
+  padding-bottom: 120px; /* space for fixed music player */
+}
+
+/* ─── Pink accent ───────────────────────────────────────── */
+.dc-pink {
+  color: var(--primary-pink, #ee10b0);
+}
+
+/* ─── Section ───────────────────────────────────────────── */
+.dc-section {
+  margin-bottom: 48px;
+}
+
+.dc-section__header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+
+.dc-section__title {
+  font-size: 28px;
+  font-weight: 700;
+  color: #fff;
+  line-height: 1.2;
+}
+
+/* ─── "View All" link ───────────────────────────────────── */
+.dc-view-all {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: rgba(255, 255, 255, 0.65);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: color 0.2s;
+  white-space: nowrap;
+}
+.dc-view-all:hover { color: var(--primary-pink, #ee10b0); }
+
+.dc-view-all__plus {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 1.5px solid rgba(255, 255, 255, 0.25);
+  border-radius: 50%;
+  font-size: 16px;
+  line-height: 1;
+  transition: border-color 0.2s, color 0.2s;
+}
+.dc-view-all:hover .dc-view-all__plus {
+  border-color: var(--primary-pink, #ee10b0);
+}
+
+/* ─── Genre Grid ─────────────────────────────────────────── */
+.dc-genre-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 14px;
+}
+
+.dc-genre-card {
+  position: relative;
+  border: none;
+  border-radius: var(--border-radius, 10px);
+  overflow: hidden;
+  cursor: pointer;
+  background: none;
+  padding: 0;
+  aspect-ratio: 16 / 9;
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+.dc-genre-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+}
+
+.dc-genre-card__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: filter 0.3s ease, transform 0.3s ease;
+}
+.dc-genre-card:hover .dc-genre-card__img {
+  filter: brightness(0.55);
+  transform: scale(1.05);
+}
+
+/* Gradient overlay using --genre-color */
+.dc-genre-card__overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    160deg,
+    var(--genre-color, #333) 0%,
+    transparent 60%
+  );
+  opacity: 0.55;
+  pointer-events: none;
+  transition: opacity 0.25s;
+}
+.dc-genre-card:hover .dc-genre-card__overlay { opacity: 0.75; }
+
+.dc-genre-card__label {
+  position: absolute;
+  bottom: 10px;
+  left: 12px;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+}
+
+/* ─── Artists Grid ───────────────────────────────────────── */
+.dc-artists-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+  gap: 16px;
+}
+
+.dc-artist-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  transition: transform 0.2s;
+}
+.dc-artist-card:hover { transform: translateY(-4px); }
+
+.dc-artist-card__avatar {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  object-fit: cover;
+  transition: box-shadow 0.25s;
+}
+.dc-artist-card:hover .dc-artist-card__avatar {
+  box-shadow: 0 0 0 3px var(--primary-pink, #ee10b0);
+}
+
+.dc-artist-card__name {
+  font-size: 13px;
+  font-weight: 500;
+  color: #fff;
+  text-align: center;
+  line-height: 1.3;
+}
+
+/* ─── Filter Bar ─────────────────────────────────────────── */
+.dc-filter {
+  background: #1a1a1a;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: var(--border-radius, 10px);
+  padding: 18px 20px 14px;
+  margin-bottom: 24px;
+}
+
+.dc-filter__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 28px;
+  margin-bottom: 14px;
+}
+
+.dc-filter__group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dc-filter__label {
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.45);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  margin-right: 2px;
+}
+
+/* Chip buttons */
+.dc-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 14px;
+  border-radius: 20px;
+  border: 1.5px solid rgba(255, 255, 255, 0.15);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+.dc-chip:hover {
+  border-color: var(--primary-pink, #ee10b0);
+  color: var(--primary-pink, #ee10b0);
+}
+.dc-chip--active {
+  border-color: var(--primary-pink, #ee10b0);
+  background: rgba(238, 16, 176, 0.12);
+  color: var(--primary-pink, #ee10b0);
+}
+
+/* Genre select dropdown */
+.dc-select {
+  background: #2a2a2a;
+  border: 1.5px solid rgba(255, 255, 255, 0.15);
+  border-radius: 20px;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 12px;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.2s;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath fill='rgba(255,255,255,0.4)' d='M0 0l5 6 5-6z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  padding-right: 26px;
+}
+.dc-select:focus {
+  border-color: var(--primary-pink, #ee10b0);
+  color: #fff;
+}
+.dc-select option {
+  background: #1a1a1a;
+  color: #fff;
+}
+
+.dc-filter__actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+/* ─── Buttons ────────────────────────────────────────────── */
+.dc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 22px;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  border: none;
+  transition: all 0.2s;
+}
+.dc-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.dc-btn--pink {
+  background: var(--primary-pink, #ee10b0);
+  color: #fff;
+}
+.dc-btn--pink:hover:not(:disabled) { opacity: 0.88; }
+
+.dc-btn--outline {
+  background: transparent;
+  border: 1.5px solid rgba(255, 255, 255, 0.25);
+  color: rgba(255, 255, 255, 0.7);
+}
+.dc-btn--outline:hover { border-color: #fff; color: #fff; }
+
+/* ─── Results count ─────────────────────────────────────── */
+.dc-results-count {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.4);
+  margin-bottom: 16px;
+}
+
+/* ─── Media Grid ─────────────────────────────────────────── */
+.dc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 16px;
+  margin-bottom: 28px;
+}
+
+/* ─── Skeleton Cards ─────────────────────────────────────── */
+.dc-skeleton {
+  background: #1e1e1e;
+  border-radius: var(--border-radius, 10px);
+  padding: 12px;
+  animation: dc-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes dc-pulse {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.5; }
+}
+
+.dc-skeleton-img {
+  width: 100%;
+  aspect-ratio: 1;
+  background: #2e2e2e;
+  border-radius: 8px;
+  margin-bottom: 12px;
+}
+
+.dc-skeleton-line {
+  height: 12px;
+  background: #2e2e2e;
+  border-radius: 4px;
+  margin-bottom: 8px;
+}
+.dc-skeleton-line--wide   { width: 75%; }
+.dc-skeleton-line--narrow { width: 45%; }
+
+/* ─── State Blocks (Empty / Error) ──────────────────────── */
+.dc-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 60px 20px;
+  border-radius: var(--border-radius, 10px);
+  text-align: center;
+}
+
+.dc-state--error {
+  border: 1px dashed #ff4d4f;
+  color: #ff4d4f;
+}
+.dc-state--empty {
+  border: 1px dashed rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.dc-state__icon {
+  font-size: 32px;
+  line-height: 1;
+}
+.dc-state__text {
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 0;
+}
+
+/* ─── Pagination ─────────────────────────────────────────── */
+.dc-pagination {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+
+.dc-page-btn {
+  min-width: 36px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 4px;
+  border: 1.5px solid rgba(255, 255, 255, 0.12);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.dc-page-btn:hover:not(:disabled):not(.dc-page-btn--active) {
+  border-color: var(--primary-pink, #ee10b0);
+  color: var(--primary-pink, #ee10b0);
+}
+.dc-page-btn--active {
+  background: var(--primary-pink, #ee10b0);
+  border-color: var(--primary-pink, #ee10b0);
+  color: #fff;
+}
+.dc-page-btn:disabled {
+  opacity: 0.25;
+  cursor: not-allowed;
+}
+
+/* ─── Responsive ─────────────────────────────────────────── */
+@media (max-width: 900px) {
+  .dc-section__title { font-size: 22px; }
+  .dc-genre-grid     { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+}
+
+@media (max-width: 600px) {
+  .dc-filter__row    { gap: 12px 16px; }
+  .dc-genre-grid     { grid-template-columns: repeat(2, 1fr); }
+  .dc-artists-grid   { grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); }
+  .dc-grid           { grid-template-columns: repeat(2, 1fr); }
+  .dc-section__title { font-size: 20px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dc-skeleton { animation: none; }
+  .dc-genre-card,
+  .dc-artist-card,
+  .dc-genre-card__img { transition: none; }
+}

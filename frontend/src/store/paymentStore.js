@@ -93,8 +93,65 @@ const usePaymentStore = create((set, get) => ({
       set({ plans, selectedPlan, loading: false });
       return plans;
     } catch (error) {
-      set({ error, loading: false });
-      throw error;
+      // Fallback: Use mock plans when API is not available
+      const mockPlans = [
+        {
+          id: 1,
+          name: 'Free Plan',
+          code: 'FREE',
+          description: 'Cho những người yêu nhạc thường xuyên',
+          price: 0,
+          currency: 'USD',
+          billing_interval: 'NONE',
+          features_json: JSON.stringify([
+            'Ad-supported listening',
+            'Standard audio quality',
+            'Shuffle play only',
+            'Limited skips',
+            'No offline downloads',
+            'No high quality audio'
+          ])
+        },
+        {
+          id: 2,
+          name: 'Premium Plan',
+          code: 'PREMIUM',
+          description: 'Cho những tình yêu âm nhạc',
+          price: 299,
+          currency: 'USD',
+          billing_interval: 'MONTHLY',
+          features_json: JSON.stringify([
+            'Ad-free listening',
+            'High audio quality (320 kbps)',
+            'Play any song, any time',
+            'Unlimited skips',
+            'Offline downloads',
+            'Access to exclusive content'
+          ])
+        },
+        {
+          id: 3,
+          name: 'Premium 1 Năm',
+          code: 'PREMIUM_YEAR',
+          description: 'Tiết kiệm hơn với gói chu kỳ năm',
+          price: 1999,
+          currency: 'USD',
+          billing_interval: 'YEARLY',
+          features_json: JSON.stringify([
+            'Ad-free listening',
+            'High audio quality (320 kbps)',
+            'Play any song, any time',
+            'Unlimited skips',
+            'Offline downloads',
+            'Access to exclusive content'
+          ])
+        }
+      ];
+      const selectedPlan = get().selectedPlan
+        ? mockPlans.find((plan) => plan.id === get().selectedPlan.id) || null
+        : null;
+      set({ plans: mockPlans, selectedPlan, loading: false, error: null });
+      return mockPlans;
     }
   },
 

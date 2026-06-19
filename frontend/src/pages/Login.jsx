@@ -27,15 +27,23 @@ function Login() {
     setStatus({ type: '', message: '' });
 
     try {
+      // Gọi API POST /api/auth/login thông qua service authApi
       const session = await login({
         email: form.email,
         password: form.password,
       });
       setSession(session);
       setStatus({ type: 'success', message: 'Đăng nhập thành công.' });
-      navigate('/media');
+      
+      const userRole = session?.user?.role || session?.role; 
+      
+      if (userRole === 'ADMIN') {
+        navigate('/admin/media');
+      } else {
+        navigate('/');
+      }
     } catch (error) {
-      setStatus({ type: 'error', message: error?.response?.data?.message || error.message || 'Đăng nhập thất bại.' });
+      setStatus({ type: 'error', message: error.message || 'Đăng nhập thất bại.' });
     } finally {
       setSubmitting(false);
     }
@@ -76,40 +84,40 @@ function Login() {
               </div>
 
               <form className="login-form" onSubmit={handleSubmit} noValidate>
-                  <div className="form-group">
-                    <label htmlFor="email" className="sr-only">Email</label>
-                    <div className="input-row">
-                      <span className="input-icon"><img src="/mail.svg" alt="" /></span>
-                      <input
-                        id="email"
-                        name="email"
-                        type="email"
-                        placeholder="Email"
-                        autoComplete="email"
-                        value={form.email}
-                          onChange={updateField}
-                      />
-                    </div>
+                <div className="form-group">
+                  <label htmlFor="email" className="sr-only">Email</label>
+                  <div className="input-row">
+                    <span className="input-icon"><img src="/mail.svg" alt="" /></span>
+                    <input
+                      id="email"
+                      name="email"
+                      type="email"
+                      placeholder="Email"
+                      autoComplete="email"
+                      value={form.email}
+                      onChange={updateField}
+                    />
                   </div>
+                </div>
 
-                  <div className="form-group">
-                    <label htmlFor="password" className="sr-only">Mật khẩu</label>
-                    <div className="input-row">
-                      <span className="input-icon"><img src="/lock.svg" alt="" /></span>
-                      <input
-                        id="password"
-                        name="password"
-                        type={showPassword ? 'text' : 'password'}
-                        placeholder="Mật khẩu"
-                        autoComplete="current-password"
-                        value={form.password}
-                        onChange={updateField}
-                      />
-                      <button type="button" className="eye" onClick={() => setShowPassword((s) => !s)} aria-label="Toggle password visibility">
-                        <img src={showPassword ? '/eye-key-look-password.svg' : '/eye-off.svg'} alt="toggle" />
-                      </button>
-                    </div>
+                <div className="form-group">
+                  <label htmlFor="password" className="sr-only">Mật khẩu</label>
+                  <div className="input-row">
+                    <span className="input-icon"><img src="/lock.svg" alt="" /></span>
+                    <input
+                      id="password"
+                      name="password"
+                      type={showPassword ? 'text' : 'password'}
+                      placeholder="Mật khẩu"
+                      autoComplete="current-password"
+                      value={form.password}
+                      onChange={updateField}
+                    />
+                    <button type="button" className="eye" onClick={() => setShowPassword((s) => !s)} aria-label="Toggle password visibility">
+                      <img src={showPassword ? '/eye-key-look-password.svg' : '/eye-off.svg'} alt="toggle" />
+                    </button>
                   </div>
+                </div>
 
                 <div className="login-row">
                   <label className="checkbox-label">

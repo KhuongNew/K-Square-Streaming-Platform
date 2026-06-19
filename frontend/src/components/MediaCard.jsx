@@ -1,34 +1,137 @@
-import { Link } from 'react-router-dom';
-
+import React, { useState } from 'react';
+import { useNavigate, Link } from 'react-router-dom';
+import useAuthStore from '../store/authStore';
+import usePlayerStore from '../store/usePlayerStore';
 import { resolveApiUrl } from '../services/apiClient';
 import { formatDuration, labelFromEnum } from '../utils/formatters';
+import '../assets/css/MediaCard.css';
 
-function MediaCard({ item }) {
+const MediaCard = ({ media, onPlayOverride }) => {
+  const navigate = useNavigate();
+  const user = useAuthStore((state) => state.user);
+  const { currentSong, isPlaying, playSong, setPlaying } = usePlayerStore();
+
+  if (!media) return null;
+
+  // Đồng bộ hóa: Dùng song song dữ liệu cũ của bạn hoặc mapping từ object 'item' của backend
+  const item = media; 
+  const [isFav, setIsFav] = useState(item.isFavorite || false);
+  const isCurrentMedia = currentSong?.id === item.id;
+
+  const handlePlayClick = (e) => {
+    e.stopPropagation();
+
+    // Nếu parent truyền handler riêng và muốn can thiệp logic (ví dụ ở trang Home có Gate kiểm tra)
+    if (onPlayOverride) {
+      if (isCurrentMedia) {
+        setPlaying(!isPlaying);
+      } else {
+        onPlayOverride(e, item);
+      }
+      return;
+    }
+
+    // Logic kiểm tra Premium mặc định bên trong Card (Hỗ trợ ADMIN có toàn quyền)
+    const hasPremiumAccess = user?.isPremium || user?.role === 'ADMIN';
+    const isPremiumItem = item.isPremium || item.access_tier === 'PREMIUM';
+    if (isPremiumItem && !hasPremiumAccess) {
+      navigate('/plans');
+      return;
+    }
+
+    // Bật/Tắt trạng thái Play/Pause mượt mà dựa trên bài hát hiện tại
+    if (isCurrentMedia) {
+      setPlaying(!isPlaying);
+    } else {
+      playSong(item);
+    }
+  };
+
+  const handleFavorite = (e) => {
+    e.stopPropagation();
+    setIsFav(!isFav);
+  };
+
+  const handleAddToPlaylist = (e) => {
+    e.stopPropagation();
+    alert(`Thêm "${item.title}" vào danh sách phát thành công!`);
+  };
+
+  const handleViewDetails = () => {
+    navigate(`/media/${item.id}`);
+  };
+
+  // Ưu tiên url từ API backend trả về qua hàm xử lý hình ảnh
+  const coverImage = item.cover_url 
+    ? resolveApiUrl(item.cover_url) 
+    : (item.image || `https://picsum.photos/300/300?random=${item.id}`);
+
+  // Xác định text hiển thị cho Access Tier (Premium / Free)
+  const isPremiumTier = item.isPremium || item.access_tier === 'PREMIUM';
+
   return (
-    <article className="media-card">
-      <Link className="media-cover-link" to={`/media/${item.id}`} aria-label={`Open ${item.title}`}>
-        {item.cover_url ? (
-          <img className="media-cover" src={resolveApiUrl(item.cover_url)} alt="" loading="lazy" />
+    <div
+      className={`media-card-item ${isCurrentMedia && isPlaying ? 'active-playing' : ''}`}
+      onClick={handleViewDetails}
+    >
+      <div className="media-card-image-wrapper">
+        {item.cover_url || item.image ? (
+          <img src={coverImage} alt={item.title || 'No title'} className="media-card-image" loading="lazy" />
         ) : (
-          <div className="media-cover media-cover-fallback" aria-hidden="true">
+          <div className="media-cover-fallback" aria-hidden="true">
             {item.title?.charAt(0)?.toUpperCase() || 'K'}
           </div>
         )}
-      </Link>
-      <div className="media-card-content">
-        <div className="media-card-meta">
-          <span className="tag">{labelFromEnum(item.media_type)}</span>
-          <span>{formatDuration(item.duration_seconds)}</span>
+
+        <div className="media-card-badges">
+          {/* Badge kiểm tra gói tài khoản từ enum backend hoặc biến premium */}
+          <span className={`media-card-badge card-badge media-card-badge--${isPremiumTier ? 'premium' : 'free'} card-badge--${isPremiumTier ? 'premium' : 'free'}`}>
+            {item.access_tier ? labelFromEnum(item.access_tier) : (isPremiumTier ? 'Premium' : 'Free')}
+          </span>
+          <span className="badge-type">
+            {item.media_type ? labelFromEnum(item.media_type) : (item.type?.toUpperCase() || 'AUDIO')}
+          </span>
         </div>
-        <h2><Link to={`/media/${item.id}`}>{item.title}</Link></h2>
-        <p>{item.description || 'No description available.'}</p>
-        <div className="media-card-footer">
-          <span>{labelFromEnum(item.access_tier)}</span>
-          <Link className="text-link" to={`/media/${item.id}`}>View details</Link>
+
+        {/* Nút điều khiển nút Play hover xử lý chính xác icon Play/Pause tương ứng trạng thái hệ thống */}
+        <button className="media-play-hover-btn play-hover-btn" onClick={handlePlayClick} title="Phát">
+          <img
+            src={isCurrentMedia && isPlaying ? '/Pause.svg' : '/Play.svg'}
+            alt={isCurrentMedia && isPlaying ? 'Pause Control' : 'Play Control'}
+            style={!(isCurrentMedia && isPlaying) ? { marginLeft: '2px' } : {}}
+          />
+        </button>
+      </div>
+
+      <div className="media-card-info">
+        <h3 className="media-card-title" title={item.title || ''}>
+          <Link to={`/media/${item.id}`} onClick={(e) => e.stopPropagation()}>
+            {item.title || 'Unknown Title'}
+          </Link>
+        </h3>
+        <p className="media-card-artist">{item.artist || 'Unknown Artist'}</p>
+        <div className="media-card-meta-info">
+          {item.duration_seconds ? (
+            <span className="media-card-duration">{formatDuration(item.duration_seconds)}</span>
+          ) : (
+            item.duration && <span className="media-card-duration">{item.duration}</span>
+          )}
         </div>
       </div>
-    </article>
+
+      <div className="media-card-actions">
+        <button className="action-icon-btn" onClick={handleFavorite} title={isFav ? 'Bỏ yêu thích' : 'Yêu thích'}>
+          <img src={isFav ? '/hearted.svg' : '/heart.svg'} alt="Favorite" />
+        </button>
+        <button className="action-icon-btn" onClick={handleAddToPlaylist} title="Thêm vào Playlist">
+          <img src="/AddtoPlaylist.svg" alt="Add to Playlist" />
+        </button>
+        <button className="btn-detail-link" onClick={(e) => { e.stopPropagation(); handleViewDetails(); }}>
+          Chi tiết
+        </button>
+      </div>
+    </div>
   );
-}
+};
 
 export default MediaCard;

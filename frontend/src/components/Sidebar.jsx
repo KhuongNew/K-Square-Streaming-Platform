@@ -22,28 +22,14 @@ function Sidebar() {
         <NavLink to="/discover" className={({ isActive }) => `sidebar-nav-item ${isActive ? 'active' : ''}`}>
           <img src="/discover.svg" alt="" className="sidebar-icon" /> Khám phá
         </NavLink>
-        <NavLink to="/media" className={({ isActive }) => `sidebar-nav-item ${isActive ? 'active' : ''}`}>
+        <NavLink to="/albums" className={({ isActive }) => `sidebar-nav-item ${isActive ? 'active' : ''}`}>
           <img src="/album.svg" alt="" className="sidebar-icon" /> Album
         </NavLink>
         <NavLink to="/artists" className={({ isActive }) => `sidebar-nav-item ${isActive ? 'active' : ''}`}>
           <img src="/artist.svg" alt="" className="sidebar-icon" /> Nghệ sĩ
         </NavLink>
       </nav>
-
-      {/* Danh mục: Thư viện (Đã ẩn hoàn toàn giống file Home hiện tại của bạn do chưa có API lịch sử nghe từ backend) */}
-      {/*
-      <div className="sidebar-section-label">Thư viện</div>
-      <nav className="sidebar-nav">
-        <a href="#" className="sidebar-nav-item">
-          <img src="/recently.svg" alt="recently" className="sidebar-icon" /> Nghe gần đây
-        </a>
-        <a href="#" className="sidebar-nav-item">
-          <img src="/play-most.svg" alt="popular" className="sidebar-icon" /> Nghe nhiều nhất
-        </a>
-      </nav>
-      */}
       
-      {/* Danh mục: Danh sách phát (Chỉ hiển thị khi người dùng đã đăng nhập thành công) */}
       {user && (
         <>
           <div className="sidebar-section-label">Danh sách phát</div>

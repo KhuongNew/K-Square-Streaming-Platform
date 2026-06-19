@@ -22,12 +22,12 @@ export async function logout(refreshToken) {
 
 export async function requestPasswordReset(email) {
   const response = await apiClient.post('/api/auth/forgot-password', { email });
-  return response.data;
+  return response.data.data || response.data;
 }
 
 export async function verifyPasswordResetOtp({ email, otp }) {
   const response = await apiClient.post('/api/auth/verify-reset-otp', { email, otp });
-  return response.data;
+  return response.data.data || response.data;
 }
 
 export async function resetPassword({ resetToken, newPassword }) {
@@ -35,5 +35,5 @@ export async function resetPassword({ resetToken, newPassword }) {
     resetToken,
     newPassword
   });
-  return response.data;
+  return response.data.data || response.data;
 }

@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-
 import { resolveApiUrl } from '../services/apiClient';
 import {
   listMedia,
@@ -9,6 +8,8 @@ import {
   listTrendingMedia
 } from '../services/mediaApi';
 import useAuthStore from '../store/authStore';
+import usePlayerStore from '../store/usePlayerStore';
+import MediaCard from '../components/MediaCard';
 import '../assets/css/home.css';
 
 const EMPTY_HOME_DATA = {
@@ -26,17 +27,17 @@ function artistLabel(item) {
   if (Array.isArray(item.artists) && item.artists.length) {
     return item.artists.map((artist) => artist.name).filter(Boolean).join(', ');
   }
-  return item.artist_names || 'Unknown artist';
+  return item.artist_names || item.artist || 'Unknown artist';
 }
 
 function coverUrl(item, seed) {
-  return resolveApiUrl(item.cover_url) || getPlaceholderImage(seed);
+  return resolveApiUrl(item.cover_url) || item.image || getPlaceholderImage(seed);
 }
 
 function formattedDate(value) {
-  if (!value) return 'Not available';
+  if (!value) return 'Không có thông tin';
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString();
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString('vi-VN');
 }
 
 function mapSong(item, index) {
@@ -45,7 +46,11 @@ function mapSong(item, index) {
     title: item.title,
     artist: artistLabel(item),
     image: coverUrl(item, item.id || index + 1),
-    to: `/media/${item.id}`
+    isPremium: item.isPremium || item.access_tier === 'PREMIUM',
+    type: item.media_type || item.type || 'AUDIO',
+    duration: item.duration || (item.duration_seconds ? `${Math.floor(item.duration_seconds / 60)}:${String(item.duration_seconds % 60).padStart(2, '0')}` : '—'),
+    to: `/media/${item.id}`,
+    rawItem: item // Giữ lại object gốc phục vụ cho Player Store
   };
 }
 
@@ -74,7 +79,6 @@ function uniqueArtists(items) {
       if (artists.length >= 6) return artists;
     }
   }
-
   return artists;
 }
 
@@ -93,32 +97,29 @@ function uniqueAlbums(items) {
     });
     if (albums.length >= 5) return albums;
   }
-
   return albums;
 }
+
+// ==================== COMPONENTS ====================
 
 function HeroSection({ onDiscoverClick }) {
   return (
     <section className="hero-section">
-      <div
-        className="hero-background"
-        style={{ backgroundImage: "url('/home.jpg')" }}
-      />
+      <div className="hero-background" style={{ backgroundImage: "url('/home.jpg')" }} />
       <div className="hero-overlay" />
       <div className="hero-content">
         <h1 className="hero-title">
           All the <span className="text-pink">Best Songs</span>
-          <br />
-          in One Place
+          <br />in One Place
         </h1>
         <p className="hero-description">
-          Stream public songs, videos, albums, and trending tracks from the K-Square catalog.
+          Tận hưởng trải nghiệm âm nhạc không giới hạn tuyệt vời nhất ngay trên trình duyệt của bạn với kho bài hát cập nhật liên tục từng giây.
         </p>
         <div className="hero-buttons">
           <button className="btn-discover" type="button" onClick={onDiscoverClick}>
-            Kham pha ngay
+            Khám phá ngay
           </button>
-          <Link className="btn-playlist" to="/media">Mo thu vien</Link>
+          <Link className="btn-playlist" to="/media">Mở thư viện</Link>
         </div>
       </div>
     </section>
@@ -128,25 +129,24 @@ function HeroSection({ onDiscoverClick }) {
 function MusicGrid({ title, songs, showViewAll = true }) {
   if (!songs.length) return null;
 
+  const words = title.split(' ');
+  const lastWord = words.pop();
+
   return (
     <section className="music-grid-section">
       <div className="section-header">
         <h2 className="section-title">
-          {title.split(' ').slice(0, -1).join(' ')} <span className="text-pink">{title.split(' ').pop()}</span>
+          {words.join(' ')} <span className="text-pink">{lastWord}</span>
         </h2>
       </div>
       <div className="music-grid">
         {songs.map((song) => (
-          <Link key={song.id} className="music-card" to={song.to}>
-            <img src={song.image} alt={song.title} className="music-card-image" />
-            <h3 className="music-card-title">{song.title}</h3>
-            <p className="music-card-artist">{song.artist}</p>
-          </Link>
+          <MediaCard key={song.id} media={song.rawItem || song} />
         ))}
       </div>
       {showViewAll && (
         <div className="view-all-container">
-          <Link className="btn-view-all" to="/media">Xem tat ca</Link>
+          <Link className="btn-view-all" to="/media">Xem tất cả</Link>
         </div>
       )}
     </section>
@@ -156,44 +156,99 @@ function MusicGrid({ title, songs, showViewAll = true }) {
 function TrendingSection({ trendingRef, songs }) {
   if (!songs.length) return null;
 
+  const navigate = useNavigate();
+  const user = useAuthStore((state) => state.user);
+  const { currentSong, isPlaying, playSong, setPlaying } = usePlayerStore();
+  const [favMap, setFavMap] = useState({});
+
+  const toggleFav = (e, id) => {
+    e.stopPropagation();
+    setFavMap((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const handlePlay = (song) => {
+    const hasPremiumAccess = user?.isPremium || user?.role === 'ADMIN';
+    if (song.isPremium && !hasPremiumAccess) {
+      navigate('/plans');
+      return;
+    }
+    
+    const targetItem = song.rawItem || song;
+    if (currentSong?.id === targetItem.id) {
+      setPlaying(!isPlaying);
+    } else {
+      playSong(targetItem);
+    }
+  };
+
   return (
     <section className="trending-section" ref={trendingRef}>
       <div className="section-header">
         <h2 className="section-title">
-          Bai hat <span className="text-pink">Xu huong</span>
+          Bài hát <span className="text-pink">Xu hướng</span>
         </h2>
       </div>
       <div className="table-container">
-        <table className="trending-table">
+        <table className="trending-table ad-track-table">
           <thead>
             <tr>
-              <th>#</th>
-              <th>Ten bai</th>
-              <th>Nghe si</th>
-              <th>Diem</th>
-              <th>Ngay</th>
+              <th className="ad-th-num">#</th>
+              <th className="ad-th-title">Tên bài</th>
+              <th>Nghệ sĩ</th>
+              <th className="ad-th-duration">Thời lượng</th>
+              <th className="ad-th-access">Truy cập</th>
+              <th className="ad-th-actions"></th>
             </tr>
           </thead>
           <tbody>
-            {songs.map((song) => (
-              <tr key={song.rank}>
-                <td className="trending-rank">{song.rank}</td>
-                <td>
-                  <Link className="trending-artist-cell" to={song.to}>
-                    <img src={song.image} alt={song.title} className="trending-artist-img" />
-                    {song.title}
-                  </Link>
-                </td>
-                <td>{song.artist}</td>
-                <td>{song.plays}</td>
-                <td>{song.date}</td>
-              </tr>
-            ))}
+            {songs.map((song, idx) => {
+              const isCurrentTrack = currentSong?.id === song.id;
+              return (
+                <tr key={song.id} className={`ad-track-row ${isCurrentTrack ? 'ad-track-row--playing' : ''}`}>
+                  <td className="ad-track-num">{idx + 1}</td>
+                  <td className="ad-track-title-cell">
+                    <div className="trending-image-wrapper">
+                      <img src={song.image} alt={song.title} className="trending-artist-img" />
+                      <button className="trending-play-hover-btn" type="button" onClick={() => handlePlay(song)}>
+                        <img 
+                          src={isCurrentTrack && isPlaying ? '/Pause.svg' : '/Play.svg'} 
+                          alt={isCurrentTrack && isPlaying ? "Pause" : "Play"} 
+                        />
+                      </button>
+                    </div>
+                    <span className="trending-song-title-text ad-track-title">
+                      <Link to={song.to}>{song.title}</Link>
+                    </span>
+                  </td>
+                  <td>{song.artist}</td>
+                  <td className="ad-track-duration">{song.duration || '—'}</td>
+                  <td className="ad-track-access">
+                    <span className={`ad-badge ad-badge--${song.isPremium ? 'premium' : 'free'}`}>
+                      {song.isPremium ? 'Premium' : 'Free'}
+                    </span>
+                  </td>
+                  <td className="ad-track-actions">
+                    <button
+                      type="button"
+                      onClick={(e) => toggleFav(e, song.id)}
+                      style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '4px', display: 'flex', alignItems: 'center' }}
+                      title={favMap[song.id] ? 'Bỏ yêu thích' : 'Yêu thích'}
+                    >
+                      <img
+                        src={favMap[song.id] ? '/hearted.svg' : '/heart.svg'}
+                        alt="Favorite"
+                        style={{ width: '16px', height: '16px' }}
+                      />
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
       <div className="view-all-container">
-        <Link className="btn-view-all" to="/media">Xem tat ca</Link>
+        <Link className="btn-view-all" to="/media">Xem tất cả</Link>
       </div>
     </section>
   );
@@ -201,24 +256,25 @@ function TrendingSection({ trendingRef, songs }) {
 
 function ArtistsSection({ artists }) {
   if (!artists.length) return null;
+  const navigate = useNavigate();
 
   return (
     <section>
       <div className="section-header">
         <h2 className="section-title">
-          Nghe si <span className="text-pink">Noi tieng</span>
+          Nghệ sĩ <span className="text-pink">Nổi tiếng</span>
         </h2>
       </div>
       <div className="artists-grid">
         {artists.map((artist) => (
-          <div key={artist.id} className="artist-card">
+          <div key={artist.id} className="artist-card" onClick={() => navigate(`/artists/${artist.id}`)} style={{ cursor: 'pointer' }}>
             <img src={artist.image} alt={artist.name} className="artist-avatar" />
             <h3 className="artist-name">{artist.name}</h3>
           </div>
         ))}
       </div>
       <div className="view-all-container">
-        <Link className="btn-view-all" to="/search">Xem tat ca</Link>
+        <Link className="btn-view-all" to="/search">Xem tất cả</Link>
       </div>
     </section>
   );
@@ -231,7 +287,7 @@ function VideosSection({ videos }) {
     <section>
       <div className="section-header">
         <h2 className="section-title">
-          Video <span className="text-pink">Am nhac</span>
+          Video <span className="text-pink">Âm nhạc</span>
         </h2>
       </div>
       <div className="videos-grid">
@@ -246,7 +302,7 @@ function VideosSection({ videos }) {
         ))}
       </div>
       <div className="view-all-container">
-        <Link className="btn-view-all" to="/media">Xem tat ca</Link>
+        <Link className="btn-view-all" to="/media">Xem tất cả</Link>
       </div>
     </section>
   );
@@ -254,17 +310,18 @@ function VideosSection({ videos }) {
 
 function AlbumsSection({ albums }) {
   if (!albums.length) return null;
+  const navigate = useNavigate();
 
   return (
     <section>
       <div className="section-header">
         <h2 className="section-title">
-          Album <span className="text-pink">Hang dau</span>
+          Album <span className="text-pink">Hàng đầu</span>
         </h2>
       </div>
       <div className="albums-grid">
         {albums.map((album) => (
-          <div key={album.id} className="album-card">
+          <div key={album.id} className="album-card" onClick={() => navigate(`/albums/${album.id}`)} style={{ cursor: 'pointer' }}>
             <img src={album.image} alt={album.title} className="album-cover" />
             <h3 className="album-title">{album.title}</h3>
             <p className="album-artist">{album.artist}</p>
@@ -272,7 +329,7 @@ function AlbumsSection({ albums }) {
         ))}
       </div>
       <div className="view-all-container">
-        <Link className="btn-view-all" to="/search">Xem tat ca</Link>
+        <Link className="btn-view-all" to="/search">Xem tất cả</Link>
       </div>
     </section>
   );
@@ -288,14 +345,16 @@ function CTASection() {
 
   return (
     <section className="cta-section">
-      <h2 className="cta-title">Gia nhap nen tang</h2>
+      <h2 className="cta-title">Gia nhập nền tảng</h2>
       <p className="cta-description">
-        Tao tai khoan de nghe nhac, xem goi thanh vien va nhan goi y noi dung ca nhan hoa.
+        Tạo tài khoản để nghe nhạc, xem gói thành viên và nhận gợi ý nội dung cá nhân hóa.
       </p>
-      <button className="cta-button" type="button" onClick={handleStartNow}>Bat dau ngay</button>
+      <button className="cta-button" type="button" onClick={handleStartNow}>Bắt đầu ngay</button>
     </section>
   );
 }
+
+// ==================== MAIN PAGE ====================
 
 function Home() {
   const trendingSectionRef = useRef(null);
@@ -321,6 +380,7 @@ function Home() {
       const releaseItems = releasesResult.status === 'fulfilled' ? releasesResult.value.items || [] : [];
       const videoItems = videoResult.status === 'fulfilled' ? videoResult.value.items || [] : [];
       const recommendationItems = recommendationsResult.status === 'fulfilled' ? recommendationsResult.value.items || [] : [];
+      
       const catalogItems = [...popularItems, ...trendingItems, ...releaseItems, ...videoItems, ...recommendationItems];
 
       setHomeData({
@@ -334,6 +394,7 @@ function Home() {
 
       const failedCriticalRequests = [popularResult, trendingResult, releasesResult, videoResult]
         .filter((result) => result.status === 'rejected');
+
       if (failedCriticalRequests.length === 4) {
         throw failedCriticalRequests[0].reason;
       }
@@ -361,24 +422,32 @@ function Home() {
   return (
     <>
       <HeroSection onDiscoverClick={scrollToTrending} />
-      {loading && <div className="empty-state"><h2>Loading music catalog...</h2></div>}
+      
+      {loading && (
+        <div className="empty-state">
+          <h2>Đang tải danh mục âm nhạc...</h2>
+        </div>
+      )}
+      
       {!loading && error && (
         <div className="empty-state">
-          <h2>Could not load music catalog</h2>
-          <p>{error.message || 'Please check the backend API gateway.'}</p>
-          <button className="btn-view-all" type="button" onClick={loadHomeData}>Retry</button>
+          <h2>Không thể kết nối đến máy chủ</h2>
+          <p>{error.message || 'Vui lòng kiểm tra lại kết nối đến Backend API Gateway.'}</p>
+          <button className="btn-view-all" type="button" onClick={loadHomeData}>Thử lại</button>
         </div>
       )}
+ 
       {!loading && !error && !hasContent && (
         <div className="empty-state">
-          <h2>No public media yet</h2>
-          <p>Create active public media from the backend/admin API to populate this page.</p>
+          <h2>Mục này hiện tại chưa có nội dung công khai</h2>
+          <p>Tạo các bản ghi media public từ trang Admin để cập nhật trang chủ.</p>
         </div>
       )}
+
       {!loading && !error && hasContent && (
         <>
-          <MusicGrid title="Bai Hat Top Tuan" songs={homeData.topSongs} />
-          <MusicGrid title="Bai Hat Phat Hanh Moi" songs={homeData.newReleases} />
+          <MusicGrid title="Gợi Ý Cho Bạn" songs={homeData.topSongs} />
+          <MusicGrid title="Bài Hát Mới Nhất" songs={homeData.newReleases} />
           <TrendingSection trendingRef={trendingSectionRef} songs={homeData.trendingSongs} />
           <ArtistsSection artists={homeData.artists} />
           <VideosSection videos={homeData.videos} />

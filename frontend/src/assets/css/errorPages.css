@@ -1,0 +1,147 @@
+.error-container {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  background-color: #0d0e12; /* Màu nền tối sâu */
+  font-family: 'Inter', 'Segoe UI', Roboto, sans-serif;
+  color: #ffffff;
+  padding: 20px;
+  box-sizing: border-box;
+}
+
+/* Khối nội dung chính căn giữa */
+.error-content {
+  text-align: center;
+  max-width: 500px;
+  animation: errorFadeIn 0.6s ease-out;
+}
+
+/* Số lỗi siêu lớn có hiệu ứng mờ nhòe phát sáng nhẹ phía sau */
+.error-code {
+  font-size: 150px;
+  font-weight: 900;
+  margin: 0;
+  line-height: 1;
+  letter-spacing: -2px;
+}
+
+/* --- Đổi màu Gradient đặc trưng cho từng mã lỗi --- */
+
+/* 404 & 401: Tím chuyển sang Xanh */
+.error-code.code-404,
+.error-code.code-401 {
+  background: linear-gradient(135deg, #a855f7 0%, #6366f1 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0px 15px 30px rgba(144, 58, 249, 0.25));
+}
+
+/* 403: Cam chuyển sang Đỏ cam (Cảnh báo quyền truy cập) */
+.error-code.code-403 {
+  background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0px 15px 30px rgba(249, 115, 22, 0.25));
+}
+
+/* 500: Đỏ hồng chuyển sang Đỏ đậm (Lỗi nghiêm trọng) */
+.error-code.code-500 {
+  background: linear-gradient(135deg, #f43f5e 0%, #be123c 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0px 15px 30px rgba(244, 63, 94, 0.25));
+}
+
+/* Nút bấm chính tương ứng theo màu lỗi */
+.error-btn.btn-primary.color-401 {
+  background: linear-gradient(135deg, #8b5cf6 0%, #4f46e5 100%);
+  box-shadow: 0 4px 15px rgba(79, 70, 229, 0.4);
+}
+.error-btn.btn-primary.color-401:hover { box-shadow: 0 6px 20px rgba(79, 70, 229, 0.6); }
+
+.error-btn.btn-primary.color-403 {
+  background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
+  box-shadow: 0 4px 15px rgba(234, 88, 12, 0.4);
+}
+.error-btn.btn-primary.color-403:hover { box-shadow: 0 6px 20px rgba(234, 88, 12, 0.6); }
+
+.error-btn.btn-primary.color-500 {
+  background: linear-gradient(135deg, #f43f5e 0%, #be123c 100%);
+  box-shadow: 0 4px 15px rgba(190, 18, 60, 0.4);
+}
+.error-btn.btn-primary.color-500:hover { box-shadow: 0 6px 20px rgba(190, 18, 60, 0.6); }
+
+/* --- CSS chung cho các thành phần khác --- */
+
+.error-title {
+  font-size: 28px;
+  font-weight: 700;
+  margin-top: 20px;
+  margin-bottom: 12px;
+  color: #f3f4f6;
+}
+
+.error-description {
+  font-size: 15px;
+  line-height: 1.6;
+  color: #9ca3af;
+  margin-bottom: 40px;
+}
+
+.error-actions {
+  display: flex;
+  gap: 16px;
+  justify-content: center;
+}
+
+.error-btn {
+  padding: 12px 24px;
+  font-size: 15px;
+  font-weight: 600;
+  border-radius: 30px;
+  cursor: pointer;
+  transition: all 0.25s ease;
+  border: none;
+  outline: none;
+}
+
+.error-btn.btn-primary {
+  color: #ffffff;
+}
+
+.error-btn.btn-primary:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.1);
+}
+
+.error-btn.btn-secondary {
+  background-color: #1f2937;
+  color: #e5e7eb;
+  border: 1px solid #374151;
+}
+
+.error-btn.btn-secondary:hover {
+  transform: translateY(-2px);
+  background-color: #374151;
+  color: #ffffff;
+}
+
+@keyframes errorFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Tối ưu giao diện di động */
+@media (max-width: 480px) {
+  .error-code { font-size: 100px; }
+  .error-title { font-size: 22px; }
+  .error-actions { flex-direction: column; gap: 12px; }
+  .error-btn { width: 100%; }
+}

@@ -28,16 +28,27 @@ function Register() {
 
   async function handleSubmit(event) {
     event.preventDefault();
-    setSubmitting(true);
     setStatus({ type: '', message: '' });
 
+    if (form.password !== form.confirmPassword) {
+      setStatus({ type: 'error', message: 'Mật khẩu xác nhận không khớp.' });
+      return;
+    }
+
+    if (form.password.length < 8) {
+      setStatus({ type: 'error', message: 'Mật khẩu phải có ít nhất 8 ký tự.' });
+      return;
+    }
+
+    setSubmitting(true);
     try {
+      // Gọi API POST /api/auth/register thông qua service authApi
       const result = await registerAccount({
         email: form.email,
         password: form.password,
         displayName: form.name || undefined
       });
-      setStatus({ type: 'success', message: `Tạo tài khoản thành công cho ${result.user.email}.` });
+      setStatus({ type: 'success', message: `Tạo tài khoản thành công cho ${result?.user?.email || form.email}.` });
       setForm({ email: '', password: '', confirmPassword: '', name: '' });
     } catch (error) {
       setStatus({ type: 'error', message: error.message || 'Đã có lỗi xảy ra.' });
@@ -97,7 +108,7 @@ function Register() {
 
               {status.message && <div className={`form-status ${status.type}`}>{status.message}</div>}
 
-              <button className="btn primary" type="submit" disabled={submitting}>{submitting ? 'Đang gửi...' : 'Đăng Ký'}</button>
+              <button className="btn primary" type="submit" disabled={submitting || !form.email.trim() || !form.password || form.password !== form.confirmPassword || form.password.length < 8}>{submitting ? 'Đang gửi...' : 'Đăng Ký'}</button>
 
               <div className="divider"><span>hoặc</span></div>
               <p className="foot center">Đã có tài khoản? <Link to="/login" className="link-pink">Đăng nhập</Link></p>
