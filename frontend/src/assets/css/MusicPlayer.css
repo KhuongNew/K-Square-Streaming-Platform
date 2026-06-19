@@ -283,6 +283,7 @@
   padding: 4px;
   display: flex;
   align-items: center;
+  position: relative;
 }
 
 .utility-btn img {
@@ -299,4 +300,408 @@
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+/* ==========================================================================
+   TOOLTIP STYLES - Hiển thị tên chức năng tiếng Việt
+   ========================================================================== */
+.player-action-btn,
+.control-btn,
+.utility-btn {
+  position: relative;
+}
+
+.tooltip {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  background-color: rgba(0, 0, 0, 0.9);
+  color: #ffffff;
+  padding: 6px 12px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.2s ease-in-out, visibility 0.2s ease-in-out;
+  z-index: 10000;
+  margin-bottom: 8px;
+}
+
+/* Mũi tên nhỏ của tooltip */
+.tooltip::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 4px solid transparent;
+  border-top-color: rgba(0, 0, 0, 0.9);
+}
+
+/* Hiển thị tooltip khi hover */
+.player-action-btn:hover .tooltip,
+.control-btn:hover .tooltip,
+.utility-btn:hover .tooltip {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* ==========================================================================
+   MODAL STYLES - Thêm vào playlist
+   ========================================================================== */
+.modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2000;
+  animation: fadeIn 0.3s ease-in-out;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.modal-content {
+  background-color: #282828;
+  border-radius: 12px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
+  max-width: 500px;
+  width: 90%;
+  max-height: 70vh;
+  display: flex;
+  flex-direction: column;
+  animation: slideUp 0.3s ease-in-out;
+}
+
+@keyframes slideUp {
+  from {
+    transform: translateY(20px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px;
+  border-bottom: 1px solid #404040;
+}
+
+.modal-header h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.modal-close-btn {
+  background: none;
+  border: none;
+  font-size: 24px;
+  cursor: pointer;
+  color: #b3b3b3;
+  padding: 0;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.2s;
+}
+
+.modal-close-btn:hover {
+  color: #ffffff;
+}
+
+.modal-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0;
+}
+
+.modal-loading,
+.modal-empty {
+  padding: 40px 20px;
+  text-align: center;
+  color: #b3b3b3;
+}
+
+.modal-empty p {
+  margin: 0 0 20px;
+  font-size: 16px;
+  color: #ffffff;
+}
+
+.playlist-list {
+  padding: 10px 0;
+}
+
+.playlist-item {
+  padding: 12px 20px;
+  border-bottom: 1px solid #404040;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  transition: background-color 0.2s;
+}
+
+.playlist-item:hover {
+  background-color: #333333;
+}
+
+.playlist-item-info {
+  flex: 1;
+}
+
+.playlist-item-name {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.playlist-item-selected {
+  color: #1db954;
+  font-size: 18px;
+  font-weight: bold;
+}
+
+.btn-create-playlist {
+  width: calc(100% - 40px);
+  margin: 15px 20px;
+  padding: 10px;
+  background-color: #333333;
+  border: 1px solid #404040;
+  border-radius: 8px;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-create-playlist:hover {
+  background-color: #404040;
+  border-color: #505050;
+}
+
+.modal-footer {
+  display: flex;
+  gap: 10px;
+  padding: 15px 20px;
+  border-top: 1px solid #404040;
+  justify-content: flex-end;
+}
+
+.btn-cancel,
+.btn-confirm {
+  padding: 10px 24px;
+  border: none;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-cancel {
+  background-color: #333333;
+  color: #ffffff;
+}
+
+.btn-cancel:hover {
+  background-color: #404040;
+}
+
+.btn-confirm {
+  background-color: #1db954;
+  color: #000000;
+}
+
+.btn-confirm:hover {
+  background-color: #1ed760;
+}
+
+/* ==========================================================================
+   RESPONSIVE DESIGN
+   ========================================================================== */
+@media (max-width: 1024px) {
+  .player-left,
+  .player-right {
+    width: 20%;
+    min-width: 160px;
+  }
+
+  .player-center {
+    width: 60%;
+  }
+
+  .player-song-cover {
+    width: 48px;
+    height: 48px;
+  }
+
+  .player-song-title {
+    font-size: 14px;
+  }
+
+  .player-song-artist {
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 768px) {
+  .fixed-music-player {
+    height: 120px;
+    flex-direction: column;
+    padding: 12px 16px;
+    gap: 12px;
+  }
+
+  .player-left {
+    width: 100%;
+    min-width: unset;
+  }
+
+  .player-center {
+    width: 100%;
+    max-width: unset;
+  }
+
+  .player-right {
+    width: 100%;
+    min-width: unset;
+    gap: 12px;
+  }
+
+  .player-controls {
+    gap: 16px;
+  }
+
+  .control-btn img,
+  .utility-btn img,
+  .player-action-btn img {
+    width: 16px;
+    height: 16px;
+  }
+
+  .play-pause-main-btn {
+    width: 36px !important;
+    height: 36px !important;
+  }
+
+  .play-pause-main-btn img {
+    width: 14px !important;
+    height: 14px !important;
+  }
+
+  .modal-content {
+    width: 95%;
+    max-height: 80vh;
+  }
+
+  .tooltip {
+    font-size: 11px;
+    padding: 5px 10px;
+  }
+}
+
+@media (max-width: 480px) {
+  .fixed-music-player {
+    height: 140px;
+    padding: 10px 12px;
+  }
+
+  .player-left {
+    justify-content: space-between;
+  }
+
+  .player-song-cover {
+    width: 40px;
+    height: 40px;
+    margin-right: 10px;
+  }
+
+  .player-song-title {
+    font-size: 12px;
+  }
+
+  .player-song-artist {
+    font-size: 11px;
+  }
+
+  .player-song-actions-vertical {
+    gap: 4px;
+  }
+
+  .player-controls {
+    gap: 12px;
+  }
+
+  .control-btn img,
+  .utility-btn img,
+  .player-action-btn img {
+    width: 14px;
+    height: 14px;
+  }
+
+  .play-pause-main-btn {
+    width: 32px !important;
+    height: 32px !important;
+  }
+
+  .play-pause-main-btn img {
+    width: 12px !important;
+    height: 12px !important;
+  }
+
+  .time-text {
+    font-size: 10px;
+    min-width: 25px;
+  }
+
+  .volume-slider-width {
+    width: 80px;
+  }
+
+  .player-right {
+    gap: 10px;
+  }
+
+  .modal-content {
+    width: 98%;
+  }
+
+  .tooltip {
+    font-size: 10px;
+    padding: 4px 8px;
+    margin-bottom: 6px;
+  }
+
+  .btn-cancel,
+  .btn-confirm {
+    padding: 8px 16px;
+    font-size: 12px;
+  }
 }

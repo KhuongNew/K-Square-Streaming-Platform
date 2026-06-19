@@ -1,0 +1,503 @@
+/* ============================================
+   SONG TABLE COMPONENT STYLES - DÙNG CHUNG
+   ============================================ */
+
+:root {
+  --primary-pink: #ff006e;
+  --primary-dark: #0a0e27;
+  --secondary-dark: #131829;
+  --text-primary: #ffffff;
+  --text-secondary: #b0b0b0;
+  --border-color: #2a2d3a;
+  --hover-bg: #1a1d2e;
+  --skeleton-bg: #1a1d2e;
+  --playing-bg: rgba(255, 0, 110, 0.08);
+}
+
+/* ─── TABLE WRAPPER ─── */
+.st-wrapper {
+  overflow-x: auto;
+  background: var(--secondary-dark);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+}
+
+.st-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.st-table thead {
+  background: var(--hover-bg);
+  border-bottom: 1px solid var(--border-color);
+}
+
+/* ─── TABLE HEADER ─── */
+.st-th-num {
+  width: 60px;
+  text-align: left;
+  padding: 16px 12px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.st-th-title {
+  padding: 16px 12px;
+  text-align: left;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.st-th-artist {
+  padding: 16px 12px;
+  text-align: left;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.st-th-duration {
+  width: 100px;
+  text-align: left;
+  padding: 16px 12px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.st-th-access {
+  width: 100px;
+  text-align: left;
+  padding: 16px 12px;
+  padding-left: 40px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.st-th-actions {
+  width: 140px;
+  text-align: left;
+  padding: 16px 12px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+/* ─── TABLE ROWS ─── */
+.st-row {
+  border-bottom: 1px solid var(--border-color);
+  transition: background-color 0.2s ease;
+  height: 80px;
+}
+
+.st-row:hover {
+  background: var(--hover-bg);
+}
+
+.st-row:last-child {
+  border-bottom: none;
+}
+
+.st-row--playing {
+  background: var(--playing-bg);
+}
+
+/* ─── TABLE COLUMNS ─── */
+.st-col-num {
+  width: 60px;
+  text-align: left;
+  padding: 12px;
+  color: var(--text-secondary);
+  font-weight: 500;
+  vertical-align: middle;
+  font-size: 0.9rem;
+}
+
+.st-col-title {
+  padding: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  vertical-align: middle;
+  min-width: 0;
+  text-align: left;
+}
+
+.st-col-artist {
+  padding: 12px;
+  padding-right: 30px;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  vertical-align: middle;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+
+.st-col-duration {
+  width: 100px;
+  text-align: left;
+  padding: 12px;
+  padding-right: 30px;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  vertical-align: middle;
+}
+
+.st-col-access {
+  width: 100px;
+  text-align: left;
+  padding: 12px;
+  padding-right: 60px;
+  padding-left: 40px;
+  vertical-align: middle;
+}
+
+/* Trả lại thuộc tính hiển thị dạng ô bảng chuẩn để vertical-align có tác dụng */
+.st-col-actions {
+  width: 140px;
+  padding: 12px;
+  vertical-align: middle; 
+}
+
+/* Thêm class nội bộ này để căn giữa cụm nút theo cả chiều dọc lẫn chiều ngang */
+.st-col-actions-inner {
+  display: flex;
+  align-items: center;       /* Căn giữa cụm nút theo chiều dọc */
+  justify-content: flex-start; /* Xếp các nút từ trái sang (hoặc đổi thành center nếu muốn ra giữa ô) */
+  gap: 8px;
+  height: 100%;
+}
+
+/* ─── IMAGE WRAPPER & PLAY BUTTON ─── */
+.st-image-wrapper {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.st-track-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: opacity 0.2s ease;
+}
+
+.st-image-wrapper:hover .st-track-img {
+  opacity: 0.4;
+}
+
+.st-play-hover-btn {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  padding: 0;
+}
+
+.st-image-wrapper:hover .st-play-hover-btn {
+  opacity: 1;
+}
+
+.st-play-hover-btn img {
+  width: 24px;
+  height: 24px;
+  filter: brightness(0) invert(1);
+}
+
+/* ─── TRACK INFO ─── */
+.st-track-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+}
+
+.st-track-title {
+  font-size: 0.95rem;
+  font-weight: 500;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+}
+
+.st-track-title:hover {
+  color: var(--primary-pink);
+}
+
+.st-track-artist-mobile {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: none;
+}
+
+/* ─── BADGE ─── */
+.st-badge {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 20px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+}
+
+.st-badge--free {
+  background: rgba(76, 175, 80, 0.2);
+  color: #4cb050;
+}
+
+.st-badge--premium {
+  background: rgba(255, 193, 7, 0.2);
+  color: #ffc107;
+}
+
+/* ─── ACTION BUTTONS ─── */
+.st-icon-btn {
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 8px;
+  transition: all 0.2s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.st-icon-btn img {
+  width: 18px;
+  height: 18px;
+}
+
+.st-icon-btn:hover {
+  color: var(--primary-pink);
+  background: rgba(255, 0, 110, 0.1);
+  transform: scale(1.1);
+}
+
+/* ─── SKELETON LOADING ─── */
+.st-skeleton-row {
+  background: transparent;
+}
+
+.st-skeleton {
+  background: var(--skeleton-bg);
+  border-radius: 4px;
+  animation: pulse 2s infinite;
+}
+
+.st-skeleton--cover {
+  width: 56px;
+  height: 56px;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.st-skeleton--line {
+  width: 100%;
+  height: 16px;
+}
+
+.st-skeleton--short {
+  width: 60%;
+  height: 16px;
+}
+
+.st-skeleton--badge {
+  width: 80px;
+  height: 24px;
+  border-radius: 20px;
+}
+
+.st-skeleton--actions {
+  display: flex;
+  gap: 8px;
+}
+
+.st-skeleton--actions::before,
+.st-skeleton--actions::after {
+  content: '';
+  width: 32px;
+  height: 32px;
+  background: var(--skeleton-bg);
+  border-radius: 4px;
+}
+
+/* ─── EMPTY STATE ─── */
+.st-empty {
+  text-align: center;
+  padding: 80px 40px;
+  background: var(--secondary-dark);
+  border: 1px dashed var(--border-color);
+  border-radius: 12px;
+}
+
+.st-empty__icon {
+  font-size: 4rem;
+  display: block;
+  margin-bottom: 24px;
+}
+
+.st-empty__text {
+  font-size: 1.1rem;
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+/* ─── ANIMATION ─── */
+@keyframes pulse {
+  0%, 100% {
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 0.8;
+  }
+}
+
+/* ─── RESPONSIVE - TABLET ─── */
+@media (max-width: 768px) {
+  .st-row {
+    height: 70px;
+  }
+
+  .st-image-wrapper {
+    width: 50px;
+    height: 50px;
+  }
+
+  .st-col-title {
+    gap: 10px;
+  }
+
+  .st-th-artist,
+  .st-col-artist {
+    display: none;
+  }
+
+  .st-track-artist-mobile {
+    display: block;
+  }
+
+  .st-col-actions {
+    width: 110px;
+    gap: 4px;
+  }
+
+  .st-icon-btn {
+    padding: 6px;
+  }
+
+  .st-empty {
+    padding: 60px 20px;
+  }
+}
+
+/* ─── RESPONSIVE - MOBILE ─── */
+@media (max-width: 480px) {
+  .st-wrapper {
+    border-radius: 0;
+    border-left: none;
+    border-right: none;
+  }
+
+  .st-row {
+    height: 60px;
+  }
+
+  .st-image-wrapper {
+    width: 48px;
+    height: 48px;
+  }
+
+  .st-col-num {
+    width: 40px;
+    padding: 8px;
+  }
+
+  .st-col-duration {
+    width: 70px;
+    padding: 8px;
+  }
+
+  .st-col-access {
+    width: 70px;
+    padding: 8px;
+  }
+
+  .st-col-actions {
+    width: 90px;
+    padding: 8px;
+    gap: 3px;
+  }
+
+  .st-col-title {
+    gap: 8px;
+    padding: 8px;
+  }
+
+  .st-track-title {
+    font-size: 0.85rem;
+  }
+
+  .st-track-artist-mobile {
+    font-size: 0.7rem;
+  }
+
+  .st-badge {
+    font-size: 0.65rem;
+    padding: 3px 8px;
+  }
+
+  .st-icon-btn {
+    padding: 4px;
+  }
+
+  .st-icon-btn img {
+    width: 16px;
+    height: 16px;
+  }
+
+  .st-empty {
+    padding: 40px 20px;
+  }
+
+  .st-empty__icon {
+    font-size: 2.5rem;
+  }
+
+  .st-th-num,
+  .st-th-duration,
+  .st-th-access {
+    padding: 12px 6px;
+    font-size: 0.75rem;
+  }
+}

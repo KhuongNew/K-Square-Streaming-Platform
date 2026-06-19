@@ -18,6 +18,13 @@ import Plans         from './pages/Plans';
 import Subscription  from './pages/Subscription';
 import SearchResults from './pages/SearchResults';
 import Profile       from './pages/Profile';
+
+/* ─── Library Pages ─── */
+import Library       from './pages/Library';
+import Favorites     from './pages/Favorites';
+import PlaylistList  from './pages/PlaylistList';
+import PlaylistDetail from './pages/PlaylistDetail';
+
 import NotFound      from './pages/NotFound';
 
 /* ─── Admin Layout & Pages ─── */
@@ -72,6 +79,12 @@ function App() {
           <Route path="/subscription"          element={<Subscription />} />
           <Route path="/search"                element={<SearchResults />} />
           <Route path="/profile"               element={<Profile />} />
+
+          {/* ─── Library Routes ─── */}
+          <Route path="/library"               element={<Library />} />
+          <Route path="/library/favorites"     element={<Favorites />} />
+          <Route path="/library/playlists"     element={<PlaylistList />} />
+          <Route path="/playlists/:playlistId" element={<PlaylistDetail />} />
         </Route>
 
         {/* ════════════════════════════════════════

@@ -2,27 +2,32 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import useAuthStore from '../store/authStore';
 import usePlayerStore from '../store/usePlayerStore';
-import ErrorState from '../components/ErrorState';
-import LoadingState from '../components/LoadingState';
-import { resolveApiUrl } from '../services/apiClient';
-import { getMediaFileDownloadUrl } from '../services/mediaFileApi';
-import {
-  downloadAiJobOutput,
-  generateLyrics,
-  getMedia,
-  getMediaAiJobs,
-  getMediaLyrics,
-  getMediaSubtitles,
-  syncAiJob
-} from '../services/mediaApi';
-import useMediaFileStore from '../store/mediaFileStore';
-import {
-  formatDate,
-  formatDuration,
-  formatFileSize,
-  labelFromEnum
-} from '../utils/formatters';
+import '../assets/css/home.css';
 import '../assets/css/MediaDetail.css';
+
+// ========================================================
+// ⚙️ CẤU HÌNH: ĐẶT true ĐỂ DÙNG MOCK DATA (FRONTEND TEST)
+// ========================================================
+const USE_MOCK = true;
+
+// --- DỮ LIỆU MOCK ---
+const MOCK_MEDIA_DETAIL = {
+  id: 1,
+  title: 'Whatever It Takes',
+  description: 'Một bản hit mang đậm phong cách Pop Rock mạnh mẽ, truyền cảm hứng vượt qua giới hạn bản thân.',
+  type: 'audio',
+  genre: 'Pop Rock',
+  isPremium: true,
+  duration: '3:39',
+  releaseDate: '2017-05-08',
+  artists: [{ id: 'a1', name: 'Imagine Dragons' }],
+  album: { id: 'al1', title: 'Evolve' },
+  trackNumber: 3,
+  artist: 'Imagine Dragons',
+  cover: 'https://picsum.photos/400/400?random=1',
+  image: 'https://picsum.photos/400/400?random=1',
+  src: null,
+};
 
 const MediaDetail = () => {
   const { mediaId } = useParams();
@@ -33,41 +38,56 @@ const MediaDetail = () => {
   const { currentSong, isPlaying, playSong, setPlaying } = usePlayerStore();
 
   // ── States ──────────────────────────────────────────────
-  const [media, setMedia] = useState(null);
+  const [media, setMedia]         = useState(null);
   const [lyricsMeta, setLyricsMeta] = useState(null);
-  const [subMeta, setSubMeta] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [subMeta, setSubMeta]     = useState(null);
+  const [loading, setLoading]     = useState(true);
+  const [error, setError]         = useState(null);
   const [isFavorite, setIsFavorite] = useState(false);
 
-  // ── Fetch dữ liệu thật từ API ───────────────────────────
+  // ── Fetch dữ liệu ────────────────────────────────────────
   const fetchMediaData = async () => {
     setLoading(true);
     setError(null);
 
+    if (USE_MOCK) {
+      setTimeout(() => {
+        if (mediaId === '404') {
+          setError({ status: 404, message: 'Media không tồn tại' });
+        } else {
+          setMedia({ ...MOCK_MEDIA_DETAIL, id: Number(mediaId) || MOCK_MEDIA_DETAIL.id });
+          setLyricsMeta({ available: true, format: 'lrc' });
+          setSubMeta({ available: false });
+        }
+        setLoading(false);
+      }, 500);
+      return;
+    }
+
+    // ── Real API ──────────────────────────────────────────
     try {
-      // Gọi API lấy thông tin chi tiết bài hát bằng hàm của hệ thống
-      const mediaData = await getMedia(mediaId);
-      if (mediaData) {
-        mediaData.id = Number(mediaData.id);
-        setMedia(mediaData);
+      const headers = { Authorization: `Bearer ${localStorage.getItem('token') || ''}` };
+      const resMedia = await fetch(`/api/media/${mediaId}`, { headers });
+
+      if (!resMedia.ok) {
+        const err = new Error();
+        err.status = resMedia.status;
+        throw err;
       }
 
-      // Lấy thông tin Lyrics đi kèm nếu có
-      try {
-        const lyricsData = await getMediaLyrics(mediaId);
-        if (lyricsData) setLyricsMeta(lyricsData);
-      } catch (e) {
-        console.log("Chưa có hoặc không tải được lyrics");
-      }
+      const mediaData = await resMedia.json();
+      mediaData.id = Number(mediaData.id);
+      setMedia(mediaData);
 
-      // Lấy thông tin phụ đề (Subtitles) đi kèm nếu có
-      try {
-        const subData = await getMediaSubtitles(mediaId);
-        if (subData) setSubMeta(subData);
-      } catch (e) {
-        console.log("Chưa có hoặc không tải được phụ đề");
-      }
+      fetch(`/api/media/${mediaId}/lyrics`, { headers })
+        .then(r => r.ok ? r.json() : null)
+        .then(json => { if (json) setLyricsMeta(json); })
+        .catch(() => {});
+
+      fetch(`/api/media/${mediaId}/subtitles`, { headers })
+        .then(r => r.ok ? r.json() : null)
+        .then(json => { if (json) setSubMeta(json); })
+        .catch(() => {});
 
     } catch (err) {
       const status = err.status || 500;
@@ -87,7 +107,7 @@ const MediaDetail = () => {
   const isThisTrackLoaded = currentSong !== null && Number(currentSong.id) === Number(media?.id);
   const isThisTrackPlaying = isThisTrackLoaded && isPlaying;
 
-  // ── Xử lý phát nhạc mượt mà ─────────────────────────────
+  // ── Xử lý phát nhạc ─────────────────────────────────────
   const handlePlayback = async () => {
     if (!media) return;
 
@@ -96,9 +116,7 @@ const MediaDetail = () => {
       return;
     }
 
-    const isPremiumItem = media.isPremium || media.access_tier === 'PREMIUM';
-
-    if (isPremiumItem) {
+    if (media.isPremium) {
       if (!user) {
         navigate('/login', { state: { message: 'Vui lòng đăng nhập để nghe nhạc Premium' } });
         return;
@@ -110,15 +128,40 @@ const MediaDetail = () => {
       }
     }
 
-    // Mapping chính xác dữ liệu cấu trúc object từ API backend sang cho Player Store nhận dạng diện rộng
+    let playbackSrc = media.src;
+
+    if (!USE_MOCK) {
+      try {
+        const res = await fetch(`/api/media/${mediaId}/playback`, {
+          headers: { Authorization: `Bearer ${localStorage.getItem('token') || ''}` },
+        });
+
+        if (res.status === 401) { navigate('/login'); return; }
+        if (res.status === 403) { navigate('/plans'); return; }
+        if (res.status === 404) { setError({ status: 404, message: 'File không tồn tại.' }); return; }
+        if (res.status === 416) {
+          console.warn('[MediaDetail] 416 Range Not Satisfiable, player will fallback.');
+        } else if (!res.ok) {
+          setError({ status: res.status, message: 'Lỗi máy chủ, vui lòng thử lại.' });
+          return;
+        }
+
+        const json = await res.json();
+        playbackSrc = json.url || json.src || json.streamUrl || null;
+      } catch {
+        setError({ status: 500, message: 'Không thể kết nối đến máy chủ.' });
+        return;
+      }
+    }
+
     const songForPlayer = {
-      id: media.id,
-      title: media.title,
-      artist: media.artist || media.artist_names || (media.artists?.map(a => a.name).join(', ')) || 'Unknown Artist',
-      image: resolveApiUrl(media.cover_url) || '/default-cover.svg',
-      cover: resolveApiUrl(media.cover_url) || '/default-cover.svg',
-      src: media.stream_url || resolveApiUrl(`/api/media/${mediaId}/playback`), // Fallback endpoint luồng phát
-      isPremium: isPremiumItem,
+      id:     media.id,
+      title:  media.title,
+      artist: media.artist || media.artists?.map(a => a.name).join(', ') || '',
+      image:  media.image  || media.cover,
+      cover:  media.cover  || media.image,
+      src:    playbackSrc,
+      isPremium: media.isPremium,
     };
 
     playSong(songForPlayer);
@@ -126,17 +169,27 @@ const MediaDetail = () => {
 
   const toggleFavorite = () => setIsFavorite(prev => !prev);
 
-  // ── Trạng thái Loading Components chuẩn ─────────────────
-  if (loading) return <LoadingState message="Đang tải thông tin bài hát..." />;
+  // ── Loading ──────────────────────────────────────────────
+  if (loading) {
+    return (
+      <div className="media-detail-page">
+        <div className="skeleton-pulse skeleton-loading-box" />
+      </div>
+    );
+  }
 
-  // ── Trạng thái Error Components chuẩn ───────────────────
+  // ── Error ────────────────────────────────────────────────
   if (error) {
     return (
-      <ErrorState 
-        title={String(error.status || 'Lỗi')} 
-        message={error.message} 
-        onRetry={fetchMediaData} 
-      />
+      <div className="media-detail-page">
+        <div className="error-container">
+          <h2 className="error-code">{error.status || 'Lỗi'}</h2>
+          <p className="error-msg">{error.message}</p>
+          <button className="btn btn-primary btn-retry" onClick={fetchMediaData}>
+            Thử lại
+          </button>
+        </div>
+      </div>
     );
   }
 
@@ -144,38 +197,29 @@ const MediaDetail = () => {
 
   return (
     <div className="media-detail-page">
-      <Link className="back-link" to="/media" style={{ textDecoration: 'none', color: '#aaa', display: 'inline-block', marginBottom: '16px' }}>
-        ← Quay lại danh sách
-      </Link>
-
-      {/* ── SECTION 1: HEADER INFO ────────────────────────── */}
+      {/* ── SECTION 1: HEADER ──────────────────────────────── */}
       <section className="media-detail-container">
-        {/* Cover Image Wrapper */}
+        {/* Cover */}
         <div className="media-cover-wrapper">
-          {media.cover_url ? (
-            <img src={resolveApiUrl(media.cover_url)} alt={media.title} className="media-cover-img" />
-          ) : (
-            <div className="media-cover-img media-cover-fallback" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#282828', height: '100%', fontSize: '48px', fontWeight: 'bold' }}>
-              {media.title?.charAt(0)?.toUpperCase() || 'K'}
-            </div>
-          )}
+          <img src={media.cover} alt={media.title} className="media-cover-img" />
         </div>
 
-        {/* Meta Info */}
+        {/* Meta */}
         <div className="media-meta-info">
+          {/* Badges */}
           <div className="media-badges">
-            <span className={`badge-status ${(media.isPremium || media.access_tier === 'PREMIUM') ? 'premium' : 'free'}`}>
-              {media.access_tier ? labelFromEnum(media.access_tier) : ((media.isPremium || media.access_tier === 'PREMIUM') ? 'Premium' : 'Free')}
+            <span className={`badge-status ${media.isPremium ? 'premium' : 'free'}`}>
+              {media.isPremium ? 'Premium' : 'Free'}
             </span>
             <span className="media-type-genre">
-              {media.media_type ? labelFromEnum(media.media_type) : (media.type || 'AUDIO')} • {media.genre || 'General'}
+              {media.type} • {media.genre}
             </span>
           </div>
 
           <h1 className="media-title">{media.title}</h1>
-          <p className="media-desc">{media.description || 'Không có mô tả cho bài viết này.'}</p>
+          <p className="media-desc">{media.description}</p>
 
-          {/* Action Control Row */}
+          {/* Action Buttons */}
           <div className="media-actions">
             <button onClick={handlePlayback} className="btn-play">
               {isThisTrackPlaying ? '⏸ Tạm dừng' : '▶ Phát nhạc'}
@@ -189,7 +233,7 @@ const MediaDetail = () => {
               + Thêm Playlist
             </button>
 
-            {(media.isPremium || media.access_tier === 'PREMIUM') && (!user || (!user.isPremium && user.role !== 'ADMIN')) && (
+            {media.isPremium && (!user || (!user.isPremium && user.role !== 'ADMIN')) && (
               <button onClick={() => navigate('/plans')} className="btn-premium-link">
                 Xem gói Premium
               </button>
@@ -198,76 +242,51 @@ const MediaDetail = () => {
         </div>
       </section>
 
-      {/* ── SECTION 2: DETAIL METADATA + LYRICS LAYOUT ────── */}
+      {/* ── SECTION 2: DETAIL + LYRICS ──────────────────────── */}
       <div className="media-content-layout">
-        {/* Cột trái: Chi tiết metadata */}
+        {/* Cột trái */}
         <div className="media-sidebar">
+          {/* Thông tin chi tiết */}
           <div className="sidebar-card">
             <h3>Thông tin <span className="text-pink">Chi tiết</span></h3>
             <ul className="info-list">
-              <li>
-                <strong>Thời lượng:</strong> {media.duration_seconds ? formatDuration(media.duration_seconds) : (media.duration || '—')}
-              </li>
-              <li>
-                <strong>Phát hành:</strong> {media.release_date ? formatDate(media.release_date) : (media.releaseDate || 'Chưa rõ')}
-              </li>
-              {media.track_number && (
-                <li><strong>Số thứ tự Track:</strong> {media.track_number}</li>
+              <li><strong>Thời lượng:</strong> {media.duration}</li>
+              <li><strong>Phát hành:</strong> {media.releaseDate}</li>
+              {media.trackNumber && (
+                <li><strong>Track:</strong> {media.trackNumber}</li>
               )}
-              <li><strong>Trạng thái:</strong> {media.status ? labelFromEnum(media.status) : 'Khả dụng'}</li>
+              <li><strong>Thể loại:</strong> {media.genre}</li>
             </ul>
           </div>
 
-          {/* Nghệ sĩ & Album điều hướng */}
+          {/* Liên kết nổi bật */}
           <div className="sidebar-card">
             <h3>Liên kết <span className="text-pink">Nổi bật</span></h3>
             <div className="link-list">
-              {media.artists && media.artists.length > 0 ? (
-                media.artists.map(artist => (
-                  <Link 
-                    key={artist.id} 
-                    to={`/artists/${artist.id}`} 
-                    className="btn-secondary" 
-                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', borderRadius: '4px', textDecoration: 'none', padding: '10px', marginBottom: '8px' }}
-                  >
-                    <img src="/artist.svg" alt="Artist" style={{ width: '16px', height: '16px', filter: 'brightness(0) saturate(1) invert(1)' }} />
-                    Xem Artist: {artist.name}
-                  </Link>
-                ))
-              ) : (
-                (media.artist || media.artist_names) && (
-                  <div className="btn-secondary" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', padding: '10px', borderRadius: '4px', color: '#fff' }}>
-                    Art: {media.artist || media.artist_names}
-                  </div>
-                )
-              )}
-
-              {media.album_id && media.album_title && (
-                <Link 
-                  to={`/albums/${media.album_id}`} 
-                  className="btn-secondary" 
-                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', borderRadius: '4px', textDecoration: 'none', padding: '10px' }}
-                >
-                  <img src="/album.svg" alt="Album" style={{ width: '16px', height: '16px', filter: 'brightness(0) saturate(1) invert(1)' }} />
-                  Xem Album: {media.album_title}
+              {media.artists?.map(artist => (
+                <Link key={artist.id} to={`/artists/${artist.id}`} className="highlight-link">
+                  👤 Xem Artist: {artist.name}
+                </Link>
+              ))}
+              {media.album && (
+                <Link to={`/albums/${media.album.id}`} className="highlight-link">
+                  💿 Xem Album: {media.album.title}
                 </Link>
               )}
             </div>
           </div>
         </div>
 
-        {/* Cột phải: Khối hiển thị Lyrics & Phụ đề */}
+        {/* Cột phải — Lyrics */}
         <div className="lyrics-container">
-          <h3>Lời bài hát <span className="text-pink">& Phụ đề</span></h3>
+          <h3>Lời bài hát <span className="text-pink">& Sub</span></h3>
           <div className="lyrics-box">
-            <img src="/lyric.svg" alt="Lyrics" style={{ width: '48px', height: '48px', marginBottom: '16px', filter: 'brightness(0) saturate(1) invert(1)' }} />
+            <span className="lyrics-icon">🎵</span>
             <p className="lyrics-status">
-              {lyricsMeta || media.lyrics ? 'Lời bài hát đã được tích hợp và đồng bộ tự động trong trình phát hệ thống.' : 'Bài hát này hiện chưa được cập nhật lời.'}
+              {lyricsMeta?.available ? 'Lyrics chưa khả dụng trong trình phát.' : 'Bài hát này hiện chưa có lời.'}
             </p>
-            {(subMeta || media.has_subtitles) && (
-              <p className="sub-status" style={{ color: '#ff4d8d', marginTop: '8px', fontSize: '13px' }}>
-                * Hệ thống có hỗ trợ tệp phụ đề kèm theo
-              </p>
+            {subMeta?.available && (
+              <p className="sub-status">* Có hỗ trợ phụ đề kèm theo</p>
             )}
           </div>
         </div>

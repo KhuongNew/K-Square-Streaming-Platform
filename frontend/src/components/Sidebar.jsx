@@ -2,7 +2,6 @@ import { NavLink } from 'react-router-dom';
 import useAuthStore from '../store/authStore';
 
 function Sidebar() {
-  // Lấy thông tin user đăng nhập thực tế từ authStore hệ thống để xử lý logic ẩn/hiện
   const user = useAuthStore((state) => state.user);
 
   return (
@@ -34,15 +33,25 @@ function Sidebar() {
         <>
           <div className="sidebar-section-label">Danh sách phát</div>
           <nav className="sidebar-nav" aria-label="Playlist navigation">
-            <NavLink to="/library/favorites" className={({ isActive }) => `sidebar-nav-item ${isActive ? 'active' : ''}`}>
+            <NavLink
+              to="/library"
+              end
+              className={({ isActive }) => `sidebar-nav-item ${isActive ? 'active' : ''}`}
+            >
+              <img src="/library.svg" alt="" className="sidebar-icon" /> Thư viện
+            </NavLink>
+            <NavLink 
+              to="/library/favorites" 
+              className={({ isActive }) => `sidebar-nav-item ${isActive ? 'active' : ''}`}
+            >
               <img src="/heart.svg" alt="" className="sidebar-icon" /> Yêu thích
             </NavLink>
-            <NavLink to="/library/playlists" className={({ isActive }) => `sidebar-nav-item ${isActive ? 'active' : ''}`}>
+            <NavLink 
+              to="/library/playlists" 
+              className={({ isActive }) => `sidebar-nav-item ${isActive ? 'active' : ''}`}
+            >
               <img src="/playlist.svg" alt="" className="sidebar-icon" /> Danh sách của bạn
             </NavLink>
-            <a href="#" className="sidebar-nav-item active-cyan">
-              <img src="/add-playlist.svg" alt="" className="sidebar-icon" /> Tạo danh sách mới
-            </a>
           </nav>
         </>
       )}
