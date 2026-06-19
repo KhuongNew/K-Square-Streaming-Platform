@@ -1,77 +1,114 @@
 import { useEffect } from 'react';
-import { Route, Routes, useLocation, Navigate } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 
-import Layout from './components/Layout';
-import Home from './pages/Home';
+/* ─── Client Layout & Pages ─── */
+import Layout        from './components/Layout';
+import Home          from './pages/Home';
+import Login         from './pages/Login';
+import Register      from './pages/Register';
 import ForgotPassword from './pages/ForgotPassword';
-import Login from './pages/Login';
-import Discover from './pages/Discover';
-import AlbumList from './pages/AlbumList';
-import AlbumDetail from './pages/AlbumDetail';
-import ArtistList from './pages/ArtistList';
-import ArtistDetail from './pages/ArtistDetail';
-import MediaDetail from './pages/MediaDetail';
-import MediaList from './pages/MediaList';
-import NotFound from './pages/NotFound';
-import Plans from './pages/Plans';
-import Register from './pages/Register';
+import Discover      from './pages/Discover';
+import AlbumList     from './pages/AlbumList';
+import AlbumDetail   from './pages/AlbumDetail';
+import ArtistList    from './pages/ArtistList';
+import ArtistDetail  from './pages/ArtistDetail';
+import MediaDetail   from './pages/MediaDetail';
+import MediaList     from './pages/MediaList';
+import Plans         from './pages/Plans';
+import Subscription  from './pages/Subscription';
 import SearchResults from './pages/SearchResults';
-import Subscription from './pages/Subscription';
-import Profile from './pages/Profile';
+import Profile       from './pages/Profile';
+import NotFound      from './pages/NotFound';
 
-import AdminLayout from './components/AdminLayout';
-import MediaManage from './pages/admin/MediaManage';
+/* ─── Admin Layout & Pages ─── */
+import AdminLayout     from './components/AdminLayout';
+import AdminDashboard  from './pages/admin/AdminDashboard';
+import AdminMediaList  from './pages/admin/AdminMediaList';
+import AdminMediaForm  from './pages/admin/AdminMediaForm';
+import AdminArtistList from './pages/admin/AdminArtistList';
+import AdminArtistForm from './pages/admin/AdminArtistForm';
+import AdminAlbumList  from './pages/admin/AdminAlbumList';
+import AdminAlbumForm  from './pages/admin/AdminAlbumForm';
+import AdminAlbumTracks from './pages/admin/AdminAlbumTracks';
+import AdminUploadMedia from './pages/admin/AdminUploadMedia';
+import AdminAILyrics   from './pages/admin/AdminAILyrics';
 
+/**
+ * ScrollToTop
+ * Tự động cuộn lên đầu trang mỗi khi chuyển route
+ */
 function ScrollToTop() {
   const { pathname } = useLocation();
-
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [pathname]);
-
+  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
   return null;
 }
-
-// Các Component rỗng tạm thời cho các trang admin khác để không bị lỗi 404
-const UploadMedia = () => <div style={{padding: '30px', color: '#fff'}}><h1>Upload Media</h1><p>Đang xây dựng...</p></div>;
-const AILyricsJobs = () => <div style={{padding: '30px', color: '#fff'}}><h1>AI Lyrics Jobs</h1><p>Đang xây dựng...</p></div>;
 
 function App() {
   return (
     <>
-      <ScrollToTop /> 
-      
+      <ScrollToTop />
+
       <Routes>
-        {/* PUBLIC ROUTES */}
-        <Route path="/login" element={<Login />} />
+        {/* ════════════════════════════════════════
+            PUBLIC ROUTES — Không có Layout chung
+            ════════════════════════════════════════ */}
+        <Route path="/login"           element={<Login />} />
+        <Route path="/register"        element={<Register />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
-        <Route path="/register" element={<Register />} />
 
-        {/* USER ROUTES (Có Header, Footer chung) */}
+        {/* ════════════════════════════════════════
+            USER ROUTES — Có Header + Footer chung (Layout)
+            ════════════════════════════════════════ */}
         <Route element={<Layout />}>
-          <Route path="/" element={<Home />} />
-          <Route path="/home/media/:type" element={<MediaList />} />
-          <Route path="/discover" element={<Discover />} />
-          <Route path="/albums" element={<AlbumList />} />
-          <Route path="/albums/:albumId" element={<AlbumDetail />} />
-          <Route path="/artists" element={<ArtistList />} />
-          <Route path="/artists/:artistId" element={<ArtistDetail />} />
-          <Route path="/media/:id" element={<MediaDetail />} />
-          <Route path="/plans" element={<Plans />} />
-          <Route path="/subscription" element={<Subscription />} />
-          <Route path="/search" element={<SearchResults />} />
-          <Route path="/profile" element={<Profile />} />
+          <Route path="/"                      element={<Home />} />
+          <Route path="/home/media/:type"      element={<MediaList />} />
+          <Route path="/discover"              element={<Discover />} />
+          <Route path="/albums"                element={<AlbumList />} />
+          <Route path="/albums/:albumId"       element={<AlbumDetail />} />
+          <Route path="/artists"               element={<ArtistList />} />
+          <Route path="/artists/:artistId"     element={<ArtistDetail />} />
+          <Route path="/media/:id"             element={<MediaDetail />} />
+          <Route path="/plans"                 element={<Plans />} />
+          <Route path="/subscription"          element={<Subscription />} />
+          <Route path="/search"                element={<SearchResults />} />
+          <Route path="/profile"               element={<Profile />} />
         </Route>
 
-        {/* ADMIN ROUTES (Sử dụng AdminLayout có Sidebar riêng, Tự động check chặn Forbidden bên trong) */}
+        {/* ════════════════════════════════════════
+            ADMIN ROUTES — AdminLayout (Sidebar riêng, không có Header/Footer client)
+            AdminLayout dùng <Outlet /> để render các trang bên dưới
+            ════════════════════════════════════════ */}
         <Route path="/admin" element={<AdminLayout />}>
-          <Route index element={<Navigate to="/admin/media" replace />} />
-          <Route path="media" element={<MediaManage />} />
-          <Route path="upload" element={<UploadMedia />} />
-          <Route path="ai-lyrics" element={<AILyricsJobs />} />
+          {/* /admin → redirect về /admin/dashboard */}
+          <Route index element={<Navigate to="dashboard" replace />} />
+
+          {/* Dashboard */}
+          <Route path="dashboard" element={<AdminDashboard />} />
+
+          {/* Media Management */}
+          <Route path="media"             element={<AdminMediaList />} />
+          <Route path="media/new"         element={<AdminMediaForm />} />
+          <Route path="media/:id/edit"    element={<AdminMediaForm />} />
+
+          {/* Artist Management */}
+          <Route path="artists"           element={<AdminArtistList />} />
+          <Route path="artists/new"       element={<AdminArtistForm />} />
+          <Route path="artists/:id/edit"  element={<AdminArtistForm />} />
+
+          {/* Album Management */}
+          <Route path="albums"            element={<AdminAlbumList />} />
+          <Route path="albums/new"        element={<AdminAlbumForm />} />
+          <Route path="albums/:id/edit"   element={<AdminAlbumForm />} />
+          <Route path="albums/:id/tracks" element={<AdminAlbumTracks />} />
+
+          {/* Tools */}
+          <Route path="upload"            element={<AdminUploadMedia />} />
+          <Route path="ai-lyrics"         element={<AdminAILyrics />} />
         </Route>
 
-        {/* 404 CATCH ALL */}
+        {/* ════════════════════════════════════════
+            404 — Catch All
+            ════════════════════════════════════════ */}
         <Route path="*" element={<NotFound />} />
       </Routes>
     </>
