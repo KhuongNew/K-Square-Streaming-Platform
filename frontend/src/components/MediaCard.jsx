@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 
+import { resolveApiUrl } from '../services/apiClient';
 import { formatDuration, labelFromEnum } from '../utils/formatters';
 
 function MediaCard({ item }) {
@@ -7,7 +8,7 @@ function MediaCard({ item }) {
     <article className="media-card">
       <Link className="media-cover-link" to={`/media/${item.id}`} aria-label={`Open ${item.title}`}>
         {item.cover_url ? (
-          <img className="media-cover" src={item.cover_url} alt="" loading="lazy" />
+          <img className="media-cover" src={resolveApiUrl(item.cover_url)} alt="" loading="lazy" />
         ) : (
           <div className="media-cover media-cover-fallback" aria-hidden="true">
             {item.title?.charAt(0)?.toUpperCase() || 'K'}

@@ -1,76 +1,108 @@
-import { useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+
+import { resolveApiUrl } from '../services/apiClient';
+import {
+  listMedia,
+  listPopularMedia,
+  listRecommendations,
+  listTrendingMedia
+} from '../services/mediaApi';
 import useAuthStore from '../store/authStore';
 import '../assets/css/home.css';
 
-// Sample data for music
-const WEEKLY_TOP_SONGS = [
-  { id: 1, title: 'Whatever It Takes', artist: 'Imagine Dragons' },
-  { id: 2, title: 'Believer', artist: 'Imagine Dragons' },
-  { id: 3, title: 'Thunder', artist: 'Imagine Dragons' },
-  { id: 4, title: 'Demons', artist: 'Imagine Dragons' },
-  { id: 5, title: 'Radioactive', artist: 'Imagine Dragons' },
-  { id: 6, title: 'Natural', artist: 'Imagine Dragons' },
-  { id: 7, title: 'Enemy', artist: 'Imagine Dragons' },
-];
-
-const NEW_RELEASES = [
-  { id: 1, title: 'New Song 1', artist: 'Artist Name' },
-  { id: 2, title: 'New Song 2', artist: 'Artist Name' },
-  { id: 3, title: 'New Song 3', artist: 'Artist Name' },
-  { id: 4, title: 'New Song 4', artist: 'Artist Name' },
-  { id: 5, title: 'New Song 5', artist: 'Artist Name' },
-];
-
-const TRENDING_SONGS = [
-  { rank: 1, title: 'Blinding Lights', artist: 'The Weeknd', plays: '1.2M', date: 'Oct 10, 2023' },
-  { rank: 2, title: 'As It Was', artist: 'Harry Styles', plays: '998K', date: 'Oct 09, 2023' },
-  { rank: 3, title: 'Gravy', artist: 'Stray', plays: '850K', date: 'Oct 08, 2023' },
-  { rank: 4, title: 'Lights On Me', artist: 'Pattaya', plays: '723K', date: 'Oct 07, 2023' },
-  { rank: 5, title: 'Catch Us Night', artist: 'Boston', plays: '650K', date: 'Oct 07, 2023' },
-  { rank: 6, title: 'Water', artist: 'Stray', plays: '598K', date: 'Sep 15, 2024' },
-];
-
-const ARTISTS = [
-  { id: 1, name: 'Eminem' },
-  { id: 2, name: 'The Weeknd' },
-  { id: 3, name: 'Adele' },
-  { id: 4, name: 'Lisa Der Key' },
-  { id: 5, name: 'Olivia' },
-  { id: 6, name: 'Dua Lipa' },
-];
-
-const MUSIC_VIDEOS = [
-  { id: 1, title: 'GOSSIP', artist: 'Gossip', duration: '3:45' },
-  { id: 2, title: 'Shape Of You', artist: 'Shaper', duration: '3:52' },
-  { id: 3, title: 'Someone Like You', artist: 'Like You', duration: '4:01' },
-];
-
-const TOP_ALBUMS = [
-  { id: 1, title: 'Album 1', artist: 'Artist Name' },
-  { id: 2, title: 'Imagine', artist: 'Imagine Dragons' },
-  { id: 3, title: 'Sunset Album', artist: 'Sunset' },
-  { id: 4, title: 'Dark Vibe', artist: 'Dark Vibes' },
-  { id: 5, title: 'Melody Bell', artist: 'Beauty' },
-];
-
-const getPlaceholderImage = (seed) => {
-  return `https://picsum.photos/300/300?random=${seed}`;
+const EMPTY_HOME_DATA = {
+  topSongs: [],
+  newReleases: [],
+  trendingSongs: [],
+  artists: [],
+  videos: [],
+  albums: []
 };
 
-/* == LƯU Ý ==
-  Các component Sidebar, Header và Footer cũ đã bị xóa khỏi file này 
-  vì chúng đã được khai báo ở Layout.jsx để áp dụng cho tất cả các trang.
-*/
+const getPlaceholderImage = (seed) => `https://picsum.photos/300/300?random=${seed}`;
 
-const HeroSection = ({ onDiscoverClick }) => {
+function artistLabel(item) {
+  if (Array.isArray(item.artists) && item.artists.length) {
+    return item.artists.map((artist) => artist.name).filter(Boolean).join(', ');
+  }
+  return item.artist_names || 'Unknown artist';
+}
+
+function coverUrl(item, seed) {
+  return resolveApiUrl(item.cover_url) || getPlaceholderImage(seed);
+}
+
+function formattedDate(value) {
+  if (!value) return 'Not available';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString();
+}
+
+function mapSong(item, index) {
+  return {
+    id: item.id,
+    title: item.title,
+    artist: artistLabel(item),
+    image: coverUrl(item, item.id || index + 1),
+    to: `/media/${item.id}`
+  };
+}
+
+function mapTrendingSong(item, index) {
+  return {
+    ...mapSong(item, index),
+    rank: item.rank || index + 1,
+    plays: item.reason?.playbackStarts ?? item.score ?? 0,
+    date: formattedDate(item.reason?.mostRecentInteractionAt || item.release_date)
+  };
+}
+
+function uniqueArtists(items) {
+  const seen = new Set();
+  const artists = [];
+
+  for (const item of items) {
+    for (const artist of item.artists || []) {
+      if (!artist?.name || seen.has(artist.name)) continue;
+      seen.add(artist.name);
+      artists.push({
+        id: artist.id || artist.name,
+        name: artist.name,
+        image: coverUrl(item, artist.id || artists.length + 1)
+      });
+      if (artists.length >= 6) return artists;
+    }
+  }
+
+  return artists;
+}
+
+function uniqueAlbums(items) {
+  const seen = new Set();
+  const albums = [];
+
+  for (const item of items) {
+    if (!item.album_id || !item.album_title || seen.has(item.album_id)) continue;
+    seen.add(item.album_id);
+    albums.push({
+      id: item.album_id,
+      title: item.album_title,
+      artist: artistLabel(item),
+      image: coverUrl(item, item.album_id)
+    });
+    if (albums.length >= 5) return albums;
+  }
+
+  return albums;
+}
+
+function HeroSection({ onDiscoverClick }) {
   return (
     <section className="hero-section">
       <div
         className="hero-background"
-        style={{
-          backgroundImage: `url('/home.jpg')`,
-        }}
+        style={{ backgroundImage: "url('/home.jpg')" }}
       />
       <div className="hero-overlay" />
       <div className="hero-content">
@@ -80,18 +112,22 @@ const HeroSection = ({ onDiscoverClick }) => {
           in One Place
         </h1>
         <p className="hero-description">
-          Trên trang web của chúng tôi, bạn có thể truy cập một bộ sưu tập tuyệt vời gồm những bài hát phổ biến và mới nhất. Phát trực tuyến các bài hát yêu thích của bạn với chất lượng cao và tận hưởng mà không bị gián đoạn. Dù sở thích nhạc của bạn là gì, chúng tôi đều có đủ cho bạn!
+          Stream public songs, videos, albums, and trending tracks from the K-Square catalog.
         </p>
         <div className="hero-buttons">
-          <button className="btn-discover" onClick={onDiscoverClick}>Khám phá ngay</button>
-          <button className="btn-playlist">Tạo danh sách</button>
+          <button className="btn-discover" type="button" onClick={onDiscoverClick}>
+            Kham pha ngay
+          </button>
+          <Link className="btn-playlist" to="/media">Mo thu vien</Link>
         </div>
       </div>
     </section>
   );
-};
+}
 
-const MusicGrid = ({ title, songs, showViewAll = true }) => {
+function MusicGrid({ title, songs, showViewAll = true }) {
+  if (!songs.length) return null;
+
   return (
     <section className="music-grid-section">
       <div className="section-header">
@@ -101,32 +137,30 @@ const MusicGrid = ({ title, songs, showViewAll = true }) => {
       </div>
       <div className="music-grid">
         {songs.map((song) => (
-          <div key={song.id} className="music-card">
-            <img
-              src={getPlaceholderImage(song.id)}
-              alt={song.title}
-              className="music-card-image"
-            />
+          <Link key={song.id} className="music-card" to={song.to}>
+            <img src={song.image} alt={song.title} className="music-card-image" />
             <h3 className="music-card-title">{song.title}</h3>
             <p className="music-card-artist">{song.artist}</p>
-          </div>
+          </Link>
         ))}
       </div>
       {showViewAll && (
         <div className="view-all-container">
-          <button className="btn-view-all">Xem tất cả</button>
+          <Link className="btn-view-all" to="/media">Xem tat ca</Link>
         </div>
       )}
     </section>
   );
-};
+}
 
-const TrendingSection = ({ trendingRef }) => {
+function TrendingSection({ trendingRef, songs }) {
+  if (!songs.length) return null;
+
   return (
     <section className="trending-section" ref={trendingRef}>
       <div className="section-header">
         <h2 className="section-title">
-          Bài hát <span className="text-pink">Xu hướng</span>
+          Bai hat <span className="text-pink">Xu huong</span>
         </h2>
       </div>
       <div className="table-container">
@@ -134,25 +168,21 @@ const TrendingSection = ({ trendingRef }) => {
           <thead>
             <tr>
               <th>#</th>
-              <th>Tên bài</th>
-              <th>Nghệ sĩ</th>
-              <th>Lượt phát</th>
-              <th>Ngày</th>
+              <th>Ten bai</th>
+              <th>Nghe si</th>
+              <th>Diem</th>
+              <th>Ngay</th>
             </tr>
           </thead>
           <tbody>
-            {TRENDING_SONGS.map((song) => (
+            {songs.map((song) => (
               <tr key={song.rank}>
                 <td className="trending-rank">{song.rank}</td>
                 <td>
-                  <div className="trending-artist-cell">
-                    <img
-                      src={getPlaceholderImage(song.rank)}
-                      alt={song.title}
-                      className="trending-artist-img"
-                    />
+                  <Link className="trending-artist-cell" to={song.to}>
+                    <img src={song.image} alt={song.title} className="trending-artist-img" />
                     {song.title}
-                  </div>
+                  </Link>
                 </td>
                 <td>{song.artist}</td>
                 <td>{song.plays}</td>
@@ -163,138 +193,198 @@ const TrendingSection = ({ trendingRef }) => {
         </table>
       </div>
       <div className="view-all-container">
-        <button className="btn-view-all">Xem tất cả</button>
+        <Link className="btn-view-all" to="/media">Xem tat ca</Link>
       </div>
     </section>
   );
-};
+}
 
-const ArtistsSection = () => {
+function ArtistsSection({ artists }) {
+  if (!artists.length) return null;
+
   return (
     <section>
       <div className="section-header">
         <h2 className="section-title">
-          Nghệ sĩ <span className="text-pink">Nổi tiếng</span>
+          Nghe si <span className="text-pink">Noi tieng</span>
         </h2>
       </div>
       <div className="artists-grid">
-        {ARTISTS.map((artist) => (
+        {artists.map((artist) => (
           <div key={artist.id} className="artist-card">
-            <img
-              src={getPlaceholderImage(artist.id)}
-              alt={artist.name}
-              className="artist-avatar"
-            />
+            <img src={artist.image} alt={artist.name} className="artist-avatar" />
             <h3 className="artist-name">{artist.name}</h3>
           </div>
         ))}
       </div>
       <div className="view-all-container">
-        <button className="btn-view-all">Xem tất cả</button>
+        <Link className="btn-view-all" to="/search">Xem tat ca</Link>
       </div>
     </section>
   );
-};
+}
 
-const VideosSection = () => {
+function VideosSection({ videos }) {
+  if (!videos.length) return null;
+
   return (
     <section>
       <div className="section-header">
         <h2 className="section-title">
-          Video <span className="text-pink">Âm nhạc</span>
+          Video <span className="text-pink">Am nhac</span>
         </h2>
       </div>
       <div className="videos-grid">
-        {MUSIC_VIDEOS.map((video) => (
-          <div key={video.id} className="video-card">
-            <img
-              src={getPlaceholderImage(video.id + 20)}
-              alt={video.title}
-              className="video-thumbnail"
-            />
+        {videos.map((video) => (
+          <Link key={video.id} className="video-card" to={video.to}>
+            <img src={video.image} alt={video.title} className="video-thumbnail" />
             <div className="video-card-content">
               <h3 className="video-title">{video.title}</h3>
               <p className="video-artist">{video.artist}</p>
             </div>
-          </div>
+          </Link>
         ))}
       </div>
       <div className="view-all-container">
-        <button className="btn-view-all">Xem tất cả</button>
+        <Link className="btn-view-all" to="/media">Xem tat ca</Link>
       </div>
     </section>
   );
-};
+}
 
-const AlbumsSection = () => {
+function AlbumsSection({ albums }) {
+  if (!albums.length) return null;
+
   return (
     <section>
       <div className="section-header">
         <h2 className="section-title">
-          Album <span className="text-pink">Hàng đầu</span>
+          Album <span className="text-pink">Hang dau</span>
         </h2>
       </div>
       <div className="albums-grid">
-        {TOP_ALBUMS.map((album) => (
+        {albums.map((album) => (
           <div key={album.id} className="album-card">
-            <img
-              src={getPlaceholderImage(album.id + 30)}
-              alt={album.title}
-              className="album-cover"
-            />
+            <img src={album.image} alt={album.title} className="album-cover" />
             <h3 className="album-title">{album.title}</h3>
             <p className="album-artist">{album.artist}</p>
           </div>
         ))}
       </div>
       <div className="view-all-container">
-        <button className="btn-view-all">Xem tất cả</button>
+        <Link className="btn-view-all" to="/search">Xem tat ca</Link>
       </div>
     </section>
   );
-};
+}
 
-const CTASection = () => {
+function CTASection() {
   const navigate = useNavigate();
   const user = useAuthStore((state) => state.user);
 
   const handleStartNow = () => {
-    if (!user) {
-      navigate('/register');
-    } else {
-      navigate('/discover'); // Nếu đăng nhập rồi thì dẫn tới trang Khám phá
-    }
+    navigate(user ? '/media' : '/register');
   };
 
   return (
     <section className="cta-section">
-      <h2 className="cta-title">Gia nhập nền tảng</h2>
+      <h2 className="cta-title">Gia nhap nen tang</h2>
       <p className="cta-description">
-        Bạn có thể là một trong hàng triệu người dùng nền tảng của chúng tôi để nhận tất cả thông tin. Nếu bạn chưa có tài khoản trên trang web của chúng tôi, bạn có thể đăng ký ngay bây giờ.
+        Tao tai khoan de nghe nhac, xem goi thanh vien va nhan goi y noi dung ca nhan hoa.
       </p>
-      <button className="cta-button" onClick={handleStartNow}>Bắt đầu ngay</button>
+      <button className="cta-button" type="button" onClick={handleStartNow}>Bat dau ngay</button>
     </section>
   );
-};
+}
 
 function Home() {
   const trendingSectionRef = useRef(null);
+  const user = useAuthStore((state) => state.user);
+  const [homeData, setHomeData] = useState(EMPTY_HOME_DATA);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  const loadHomeData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [popularResult, trendingResult, releasesResult, videoResult, recommendationsResult] = await Promise.allSettled([
+        listPopularMedia({ limit: 7, mediaType: 'AUDIO' }),
+        listTrendingMedia({ limit: 6, mediaType: 'AUDIO', window: '7d' }),
+        listMedia({ limit: 5, type: 'AUDIO' }),
+        listMedia({ limit: 3, type: 'VIDEO' }),
+        user ? listRecommendations({ limit: 5 }) : Promise.resolve({ items: [] })
+      ]);
+
+      const popularItems = popularResult.status === 'fulfilled' ? popularResult.value.items || [] : [];
+      const trendingItems = trendingResult.status === 'fulfilled' ? trendingResult.value.items || [] : [];
+      const releaseItems = releasesResult.status === 'fulfilled' ? releasesResult.value.items || [] : [];
+      const videoItems = videoResult.status === 'fulfilled' ? videoResult.value.items || [] : [];
+      const recommendationItems = recommendationsResult.status === 'fulfilled' ? recommendationsResult.value.items || [] : [];
+      const catalogItems = [...popularItems, ...trendingItems, ...releaseItems, ...videoItems, ...recommendationItems];
+
+      setHomeData({
+        topSongs: (recommendationItems.length ? recommendationItems : popularItems).map(mapSong),
+        newReleases: releaseItems.map(mapSong),
+        trendingSongs: trendingItems.map(mapTrendingSong),
+        artists: uniqueArtists(catalogItems),
+        videos: videoItems.map(mapSong),
+        albums: uniqueAlbums(catalogItems)
+      });
+
+      const failedCriticalRequests = [popularResult, trendingResult, releasesResult, videoResult]
+        .filter((result) => result.status === 'rejected');
+      if (failedCriticalRequests.length === 4) {
+        throw failedCriticalRequests[0].reason;
+      }
+    } catch (requestError) {
+      setError(requestError);
+      setHomeData(EMPTY_HOME_DATA);
+    } finally {
+      setLoading(false);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    loadHomeData();
+  }, [loadHomeData]);
+
+  const hasContent = useMemo(
+    () => Object.values(homeData).some((items) => items.length > 0),
+    [homeData]
+  );
 
   const scrollToTrending = () => {
-    if (trendingSectionRef.current) {
-      trendingSectionRef.current.scrollIntoView({ behavior: 'smooth' });
-    }
+    trendingSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
 
   return (
     <>
       <HeroSection onDiscoverClick={scrollToTrending} />
-      <MusicGrid title="Bài Hát Top Tuần" songs={WEEKLY_TOP_SONGS} />
-      <MusicGrid title="Bài Hát Phát Hành Mới" songs={NEW_RELEASES} />
-      <TrendingSection trendingRef={trendingSectionRef} />
-      <ArtistsSection />
-      <VideosSection />
-      <AlbumsSection />
+      {loading && <div className="empty-state"><h2>Loading music catalog...</h2></div>}
+      {!loading && error && (
+        <div className="empty-state">
+          <h2>Could not load music catalog</h2>
+          <p>{error.message || 'Please check the backend API gateway.'}</p>
+          <button className="btn-view-all" type="button" onClick={loadHomeData}>Retry</button>
+        </div>
+      )}
+      {!loading && !error && !hasContent && (
+        <div className="empty-state">
+          <h2>No public media yet</h2>
+          <p>Create active public media from the backend/admin API to populate this page.</p>
+        </div>
+      )}
+      {!loading && !error && hasContent && (
+        <>
+          <MusicGrid title="Bai Hat Top Tuan" songs={homeData.topSongs} />
+          <MusicGrid title="Bai Hat Phat Hanh Moi" songs={homeData.newReleases} />
+          <TrendingSection trendingRef={trendingSectionRef} songs={homeData.trendingSongs} />
+          <ArtistsSection artists={homeData.artists} />
+          <VideosSection videos={homeData.videos} />
+          <AlbumsSection albums={homeData.albums} />
+        </>
+      )}
       <CTASection />
     </>
   );

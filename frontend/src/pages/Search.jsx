@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
 import ErrorState from '../components/ErrorState';
 import LoadingState from '../components/LoadingState';
+import { resolveApiUrl } from '../services/apiClient';
 import useSearchStore from '../store/searchStore';
 import { labelFromEnum } from '../utils/formatters';
 
@@ -127,7 +128,7 @@ function Search() {
             const content = (
               <>
                 {item.cover_url ? (
-                  <img className="search-result-cover" src={item.cover_url} alt="" loading="lazy" />
+                  <img className="search-result-cover" src={resolveApiUrl(item.cover_url)} alt="" loading="lazy" />
                 ) : (
                   <div className="search-result-cover search-result-fallback" aria-hidden="true">
                     {item.title?.charAt(0)?.toUpperCase() || 'K'}

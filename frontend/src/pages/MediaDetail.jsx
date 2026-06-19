@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 
 import ErrorState from '../components/ErrorState';
 import LoadingState from '../components/LoadingState';
+import { resolveApiUrl } from '../services/apiClient';
 import { getMediaFileDownloadUrl } from '../services/mediaFileApi';
 import {
   downloadAiJobOutput,
@@ -344,7 +345,7 @@ function MediaDetail() {
 
       <section className="detail-header">
         {media.cover_url ? (
-          <img className="detail-cover" src={media.cover_url} alt="" />
+          <img className="detail-cover" src={resolveApiUrl(media.cover_url)} alt="" />
         ) : (
           <div className="detail-cover media-cover-fallback" aria-hidden="true">
             {media.title?.charAt(0)?.toUpperCase() || 'K'}
