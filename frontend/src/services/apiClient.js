@@ -38,7 +38,45 @@ export function normalizeApiError(error) {
 
 apiClient.interceptors.response.use(
   (response) => response,
-  (error) => Promise.reject(normalizeApiError(error))
+  async (error) => {
+    const originalRequest = error.config;
+    
+    // Handle 401 Unauthorized - try to refresh token
+    if (error.response?.status === 401 && !originalRequest._retry) {
+      originalRequest._retry = true;
+      
+      try {
+        const authStore = useAuthStore.getState();
+        const refreshToken = authStore.refreshToken;
+        
+        if (refreshToken) {
+          // Try to refresh the token
+          const response = await apiClient.post('/api/auth/refresh', { refreshToken });
+          const { accessToken, refreshToken: newRefreshToken } = response.data.data;
+          
+          // Update the store with new tokens
+          authStore.setSession({
+            accessToken,
+            refreshToken: newRefreshToken,
+            user: authStore.user
+          });
+          
+          // Retry the original request with new token
+          originalRequest.headers.Authorization = `Bearer ${accessToken}`;
+          return apiClient(originalRequest);
+        }
+      } catch (refreshError) {
+        // Token refresh failed, clear session
+        useAuthStore.getState().clearSession();
+        // Redirect to login if not already there
+        if (window.location.pathname !== '/login') {
+          window.location.href = '/login';
+        }
+      }
+    }
+    
+    return Promise.reject(normalizeApiError(error));
+  }
 );
 
 export default apiClient;
