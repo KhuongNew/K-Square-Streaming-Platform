@@ -35,14 +35,14 @@ const MOCK_ALBUMS = {
     totalDuration: 3600,
     description: 'Starboy is the third studio album by Canadian singer The Weeknd. It follows the massive success of Beauty Behind the Madness.',
     tracks: [
-      { id: 101, discNumber: 1, trackNumber: 1, title: 'Starboy (feat. Daft Punk)', artist: 'The Weeknd, Daft Punk', duration: 230, isPremium: false },
-      { id: 102, discNumber: 1, trackNumber: 2, title: 'Party Monster', artist: 'The Weeknd', duration: 249, isPremium: true },
-      { id: 103, discNumber: 1, trackNumber: 3, title: 'False Alarm', artist: 'The Weeknd', duration: 220, isPremium: false },
-      { id: 104, discNumber: 1, trackNumber: 4, title: 'Reminder', artist: 'The Weeknd', duration: 218, isPremium: true },
-      { id: 105, discNumber: 1, trackNumber: 5, title: 'Rockin\'', artist: 'The Weeknd', duration: 232, isPremium: false },
-      { id: 106, discNumber: 1, trackNumber: 6, title: 'Secrets', artist: 'The Weeknd', duration: 265, isPremium: true },
-      { id: 107, discNumber: 1, trackNumber: 7, title: 'Prisoner', artist: 'The Weeknd', duration: 245, isPremium: false },
-      { id: 108, discNumber: 1, trackNumber: 8, title: 'Stargirl Interlude', artist: 'The Weeknd', duration: 190, isPremium: false },
+      { id: 101, discNumber: 1, trackNumber: 1, title: 'Starboy (feat. Daft Punk)', artist: 'The Weeknd, Daft Punk', duration: 230, isPremium: false, cover: 'https://picsum.photos/300/300?random=1' },
+      { id: 102, discNumber: 1, trackNumber: 2, title: 'Party Monster', artist: 'The Weeknd', duration: 249, isPremium: true, cover: 'https://picsum.photos/300/300?random=1' },
+      { id: 103, discNumber: 1, trackNumber: 3, title: 'False Alarm', artist: 'The Weeknd', duration: 220, isPremium: false, cover: 'https://picsum.photos/300/300?random=1' },
+      { id: 104, discNumber: 1, trackNumber: 4, title: 'Reminder', artist: 'The Weeknd', duration: 218, isPremium: true, cover: 'https://picsum.photos/300/300?random=1' },
+      { id: 105, discNumber: 1, trackNumber: 5, title: 'Rockin\'', artist: 'The Weeknd', duration: 232, isPremium: false, cover: 'https://picsum.photos/300/300?random=1' },
+      { id: 106, discNumber: 1, trackNumber: 6, title: 'Secrets', artist: 'The Weeknd', duration: 265, isPremium: true, cover: 'https://picsum.photos/300/300?random=1' },
+      { id: 107, discNumber: 1, trackNumber: 7, title: 'Prisoner', artist: 'The Weeknd', duration: 245, isPremium: false, cover: 'https://picsum.photos/300/300?random=1' },
+      { id: 108, discNumber: 1, trackNumber: 8, title: 'Stargirl Interlude', artist: 'The Weeknd', duration: 190, isPremium: false, cover: 'https://picsum.photos/300/300?random=1' },
     ],
   },
   2: {
@@ -56,9 +56,9 @@ const MOCK_ALBUMS = {
     totalDuration: 3480,
     description: 'After Hours is the fourth studio album by The Weeknd.',
     tracks: [
-      { id: 201, discNumber: 1, trackNumber: 1, title: 'Alone Again', artist: 'The Weeknd', duration: 236, isPremium: false },
-      { id: 202, discNumber: 1, trackNumber: 2, title: 'Too Late', artist: 'The Weeknd', duration: 264, isPremium: true },
-      { id: 203, discNumber: 1, trackNumber: 3, title: 'Hardest To Love', artist: 'The Weeknd', duration: 215, isPremium: false },
+      { id: 201, discNumber: 1, trackNumber: 1, title: 'Alone Again', artist: 'The Weeknd', duration: 236, isPremium: false, cover: 'https://picsum.photos/300/300?random=2' },
+      { id: 202, discNumber: 1, trackNumber: 2, title: 'Too Late', artist: 'The Weeknd', duration: 264, isPremium: true, cover: 'https://picsum.photos/300/300?random=2' },
+      { id: 203, discNumber: 1, trackNumber: 3, title: 'Hardest To Love', artist: 'The Weeknd', duration: 215, isPremium: false, cover: 'https://picsum.photos/300/300?random=2' },
     ],
   },
   3: {
@@ -128,14 +128,6 @@ const SkeletonHeader = () => (
       <div className="ad-skeleton-line ad-skeleton-line--narrow" />
       <div className="ad-skeleton-line ad-skeleton-line--short" />
     </div>
-  </div>
-);
-
-const SkeletonTrack = () => (
-  <div className="ad-skeleton-row">
-    <div className="ad-skeleton-line ad-skeleton-line--tiny" />
-    <div className="ad-skeleton-line ad-skeleton-line--wide" />
-    <div className="ad-skeleton-line ad-skeleton-line--narrow" />
   </div>
 );
 
@@ -280,7 +272,7 @@ export default function AlbumDetail() {
   const { albumId } = useParams();
   const navigate = useNavigate();
   const user = useAuthStore(s => s.user);
-  const { playSong } = usePlayerStore();
+  const { playSong, currentSong, isPlaying } = usePlayerStore();
   const { album, loading, error, refetch } = useAlbumDetail(albumId);
 
   const handlePlayAll = (e) => {
@@ -293,6 +285,14 @@ export default function AlbumDetail() {
       return;
     }
     playSong({ ...track, albumId: album.id }, album.tracks.map((item) => ({ ...item, albumId: album.id })));
+  };
+
+  const handleAddToPlaylist = (track) => {
+    alert(`Thêm "${track.title}" vào danh sách phát`);
+  };
+
+  const handleViewArtist = (track) => {
+    navigate(`/artists/${encodeURIComponent(track.artist)}`);
   };
 
   const formatDate = (dateStr) => {
@@ -311,7 +311,7 @@ export default function AlbumDetail() {
       <div className="ad-detail-page">
         <SkeletonHeader />
         <div className="ad-track-list-section">
-          {Array(6).fill(0).map((_, i) => <SkeletonTrack key={i} />)}
+          <SongTable isLoading={true} tableClassName="st" />
         </div>
       </div>
     );
@@ -396,27 +396,15 @@ export default function AlbumDetail() {
             <span className="ad-track-list-title">Danh sách bài hát</span>
           </div>
 
-          <table className="ad-track-table">
-            <thead>
-              <tr>
-                <th className="ad-th-num">#</th>
-                <th className="ad-th-title">Bài hát</th>
-                <th className="ad-th-duration">Thời lượng</th>
-                <th className="ad-th-access">Truy cập</th>
-                <th className="ad-th-actions"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {album.tracks.map((track, idx) => (
-                <TrackRow
-                  key={track.id}
-                  track={track}
-                  album={album}
-                  index={idx}
-                />
-              ))}
-            </tbody>
-          </table>
+          <SongTable
+            songs={album.tracks}
+            currentTrackId={currentSong?.id}
+            isPlaying={isPlaying}
+            onAddPlaylist={handleAddToPlaylist}
+            onViewDetail={handleViewArtist}
+            tableClassName="st"
+            showArtistColumn={true}
+          />
         </div>
       )}
     </div>

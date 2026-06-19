@@ -312,6 +312,7 @@
   padding: 4px;
   display: flex;
   align-items: center;
+  position: relative;
 }
 
 .utility-btn img {

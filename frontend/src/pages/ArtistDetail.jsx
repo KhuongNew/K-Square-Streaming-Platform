@@ -29,9 +29,9 @@ const MOCK_ARTIST_DETAIL = {
       bio: 'Abel Makkonen Tesfaye, known professionally as The Weeknd, is a Canadian singer, songwriter, and record producer.',
     },
     media: [
-      { id: 101, title: 'Starboy (feat. Daft Punk)', artist: 'The Weeknd', duration: 230, isPremium: false, type: 'AUDIO', image: 'https://picsum.photos/50/50?random=1' },
-      { id: 102, title: 'Party Monster', artist: 'The Weeknd', duration: 249, isPremium: true, type: 'AUDIO', image: 'https://picsum.photos/50/50?random=1' },
-      { id: 103, title: 'Blinding Lights', artist: 'The Weeknd', duration: 200, isPremium: false, type: 'AUDIO', image: 'https://picsum.photos/50/50?random=2' },
+      { id: 101, title: 'Starboy (feat. Daft Punk)', artist: 'The Weeknd', duration: 230, isPremium: false, type: 'AUDIO', cover: 'https://picsum.photos/50/50?random=1' },
+      { id: 102, title: 'Party Monster', artist: 'The Weeknd', duration: 249, isPremium: true, type: 'AUDIO', cover: 'https://picsum.photos/50/50?random=1' },
+      { id: 103, title: 'Blinding Lights', artist: 'The Weeknd', duration: 200, isPremium: false, type: 'AUDIO', cover: 'https://picsum.photos/50/50?random=2' },
       { id: 104, title: 'Save Your Tears (Music Video)', artist: 'The Weeknd', duration: 245, isPremium: false, type: 'VIDEO', thumbnail: 'https://picsum.photos/300/150?random=11v' },
     ],
     albums: [
@@ -90,14 +90,6 @@ const SkeletonHeader = () => (
         <div className="art-skeleton-line art-skeleton-line--narrow" />
       </div>
     </div>
-  </div>
-);
-
-const SkeletonRow = () => (
-  <div className="art-skeleton-row">
-    <div className="art-skeleton-line art-skeleton-line--tiny" />
-    <div className="art-skeleton-line art-skeleton-line--wide" />
-    <div className="art-skeleton-line art-skeleton-line--narrow" />
   </div>
 );
 
@@ -201,7 +193,7 @@ export default function ArtistDetail() {
   const { artistId } = useParams();
   const navigate = useNavigate();
   const user = useAuthStore(s => s.user);
-  const { playSong } = usePlayerStore();
+  const { playSong, currentSong, isPlaying } = usePlayerStore();
   const { artist, media, albums, loading, error, refetch } = useArtistDetail(artistId);
 
   const handlePlayFirst = () => {
@@ -215,12 +207,20 @@ export default function ArtistDetail() {
     playSong(firstAudio, audioList);
   };
 
+  const handleAddToPlaylist = (track) => {
+    alert(`Thêm "${track.title}" vào danh sách phát`);
+  };
+
+  const handleViewDetail = (track) => {
+    navigate(`/media/${track.id}`);
+  };
+
   if (loading) {
     return (
       <div className="art-detail-page">
         <SkeletonHeader />
         <div className="art-section">
-          {Array(5).fill(0).map((_, i) => <SkeletonRow key={i} />)}
+          <SongTable isLoading={true} tableClassName="st" />
         </div>
       </div>
     );
@@ -289,22 +289,15 @@ export default function ArtistDetail() {
             </button>
           </div>
 
-          <table className="ad-track-table">
-            <thead>
-              <tr>
-                <th className="ad-th-num">#</th>
-                <th className="ad-th-title">Bài hát</th>
-                <th className="ad-th-duration">Thời lượng</th>
-                <th className="ad-th-access">Truy cập</th>
-                <th className="ad-th-actions"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {audioList.map((track, idx) => (
-                <MediaRow key={track.id} track={track} index={idx} />
-              ))}
-            </tbody>
-          </table>
+          <SongTable
+            songs={audioList}
+            currentTrackId={currentSong?.id}
+            isPlaying={isPlaying}
+            onAddPlaylist={handleAddToPlaylist}
+            onViewDetail={handleViewDetail}
+            tableClassName="st"
+            showArtistColumn={true}
+          />
         </div>
       )}
 

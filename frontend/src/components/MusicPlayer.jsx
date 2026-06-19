@@ -10,7 +10,7 @@ import {
 import '../assets/css/MusicPlayer.css';
 
 /**
- * MusicPlayer với HTTP Range seek
+ * MusicPlayer với HTTP Range seek và các tính năng nâng cao
  *
  * Cách hoạt động:
  *  - Dùng MediaSource API + fetch với header "Range: bytes=X-" để seek chính xác
@@ -18,6 +18,9 @@ import '../assets/css/MusicPlayer.css';
  *  - Nếu server không hỗ trợ Range (không trả 206), tự động fallback về
  *    phương pháp gán src trực tiếp (hành vi cũ).
  *  - Khi src thay đổi (bài mới), MediaSource instance cũ bị huỷ và tạo mới.
+ *  - Tooltip hiển thị tên chức năng tiếng Việt khi hover
+ *  - Expand button dẫn tới trang MediaDetail
+ *  - Add to playlist mở modal để chọn playlist hoặc tạo mới
  */
 function MusicPlayer() {
   const navigate = useNavigate();
@@ -37,10 +40,10 @@ function MusicPlayer() {
   } = usePlayerStore();
 
   const audioRef        = useRef(null);
-  const mediaSourceRef  = useRef(null);   // MediaSource instance hiện tại
-  const sourceBufferRef = useRef(null);   // SourceBuffer đang dùng
-  const abortCtrlRef    = useRef(null);   // AbortController để huỷ fetch đang chạy
-  const rangeSupported  = useRef(null);   // null = chưa biết, true/false sau lần đầu
+  const mediaSourceRef  = useRef(null);
+  const sourceBufferRef = useRef(null);
+  const abortCtrlRef    = useRef(null);
+  const rangeSupported  = useRef(null);
 
   const [currentTime, setCurrentTime] = useState(0);
   const [duration,    setDuration]    = useState(0);
@@ -48,6 +51,12 @@ function MusicPlayer() {
   const [prevVolume,  setPrevVolume]  = useState(70);
   const [isMuted,     setIsMuted]     = useState(false);
   const [isHearted,   setIsHearted]   = useState(false);
+
+  // State cho Add to Playlist modal
+  const [showPlaylistModal, setShowPlaylistModal] = useState(false);
+  const [userPlaylists, setUserPlaylists] = useState([]);
+  const [selectedPlaylist, setSelectedPlaylist] = useState(null);
+  const [isLoadingPlaylists, setIsLoadingPlaylists] = useState(false);
 
   // ── Huỷ mọi fetch đang chạy và đóng MediaSource cũ ──────────────────────
   const teardown = useCallback(() => {
@@ -81,7 +90,6 @@ function MusicPlayer() {
         headers: { Range: `bytes=${byteStart}-` },
       });
 
-      // Server không hỗ trợ Range → fallback
       if (res.status !== 206) {
         rangeSupported.current = false;
         teardown();
@@ -94,7 +102,6 @@ function MusicPlayer() {
 
       if (!sourceBufferRef.current || ctrl.signal.aborted) return;
 
-      // Chờ SourceBuffer rảnh trước khi appendBuffer
       const sb = sourceBufferRef.current;
       if (sb.updating) {
         await new Promise((resolve) => sb.addEventListener('updateend', resolve, { once: true }));
@@ -109,7 +116,6 @@ function MusicPlayer() {
   // ── Khởi tạo MediaSource và tải đoạn đầu ─────────────────────────────────
   const initMediaSource = useCallback((audio, src) => {
     if (!window.MediaSource) {
-      // Trình duyệt không hỗ trợ MediaSource
       useFallbackSrc(audio, src);
       return;
     }
@@ -121,14 +127,12 @@ function MusicPlayer() {
     audio.src = URL.createObjectURL(ms);
 
     ms.addEventListener('sourceopen', async () => {
-      // Thử detect MIME type từ URL; mặc định audio/mpeg
       let mimeType = 'audio/mpeg';
       if (src.includes('.ogg')) mimeType = 'audio/ogg; codecs="vorbis"';
       else if (src.includes('.aac')) mimeType = 'audio/aac';
       else if (src.includes('.mp4') || src.includes('.m4a')) mimeType = 'audio/mp4';
 
       if (!MediaSource.isTypeSupported(mimeType)) {
-        // Trình duyệt không hỗ trợ codec → fallback
         teardown();
         useFallbackSrc(audio, src);
         return;
@@ -173,6 +177,78 @@ function MusicPlayer() {
 
   // ── Cleanup khi unmount ───────────────────────────────────────────────────
   useEffect(() => () => teardown(), [teardown]);
+
+  // ── Hàm lấy danh sách playlist của user ────────────────────────────────
+  const handleAddToPlaylistClick = async () => {
+    setIsLoadingPlaylists(true);
+    try {
+      // TODO: Thay bằng API call thực tế từ playlistApi hoặc mediaApi
+      // Ví dụ: const response = await playlistApi.getUserPlaylists();
+      // setUserPlaylists(response.data);
+      
+      // Mock data để test:
+      const mockPlaylists = [
+        { id: 1, name: 'Nhạc yêu thích' },
+        { id: 2, name: 'Workout Music' },
+      ];
+      setUserPlaylists(mockPlaylists);
+    } catch (error) {
+      console.error('Error fetching playlists:', error);
+    } finally {
+      setIsLoadingPlaylists(false);
+    }
+    setShowPlaylistModal(true);
+  };
+
+  // ── Hàm xử lý khi user chọn playlist ───────────────────────────────────
+  const handleSelectPlaylist = async (playlist) => {
+    setSelectedPlaylist(playlist);
+    try {
+      // TODO: Thay bằng API call thực tế
+      // await mediaApi.addToPlaylist(currentSong.id, playlist.id);
+      console.log(`Added "${currentSong.title}" to "${playlist.name}"`);
+      setShowPlaylistModal(false);
+      setSelectedPlaylist(null);
+      // Có thể thêm toast notification thành công
+    } catch (error) {
+      console.error('Error adding to playlist:', error);
+    }
+  };
+
+  // ── Hàm xử lý khi user chọn "Tạo mới" ──────────────────────────────────
+  const handleCreateNewPlaylist = async () => {
+    setShowPlaylistModal(false);
+    try {
+      // Tạo playlist mới với mock ID = 1
+      const newPlaylistId = 1;
+      
+      // Thêm song vào playlist
+      if (currentSong?.id) {
+        console.log(`Added song ${currentSong.id} to playlist ${newPlaylistId}`);
+      }
+      
+      // Chuyển hướng tới trang chi tiết playlist
+      navigate(`/playlist/${newPlaylistId}`, {
+        state: { newPlaylist: true, songJustAdded: currentSong.id }
+      });
+    } catch (error) {
+      console.error('Error creating playlist:', error);
+    }
+  };
+
+  // ── Hàm xử lý click nút lyrics ────────────────────────────────────────
+  const handleLyricsClick = () => {
+    if (currentSong?.id) {
+      navigate(`/media/${currentSong.id}`);
+    }
+  };
+
+  // ── Hàm xử lý click expand (mở MediaDetail) ────────────────────────────
+  const handleExpandClick = () => {
+    if (currentSong?.id) {
+      navigate(`/media/${currentSong.id}`);
+    }
+  };
 
   if (!currentSong) return null;
 
@@ -233,27 +309,15 @@ function MusicPlayer() {
     }
   };
 
-  /**
-   * handleProgressChange — seek có Range
-   * Khi người dùng kéo thanh seek:
-   *  1. Đặt currentTime của <audio> ngay lập tức để UI phản hồi.
-   *  2. Nếu server hỗ trợ Range, tính byte offset và fetch đoạn mới.
-   *     (contentLength được đọc từ header Content-Range lần đầu nếu có,
-   *      hoặc ước lượng từ duration và file size thực tế.)
-   */
   const handleProgressChange = async (e) => {
     const newTime = parseFloat(e.target.value);
     if (audioRef.current) audioRef.current.currentTime = newTime;
     setCurrentTime(newTime);
 
-    // Chỉ làm Range-seek nếu đã xác nhận server hỗ trợ và có src
     if (rangeSupported.current && currentSong?.src && duration > 0) {
-      // Ước lượng byteOffset theo tỉ lệ thời gian
-      // (Chính xác hơn nếu backend trả Content-Length trong response đầu)
       const audio = audioRef.current;
       const buffered = audio.buffered;
 
-      // Kiểm tra xem thời điểm seek đã được buffer chưa
       let alreadyBuffered = false;
       for (let i = 0; i < buffered.length; i++) {
         if (newTime >= buffered.start(i) && newTime <= buffered.end(i)) {
@@ -263,13 +327,11 @@ function MusicPlayer() {
       }
 
       if (!alreadyBuffered && currentSong.src) {
-        // Lấy Content-Length để tính byte offset
         try {
           const headRes = await fetch(currentSong.src, { method: 'HEAD' });
           const totalBytes = parseInt(headRes.headers.get('Content-Length') || '0', 10);
           if (totalBytes > 0) {
             const byteOffset = Math.floor((newTime / duration) * totalBytes);
-            // Xoá buffer cũ nếu SourceBuffer còn mở
             if (sourceBufferRef.current && !sourceBufferRef.current.updating) {
               try {
                 sourceBufferRef.current.remove(0, Infinity);
@@ -280,9 +342,7 @@ function MusicPlayer() {
             }
             fetchRange(currentSong.src, byteOffset);
           }
-        } catch (_) {
-          // Nếu không lấy được HEAD, dùng fallback seek thông thường
-        }
+        } catch (_) {}
       }
     }
   };
@@ -398,37 +458,198 @@ function MusicPlayer() {
               className="invisible-range-slider"
             />
           </div>
-          <span className="time-text">{formatTime(duration)}</span>
-        </div>
-      </div>
-
-      {/* 3. CỤM BÊN PHẢI */}
-      <div className="player-right">
-        <button className="utility-btn"><img src="/lyric.svg"   alt="Lyrics" /></button>
-        <button className="utility-btn"><img src="/playlist.svg" alt="Queue"  /></button>
-
-        <div className="volume-control-wrapper">
-          <button className="utility-btn" onClick={handleToggleMute}>
-            <img src={isMuted ? '/Mute.svg' : '/Volume.svg'} alt="Volume" />
-          </button>
-          <div className="slider-container-wrapper volume-slider-width">
-            <div className="custom-slider-track">
-              <div className="slider-fill-active" style={{ width: `${volume}%` }} />
-            </div>
-            <input
-              type="range"
-              min="0"
-              max="100"
-              value={volume}
-              onChange={handleVolumeChange}
-              className="invisible-range-slider"
-            />
+          <div className="player-song-actions-vertical">
+            <button 
+              className="player-action-btn" 
+              onClick={() => setIsHearted(!isHearted)}
+              title="Thích bài hát"
+            >
+              <img src={isHearted ? '/hearted.svg' : '/heart.svg'} alt="Like" />
+              <span className="tooltip">Thích</span>
+            </button>
+            <button 
+              className="player-action-btn"
+              onClick={handleAddToPlaylistClick}
+              title="Thêm vào playlist"
+            >
+              <img src="/AddtoPlaylist.svg" alt="Add to playlist" />
+              <span className="tooltip">Thêm vào playlist</span>
+            </button>
           </div>
         </div>
 
-        <button className="utility-btn"><img src="/expand.svg" alt="Expand" /></button>
+        {/* 2. CỤM GIỮA */}
+        <div className="player-center">
+          <div className="player-controls">
+            <button className="control-btn" title="Trộn ngẫu nhiên">
+              <img src="/Shuffle.svg"  alt="Shuffle" />
+              <span className="tooltip">Trộn ngẫu nhiên</span>
+            </button>
+            <button className="control-btn" title="Bài trước">
+              <img src="/SkipBack.svg" alt="Back" />
+              <span className="tooltip">Bài trước</span>
+            </button>
+            <button 
+              className="control-btn play-pause-main-btn" 
+              onClick={() => setPlaying(!isPlaying)}
+              title={isPlaying ? "Tạm dừng" : "Phát"}
+            >
+              <img src={isPlaying ? '/Pause.svg' : '/Play.svg'} alt="Toggle" />
+            </button>
+            <button className="control-btn" title="Bài tiếp theo">
+              <img src="/SkipFwd.svg" alt="Next" />
+              <span className="tooltip">Bài tiếp theo</span>
+            </button>
+            <button className="control-btn" title="Lặp lại">
+              <img src="/Repeat.svg"  alt="Repeat" />
+              <span className="tooltip">Lặp lại</span>
+            </button>
+          </div>
+
+          <div className="player-timeline">
+            <span className="time-text">{formatTime(currentTime)}</span>
+            <div className="slider-container-wrapper">
+              <div className="custom-slider-track">
+                <div className="slider-fill-active" style={{ width: `${progressPercent}%` }} />
+              </div>
+              <input
+                type="range"
+                min="0"
+                max={duration || 100}
+                value={currentTime}
+                onChange={handleProgressChange}
+                className="invisible-range-slider"
+              />
+            </div>
+            <span className="time-text">{formatTime(duration)}</span>
+          </div>
+        </div>
+
+        {/* 3. CỤM BÊN PHẢI */}
+        <div className="player-right">
+          <button 
+            className="utility-btn" 
+            title="Lời bài hát"
+            onClick={handleLyricsClick}
+          >
+            <img src="/lyric.svg"   alt="Lyrics" />
+            <span className="tooltip">Lời bài hát</span>
+          </button>
+          <button className="utility-btn" title="Danh sách phát">
+            <img src="/playlist.svg" alt="Queue" />
+            <span className="tooltip">Danh sách phát</span>
+          </button>
+
+          <div className="volume-control-wrapper">
+            <button 
+              className="utility-btn" 
+              onClick={handleToggleMute}
+              title={isMuted ? "Bật tiếng" : "Tắt tiếng"}
+            >
+              <img src={isMuted ? '/Mute.svg' : '/Volume.svg'} alt="Volume" />
+              <span className="tooltip">{isMuted ? "Bật tiếng" : "Tắt tiếng"}</span>
+            </button>
+            <div className="slider-container-wrapper volume-slider-width">
+              <div className="custom-slider-track">
+                <div className="slider-fill-active" style={{ width: `${volume}%` }} />
+              </div>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                value={volume}
+                onChange={handleVolumeChange}
+                className="invisible-range-slider"
+              />
+            </div>
+          </div>
+
+          <button 
+            className="utility-btn" 
+            onClick={handleExpandClick}
+            title="Mở rộng"
+          >
+            <img src="/expand.svg" alt="Expand" />
+            <span className="tooltip">Mở rộng</span>
+          </button>
+        </div>
       </div>
-    </div>
+
+      {/* MODAL THÊM VÀO PLAYLIST */}
+      {showPlaylistModal && (
+        <div className="modal-overlay" onClick={() => setShowPlaylistModal(false)}>
+          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Thêm vào playlist</h3>
+              <button 
+                className="modal-close-btn"
+                onClick={() => setShowPlaylistModal(false)}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="modal-body">
+              {isLoadingPlaylists ? (
+                <div className="modal-loading">Đang tải...</div>
+              ) : userPlaylists.length === 0 ? (
+                <div className="modal-empty">
+                  <p>Bạn chưa có playlist nào</p>
+                  <button 
+                    className="btn-create-playlist"
+                    onClick={handleCreateNewPlaylist}
+                  >
+                    + Tạo playlist mới
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="playlist-list">
+                    {userPlaylists.map((playlist) => (
+                      <div 
+                        key={playlist.id} 
+                        className="playlist-item"
+                        onClick={() => handleSelectPlaylist(playlist)}
+                      >
+                        <div className="playlist-item-info">
+                          <p className="playlist-item-name">{playlist.name}</p>
+                        </div>
+                        {selectedPlaylist?.id === playlist.id && (
+                          <span className="playlist-item-selected">✓</span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  <button 
+                    className="btn-create-playlist"
+                    onClick={handleCreateNewPlaylist}
+                  >
+                    + Tạo playlist mới
+                  </button>
+                </>
+              )}
+            </div>
+
+            {userPlaylists.length > 0 && selectedPlaylist && (
+              <div className="modal-footer">
+                <button 
+                  className="btn-cancel"
+                  onClick={() => setShowPlaylistModal(false)}
+                >
+                  Hủy
+                </button>
+                <button 
+                  className="btn-confirm"
+                  onClick={() => handleSelectPlaylist(selectedPlaylist)}
+                >
+                  Thêm
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 

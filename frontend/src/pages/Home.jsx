@@ -10,7 +10,59 @@ import {
 import useAuthStore from '../store/authStore';
 import usePlayerStore from '../store/usePlayerStore';
 import MediaCard from '../components/MediaCard';
+import SongTable from '../components/SongTable';
 import '../assets/css/home.css';
+import '../assets/css/song-table.css';
+
+// ─────────────────────────────────────────────
+// MOCK DATA (Fallback khi không có backend)
+// ─────────────────────────────────────────────
+const MOCK_HOME_DATA = {
+  topSongs: [
+    { id: 1, title: 'Starboy', artists: [{ name: 'The Weeknd' }], cover_url: 'https://picsum.photos/300/300?random=1', access_tier: 'FREE' },
+    { id: 2, title: 'Blinding Lights', artists: [{ name: 'The Weeknd' }], cover_url: 'https://picsum.photos/300/300?random=2', access_tier: 'FREE' },
+    { id: 3, title: 'Anti-Hero', artists: [{ name: 'Taylor Swift' }], cover_url: 'https://picsum.photos/300/300?random=3', access_tier: 'FREE' },
+    { id: 4, title: 'Shape of You', artists: [{ name: 'Ed Sheeran' }], cover_url: 'https://picsum.photos/300/300?random=4', access_tier: 'FREE' },
+    { id: 5, title: 'As It Was', artists: [{ name: 'Harry Styles' }], cover_url: 'https://picsum.photos/300/300?random=5', access_tier: 'FREE' },
+    { id: 6, title: 'Flowers', artists: [{ name: 'Miley Cyrus' }], cover_url: 'https://picsum.photos/300/300?random=6', access_tier: 'FREE' },
+    { id: 7, title: 'Levitating', artists: [{ name: 'Dua Lipa' }], cover_url: 'https://picsum.photos/300/300?random=7', access_tier: 'FREE' },
+  ],
+  newReleases: [
+    { id: 21, title: 'Uptown Funk', artists: [{ name: 'Mark Ronson' }, { name: 'Bruno Mars' }], cover_url: 'https://picsum.photos/300/300?random=21', access_tier: 'FREE', release_date: '2024-01-15' },
+    { id: 22, title: 'One Dance', artists: [{ name: 'Drake' }], cover_url: 'https://picsum.photos/300/300?random=22', access_tier: 'FREE', release_date: '2024-01-10' },
+    { id: 23, title: 'Cruel Summer', artists: [{ name: 'Taylor Swift' }], cover_url: 'https://picsum.photos/300/300?random=23', access_tier: 'PREMIUM', release_date: '2024-01-05' },
+    { id: 24, title: 'Good 4 U', artists: [{ name: 'Olivia Rodrigo' }], cover_url: 'https://picsum.photos/300/300?random=24', access_tier: 'FREE', release_date: '2023-12-28' },
+    { id: 25, title: 'Heat Waves', artists: [{ name: 'Glass Animals' }], cover_url: 'https://picsum.photos/300/300?random=25', access_tier: 'FREE', release_date: '2023-12-20' },
+  ],
+  trendingSongs: [
+    { id: 41, title: 'Starboy', artists: [{ name: 'The Weeknd' }], cover_url: 'https://picsum.photos/300/300?random=41', rank: 1, reason: { playbackStarts: 1200 }, release_date: '2024-01-20' },
+    { id: 42, title: 'Blinding Lights', artists: [{ name: 'The Weeknd' }], cover_url: 'https://picsum.photos/300/300?random=42', rank: 2, reason: { playbackStarts: 1100 }, release_date: '2024-01-19' },
+    { id: 43, title: 'Anti-Hero', artists: [{ name: 'Taylor Swift' }], cover_url: 'https://picsum.photos/300/300?random=43', rank: 3, reason: { playbackStarts: 1050 }, release_date: '2024-01-18' },
+    { id: 44, title: 'Flowers', artists: [{ name: 'Miley Cyrus' }], cover_url: 'https://picsum.photos/300/300?random=44', rank: 4, reason: { playbackStarts: 950 }, release_date: '2024-01-17' },
+    { id: 45, title: 'Levitating', artists: [{ name: 'Dua Lipa' }], cover_url: 'https://picsum.photos/300/300?random=45', rank: 5, reason: { playbackStarts: 900 }, release_date: '2024-01-16' },
+    { id: 46, title: 'As It Was', artists: [{ name: 'Harry Styles' }], cover_url: 'https://picsum.photos/300/300?random=46', rank: 6, reason: { playbackStarts: 850 }, release_date: '2024-01-15' },
+  ],
+  videos: [
+    { id: 61, title: 'Blinding Lights (Official Video)', artists: [{ name: 'The Weeknd' }], cover_url: 'https://picsum.photos/300/300?random=61', media_type: 'VIDEO' },
+    { id: 62, title: 'Anti-Hero (Official Music Video)', artists: [{ name: 'Taylor Swift' }], cover_url: 'https://picsum.photos/300/300?random=62', media_type: 'VIDEO' },
+    { id: 63, title: 'Flowers (Official Video)', artists: [{ name: 'Miley Cyrus' }], cover_url: 'https://picsum.photos/300/300?random=63', media_type: 'VIDEO' },
+  ],
+  artists: [
+    { id: 101, name: 'The Weeknd', cover_url: 'https://picsum.photos/150/150?random=101' },
+    { id: 102, name: 'Taylor Swift', cover_url: 'https://picsum.photos/150/150?random=102' },
+    { id: 103, name: 'Ed Sheeran', cover_url: 'https://picsum.photos/150/150?random=103' },
+    { id: 104, name: 'Dua Lipa', cover_url: 'https://picsum.photos/150/150?random=104' },
+    { id: 105, name: 'Harry Styles', cover_url: 'https://picsum.photos/150/150?random=105' },
+    { id: 106, name: 'Miley Cyrus', cover_url: 'https://picsum.photos/150/150?random=106' },
+  ],
+  albums: [
+    { id: 201, album_id: 201, album_title: 'Starboy', artists: [{ name: 'The Weeknd' }], cover_url: 'https://picsum.photos/300/300?random=201' },
+    { id: 202, album_id: 202, album_title: 'Reputation', artists: [{ name: 'Taylor Swift' }], cover_url: 'https://picsum.photos/300/300?random=202' },
+    { id: 203, album_id: 203, album_title: 'After Hours', artists: [{ name: 'The Weeknd' }], cover_url: 'https://picsum.photos/300/300?random=203' },
+    { id: 204, album_id: 204, album_title: 'Lover', artists: [{ name: 'Taylor Swift' }], cover_url: 'https://picsum.photos/300/300?random=204' },
+    { id: 205, album_id: 205, album_title: '÷', artists: [{ name: 'Ed Sheeran' }], cover_url: 'https://picsum.photos/300/300?random=205' },
+  ]
+};
 
 const EMPTY_HOME_DATA = {
   topSongs: [],
@@ -46,9 +98,10 @@ function mapSong(item, index) {
     title: item.title,
     artist: artistLabel(item),
     image: coverUrl(item, item.id || index + 1),
+    cover: coverUrl(item, item.id || index + 1), // Thêm 'cover' cho SongTable
     isPremium: item.isPremium || item.access_tier === 'PREMIUM',
     type: item.media_type || item.type || 'AUDIO',
-    duration: item.duration || (item.duration_seconds ? `${Math.floor(item.duration_seconds / 60)}:${String(item.duration_seconds % 60).padStart(2, '0')}` : '—'),
+    duration: item.duration || (item.duration_seconds ? Math.floor(item.duration_seconds) : 180), // Format duration as seconds
     to: `/media/${item.id}`,
     rawItem: item // Giữ lại object gốc phục vụ cho Player Store
   };
@@ -157,23 +210,19 @@ function MusicGrid({ title, songs, showViewAll = true }) {
   );
 }
 
+// ─────────────────────────────────────────────
+// TRENDING SECTION - SỬ DỤNG SONGTABLE
+// ─────────────────────────────────────────────
 function TrendingSection({ trendingRef, songs }) {
   if (!songs.length) return null;
 
   const navigate = useNavigate();
   const user = useAuthStore((state) => state.user);
-  const { currentSong, isPlaying, playSong, setPlaying } = usePlayerStore();
-  const [favMap, setFavMap] = useState({});
+  const { currentSong, isPlaying } = usePlayerStore();
 
-  const toggleFav = (e, id) => {
-    e.stopPropagation();
-    setFavMap((prev) => ({ ...prev, [id]: !prev[id] }));
-  };
-
-  const handlePlay = (song) => {
-    const hasPremiumAccess = user?.isPremium || user?.role === 'ADMIN';
-    if (song.isPremium && !hasPremiumAccess) {
-      navigate('/plans');
+  const handleAddToPlaylist = (song) => {
+    if (!user) {
+      navigate('/login');
       return;
     }
     
@@ -192,65 +241,17 @@ function TrendingSection({ trendingRef, songs }) {
           Bài hát <span className="text-pink">Xu hướng</span>
         </h2>
       </div>
-      <div className="table-container">
-        <table className="trending-table ad-track-table">
-          <thead>
-            <tr>
-              <th className="ad-th-num">#</th>
-              <th className="ad-th-title">Tên bài</th>
-              <th>Nghệ sĩ</th>
-              <th className="ad-th-duration">Thời lượng</th>
-              <th className="ad-th-access">Truy cập</th>
-              <th className="ad-th-actions"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {songs.map((song, idx) => {
-              const isCurrentTrack = currentSong?.id === song.id;
-              return (
-                <tr key={song.id} className={`ad-track-row ${isCurrentTrack ? 'ad-track-row--playing' : ''}`}>
-                  <td className="ad-track-num">{idx + 1}</td>
-                  <td className="ad-track-title-cell">
-                    <div className="trending-image-wrapper">
-                      <img src={song.image} alt={song.title} className="trending-artist-img" />
-                      <button className="trending-play-hover-btn" type="button" onClick={() => handlePlay(song)}>
-                        <img 
-                          src={isCurrentTrack && isPlaying ? '/Pause.svg' : '/Play.svg'} 
-                          alt={isCurrentTrack && isPlaying ? "Pause" : "Play"} 
-                        />
-                      </button>
-                    </div>
-                    <span className="trending-song-title-text ad-track-title">
-                      <Link to={song.to}>{song.title}</Link>
-                    </span>
-                  </td>
-                  <td>{song.artist}</td>
-                  <td className="ad-track-duration">{song.duration || '—'}</td>
-                  <td className="ad-track-access">
-                    <span className={`ad-badge ad-badge--${song.isPremium ? 'premium' : 'free'}`}>
-                      {song.isPremium ? 'Premium' : 'Free'}
-                    </span>
-                  </td>
-                  <td className="ad-track-actions">
-                    <button
-                      type="button"
-                      onClick={(e) => toggleFav(e, song.id)}
-                      style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '4px', display: 'flex', alignItems: 'center' }}
-                      title={favMap[song.id] ? 'Bỏ yêu thích' : 'Yêu thích'}
-                    >
-                      <img
-                        src={favMap[song.id] ? '/hearted.svg' : '/heart.svg'}
-                        alt="Favorite"
-                        style={{ width: '16px', height: '16px' }}
-                      />
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+
+      <SongTable
+        songs={songs}
+        currentTrackId={currentSong?.id}
+        isPlaying={isPlaying}
+        onAddPlaylist={handleAddToPlaylist}
+        onViewDetail={handleViewDetail}
+        tableClassName="st"
+        showArtistColumn={true}
+      />
+
       <div className="view-all-container">
         <Link className="btn-view-all" to="/media">Xem tất cả</Link>
       </div>
@@ -306,7 +307,7 @@ function VideosSection({ videos }) {
         ))}
       </div>
       <div className="view-all-container">
-        <Link className="btn-view-all" to="/media">Xem tất cả</Link>
+        <Link className="btn-view-all" to="/search">Xem tất cả</Link>
       </div>
     </section>
   );
@@ -366,10 +367,13 @@ function Home() {
   const [homeData, setHomeData] = useState(EMPTY_HOME_DATA);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [useMockData, setUseMockData] = useState(false);
 
   const loadHomeData = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setUseMockData(false);
+    
     try {
       const [popularResult, trendingResult, releasesResult, videoResult, recommendationsResult] = await Promise.allSettled([
         listPopularMedia({ limit: 7, mediaType: 'AUDIO' }),
@@ -400,11 +404,20 @@ function Home() {
         .filter((result) => result.status === 'rejected');
 
       if (failedCriticalRequests.length === 4) {
-        throw failedCriticalRequests[0].reason;
+        throw new Error('Không thể kết nối đến máy chủ');
       }
     } catch (requestError) {
-      setError(requestError);
-      setHomeData(EMPTY_HOME_DATA);
+      setError(requestError.message || 'Network Error');
+      // Fallback: Sử dụng mock data
+      setHomeData({
+        topSongs: MOCK_HOME_DATA.topSongs.map(mapSong),
+        newReleases: MOCK_HOME_DATA.newReleases.map(mapSong),
+        trendingSongs: MOCK_HOME_DATA.trendingSongs.map(mapTrendingSong),
+        artists: MOCK_HOME_DATA.artists,
+        videos: MOCK_HOME_DATA.videos.map(mapSong),
+        albums: MOCK_HOME_DATA.albums
+      });
+      setUseMockData(true);
     } finally {
       setLoading(false);
     }
@@ -433,23 +446,28 @@ function Home() {
         </div>
       )}
       
-      {!loading && error && (
+      {!loading && error && !useMockData && (
         <div className="empty-state">
           <h2>Không thể kết nối đến máy chủ</h2>
-          <p>{error.message || 'Vui lòng kiểm tra lại kết nối đến Backend API Gateway.'}</p>
+          <p>{error || 'Vui lòng kiểm tra lại kết nối đến Backend API Gateway.'}</p>
           <button className="btn-view-all" type="button" onClick={loadHomeData}>Thử lại</button>
         </div>
       )}
  
-      {!loading && !error && !hasContent && (
+      {!loading && !hasContent && !useMockData && (
         <div className="empty-state">
           <h2>Mục này hiện tại chưa có nội dung công khai</h2>
           <p>Tạo các bản ghi media public từ trang Admin để cập nhật trang chủ.</p>
         </div>
       )}
 
-      {!loading && !error && hasContent && (
+      {!loading && hasContent && (
         <>
+          {useMockData && (
+            <div className="empty-state" style={{ background: 'rgba(255, 193, 7, 0.1)', border: '1px solid #ffc107', color: '#ffc107' }}>
+              <p>⚠️ Đang hiển thị dữ liệu mẫu (Mock Data) - Backend không khả dụng. <button className="btn-view-all" onClick={loadHomeData}>Thử lại</button></p>
+            </div>
+          )}
           <MusicGrid title="Gợi Ý Cho Bạn" songs={homeData.topSongs} />
           <MusicGrid title="Bài Hát Mới Nhất" songs={homeData.newReleases} />
           <TrendingSection trendingRef={trendingSectionRef} songs={homeData.trendingSongs} />
