@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { normalizeMediaItem } from '../services/catalogApi';
 
 function sameSong(a, b) {
   return String(a?.id) === String(b?.id);
@@ -6,7 +7,7 @@ function sameSong(a, b) {
 
 function normalizeQueue(song, queue = []) {
   const candidates = Array.isArray(queue) && queue.length ? queue : [song];
-  return candidates.filter((item) => item?.id);
+  return candidates.filter((item) => item?.id).map(normalizeMediaItem);
 }
 
 function pickRandomIndex(length, currentIndex) {
@@ -25,16 +26,21 @@ const usePlayerStore = create((set, get) => ({
   currentIndex: -1,
   repeatMode: 'off',
   shuffle: false,
+  playbackTime: 0,
+  playbackDuration: 0,
 
   playSong(song, queue) {
     if (!song?.id) return;
-    const nextQueue = normalizeQueue(song, queue);
-    const nextIndex = Math.max(0, nextQueue.findIndex((item) => sameSong(item, song)));
+    const normalizedSong = normalizeMediaItem(song);
+    const nextQueue = normalizeQueue(normalizedSong, queue);
+    const nextIndex = Math.max(0, nextQueue.findIndex((item) => sameSong(item, normalizedSong)));
     set({
-      currentSong: song,
+      currentSong: normalizedSong,
       queue: nextQueue,
       currentIndex: nextIndex,
-      isPlaying: true
+      isPlaying: true,
+      playbackTime: 0,
+      playbackDuration: Number(normalizedSong.duration_seconds || normalizedSong.duration || 0) || 0
     });
   },
 
@@ -43,15 +49,24 @@ const usePlayerStore = create((set, get) => ({
     if (!nextQueue.length) return;
     const safeIndex = Math.min(Math.max(startIndex, 0), nextQueue.length - 1);
     set({
-      currentSong: nextQueue[safeIndex],
+      currentSong: normalizeMediaItem(nextQueue[safeIndex]),
       queue: nextQueue,
       currentIndex: safeIndex,
-      isPlaying: true
+      isPlaying: true,
+      playbackTime: 0,
+      playbackDuration: Number(nextQueue[safeIndex].duration_seconds || nextQueue[safeIndex].duration || 0) || 0
     });
   },
 
   setPlaying(isPlaying) {
     set({ isPlaying });
+  },
+
+  setPlaybackPosition(playbackTime, playbackDuration) {
+    set({
+      playbackTime: Number.isFinite(playbackTime) ? playbackTime : 0,
+      playbackDuration: Number.isFinite(playbackDuration) ? playbackDuration : 0
+    });
   },
 
   toggleShuffle() {
@@ -97,7 +112,9 @@ const usePlayerStore = create((set, get) => ({
     set({
       currentSong: queue[nextIndex],
       currentIndex: nextIndex,
-      isPlaying: true
+      isPlaying: true,
+      playbackTime: 0,
+      playbackDuration: Number(queue[nextIndex]?.duration_seconds || queue[nextIndex]?.duration || 0) || 0
     });
   },
 
@@ -108,7 +125,9 @@ const usePlayerStore = create((set, get) => ({
     set({
       currentSong: queue[prevIndex],
       currentIndex: prevIndex,
-      isPlaying: true
+      isPlaying: true,
+      playbackTime: 0,
+      playbackDuration: Number(queue[prevIndex]?.duration_seconds || queue[prevIndex]?.duration || 0) || 0
     });
   },
 
@@ -119,7 +138,9 @@ const usePlayerStore = create((set, get) => ({
       queue: [],
       currentIndex: -1,
       repeatMode: 'off',
-      shuffle: false
+      shuffle: false,
+      playbackTime: 0,
+      playbackDuration: 0
     });
   }
 }));

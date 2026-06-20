@@ -7,7 +7,6 @@ import {
   favoriteMedia,
   unfavoriteMedia
 } from '../services/userLibraryApi';
-import { getMediaTimedLyrics } from '../services/mediaApi';
 import '../assets/css/MusicPlayer.css';
 
 function formatTime(seconds) {
@@ -29,6 +28,7 @@ function MusicPlayer() {
     queue,
     repeatMode,
     setPlaying,
+    setPlaybackPosition,
     shuffle,
     toggleRepeatMode,
     toggleShuffle
@@ -41,8 +41,6 @@ function MusicPlayer() {
   const [prevVolume, setPrevVolume] = useState(70);
   const [isMuted, setIsMuted] = useState(false);
   const [isHearted, setIsHearted] = useState(false);
-  const [lyricsLines, setLyricsLines] = useState([]);
-  const [lyricsError, setLyricsError] = useState(null);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -51,32 +49,12 @@ function MusicPlayer() {
     const fallbackDuration = Number(currentSong.duration_seconds || currentSong.duration || 0);
     setCurrentTime(0);
     setDuration(Number.isFinite(fallbackDuration) ? fallbackDuration : 0);
+    setPlaybackPosition(0, Number.isFinite(fallbackDuration) ? fallbackDuration : 0);
     audio.src = currentSong.src;
     audio.volume = volume / 100;
     audio.load();
     if (isPlaying) audio.play().catch(() => setPlaying(false));
   }, [currentSong?.src]);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLyricsLines([]);
-    setLyricsError(null);
-    if (!currentSong?.id) return undefined;
-
-    getMediaTimedLyrics(currentSong.id)
-      .then((lyrics) => {
-        if (cancelled) return;
-        setLyricsLines(Array.isArray(lyrics?.lines) ? lyrics.lines : []);
-      })
-      .catch((error) => {
-        if (cancelled) return;
-        setLyricsError(error?.code || error?.message || 'NO_LYRICS');
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [currentSong?.id]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -94,20 +72,19 @@ function MusicPlayer() {
   const hasPrevious = queue.length > 1 && currentIndex > 0;
   const progressPercent = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
   const songImage = currentSong.image || currentSong.cover || '/album.svg';
-  const currentMs = currentTime * 1000;
-  const activeLyricIndex = lyricsLines.findIndex((line) => (
-    currentMs >= Number(line.startMs || 0)
-    && currentMs < Number(line.endMs || line.startMs || 0)
-  ));
-  const activeLyric = activeLyricIndex >= 0 ? lyricsLines[activeLyricIndex] : null;
 
   function syncDuration() {
     const nextDuration = audioRef.current?.duration;
-    if (Number.isFinite(nextDuration) && nextDuration > 0) setDuration(nextDuration);
+    if (Number.isFinite(nextDuration) && nextDuration > 0) {
+      setDuration(nextDuration);
+      setPlaybackPosition(audioRef.current?.currentTime || 0, nextDuration);
+    }
   }
 
   function handleTimeUpdate() {
-    setCurrentTime(audioRef.current?.currentTime || 0);
+    const nextTime = audioRef.current?.currentTime || 0;
+    setCurrentTime(nextTime);
+    setPlaybackPosition(nextTime, duration);
   }
 
   function handleEnded() {
@@ -125,6 +102,7 @@ function MusicPlayer() {
     const nextTime = Number(event.target.value);
     if (audioRef.current) audioRef.current.currentTime = nextTime;
     setCurrentTime(nextTime);
+    setPlaybackPosition(nextTime, duration);
   }
 
   function handleVolumeChange(event) {
@@ -245,9 +223,6 @@ function MusicPlayer() {
             />
           </div>
           <span className="time-text">{formatTime(duration)}</span>
-        </div>
-        <div className="player-lyrics-line" title={lyricsError || undefined}>
-          {activeLyric?.text || (lyricsLines.length ? '...' : 'No synced lyrics')}
         </div>
       </div>
 

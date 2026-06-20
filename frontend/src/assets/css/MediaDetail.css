@@ -251,6 +251,7 @@
 
 .lyrics-box {
   flex: 1;
+  min-height: 290px;
   padding: 40px 20px;
   border: 1px dashed rgba(238, 16, 176, 0.4);
   border-radius: 8px;
@@ -261,6 +262,118 @@
   align-items: center;
   gap: 12px;
   background: rgba(238, 16, 176, 0.03);
+}
+
+.lyrics-box--synced {
+  min-height: 420px;
+  padding: 0;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0;
+  overflow: hidden;
+  text-align: left;
+  border-style: solid;
+  background:
+    radial-gradient(circle at 20% 0%, rgba(238, 16, 176, 0.18), transparent 34%),
+    linear-gradient(180deg, rgba(238, 16, 176, 0.08), rgba(10, 10, 14, 0.92));
+}
+
+.lyrics-toolbar {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 22px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.lyrics-toolbar p {
+  margin: 4px 0 0;
+  color: rgba(255, 255, 255, 0.58);
+  font-size: 13px;
+}
+
+.lyrics-mode {
+  color: #ee10b0;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.sub-pill {
+  align-self: flex-start;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(14, 158, 239, 0.16);
+  color: #8fd7ff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.lyrics-scroll {
+  height: 360px;
+  overflow-y: auto;
+  padding: 28px 22px 110px;
+  scroll-behavior: smooth;
+}
+
+.lyrics-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+
+.lyrics-scroll::-webkit-scrollbar-thumb {
+  background: rgba(238, 16, 176, 0.35);
+  border-radius: 999px;
+}
+
+.lyric-line {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: 18px;
+  align-items: baseline;
+  padding: 11px 12px;
+  margin-bottom: 6px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.42);
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.18s ease, background 0.18s ease, transform 0.18s ease;
+}
+
+.lyric-line:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.lyric-line.past {
+  color: rgba(255, 255, 255, 0.28);
+}
+
+.lyric-line.active {
+  background: rgba(238, 16, 176, 0.16);
+  color: #ffffff;
+  transform: translateX(4px);
+}
+
+.lyric-time {
+  color: rgba(255, 255, 255, 0.38);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.lyric-line.active .lyric-time {
+  color: #ee10b0;
+}
+
+.lyric-text {
+  font-size: clamp(20px, 2vw, 28px);
+  font-weight: 800;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .lyrics-icon {

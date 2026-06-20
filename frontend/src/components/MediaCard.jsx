@@ -3,6 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import useAuthStore from '../store/authStore';
 import usePlayerStore from '../store/usePlayerStore';
 import { resolveApiUrl } from '../services/apiClient';
+import { normalizeMediaItem } from '../services/catalogApi';
 import {
   addMediaToDefaultPlaylist,
   favoriteMedia,
@@ -19,7 +20,8 @@ const MediaCard = ({ media, onPlayOverride, queue = [] }) => {
   if (!media) return null;
 
   // Đồng bộ hóa: Dùng song song dữ liệu cũ của bạn hoặc mapping từ object 'item' của backend
-  const item = media; 
+  const item = normalizeMediaItem(media);
+  const normalizedQueue = (queue.length ? queue : [media]).map(normalizeMediaItem);
   const [isFav, setIsFav] = useState(item.isFavorite || false);
   const isCurrentMedia = currentSong?.id === item.id;
 
@@ -48,7 +50,7 @@ const MediaCard = ({ media, onPlayOverride, queue = [] }) => {
     if (isCurrentMedia) {
       setPlaying(!isPlaying);
     } else {
-      playSong(item, queue.length ? queue : [item]);
+      playSong(item, normalizedQueue);
     }
   };
 
@@ -88,9 +90,7 @@ const MediaCard = ({ media, onPlayOverride, queue = [] }) => {
   };
 
   // Ưu tiên url từ API backend trả về qua hàm xử lý hình ảnh
-  const coverImage = item.cover_url 
-    ? resolveApiUrl(item.cover_url) 
-    : (item.image || '/album.svg');
+  const coverImage = item.cover || item.image || resolveApiUrl(item.cover_url) || '/album.svg';
 
   // Xác định text hiển thị cho Access Tier (Premium / Free)
   const isPremiumTier = item.isPremium || item.access_tier === 'PREMIUM';
@@ -101,7 +101,7 @@ const MediaCard = ({ media, onPlayOverride, queue = [] }) => {
       onClick={handleViewDetails}
     >
       <div className="media-card-image-wrapper">
-        {item.cover_url || item.image ? (
+        {coverImage ? (
           <img
             src={coverImage}
             alt={item.title || 'No title'}

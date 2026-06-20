@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import useAuthStore from '../store/authStore';
 import { getCurrentUserEntitlements } from '../services/paymentApi';
+import { cacheBustedApiUrl } from '../services/apiClient';
 import { performLogout } from '../utils/logout';
 
 const DEFAULT_USER_IMAGE = '/default_user_image.svg';
@@ -12,6 +13,9 @@ function Header() {
   const user = useAuthStore((state) => state.user);
   const setUser = useAuthStore((state) => state.setUser);
   const isAdmin = user?.role === 'ADMIN' || user?.roles?.includes('ADMIN');
+  const avatarSrc = user?.hasAvatar
+    ? cacheBustedApiUrl(user.avatarUrl || '/api/auth/profile/avatar', user.updatedAt || Date.now())
+    : DEFAULT_USER_IMAGE;
   const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
@@ -66,7 +70,7 @@ function Header() {
           <div className="user-card-container">
             <div className="user-card-body">
               <img
-                src={DEFAULT_USER_IMAGE}
+                src={avatarSrc}
                 alt="User avatar"
                 className="user-card-avatar"
                 onError={(event) => {

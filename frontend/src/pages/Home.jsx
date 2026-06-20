@@ -8,6 +8,7 @@ import {
   listTrendingMedia
 } from '../services/mediaApi';
 import { getFavoriteIds } from '../services/userLibraryApi';
+import { listPublicArtists, normalizeArtist, normalizeMediaItem } from '../services/catalogApi';
 import useAuthStore from '../store/authStore';
 import usePlayerStore from '../store/usePlayerStore';
 import MediaCard from '../components/MediaCard';
@@ -93,18 +94,15 @@ function formattedDate(value) {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString('vi-VN');
 }
 
-function mapSong(item, index) {
+function mapSong(item) {
+  const normalized = normalizeMediaItem(item);
   return {
-    id: item.id,
-    title: item.title,
-    artist: artistLabel(item),
-    image: coverUrl(item, item.id || index + 1),
-    cover: coverUrl(item, item.id || index + 1), // Thêm 'cover' cho SongTable
-    isPremium: item.isPremium || item.access_tier === 'PREMIUM',
-    type: item.media_type || item.type || 'AUDIO',
-    duration: item.duration || (item.duration_seconds ? Math.floor(item.duration_seconds) : 180), // Format duration as seconds
-    to: `/media/${item.id}`,
-    rawItem: item // Giữ lại object gốc phục vụ cho Player Store
+    ...normalized,
+    image: normalized.image,
+    cover: normalized.cover,
+    duration: normalized.duration || 180,
+    to: `/media/${normalized.id}`,
+    rawItem: normalized
   };
 }
 
@@ -219,7 +217,7 @@ function TrendingSection({ trendingRef, songs, favoritedIds = [] }) {
 
   const navigate = useNavigate();
   const user = useAuthStore((state) => state.user);
-  const { currentSong, isPlaying } = usePlayerStore();
+  const { currentSong, isPlaying, playSong, setPlaying } = usePlayerStore();
 
   const handleViewDetail = (song) => {
     const targetItem = song.rawItem || song;
@@ -280,7 +278,12 @@ function ArtistsSection({ artists }) {
       <div className="artists-grid">
         {artists.map((artist) => (
           <div key={artist.id} className="artist-card" onClick={() => navigate(`/artists/${artist.id}`)} style={{ cursor: 'pointer' }}>
-            <img src={artist.image} alt={artist.name} className="artist-avatar" />
+            <img
+              src={artist.avatarUrl || artist.image || '/default_user_image.svg'}
+              alt={artist.name}
+              className="artist-avatar"
+              onError={(event) => { event.currentTarget.src = '/default_user_image.svg'; }}
+            />
             <h3 className="artist-name">{artist.name}</h3>
           </div>
         ))}
@@ -391,12 +394,13 @@ function Home() {
     setUseMockData(false);
     
     try {
-      const [popularResult, trendingResult, releasesResult, videoResult, recommendationsResult] = await Promise.allSettled([
+      const [popularResult, trendingResult, releasesResult, videoResult, recommendationsResult, artistsResult] = await Promise.allSettled([
         listPopularMedia({ limit: 7, mediaType: 'AUDIO' }),
         listTrendingMedia({ limit: 6, mediaType: 'AUDIO', window: '7d' }),
         listMedia({ limit: 5, type: 'AUDIO' }),
         listMedia({ limit: 3, type: 'VIDEO' }),
-        user ? listRecommendations({ limit: 5 }) : Promise.resolve({ items: [] })
+        user ? listRecommendations({ limit: 5 }) : Promise.resolve({ items: [] }),
+        listPublicArtists({ limit: 6 })
       ]);
 
       const popularItems = popularResult.status === 'fulfilled' ? popularResult.value.items || [] : [];
@@ -404,6 +408,7 @@ function Home() {
       const releaseItems = releasesResult.status === 'fulfilled' ? releasesResult.value.items || [] : [];
       const videoItems = videoResult.status === 'fulfilled' ? videoResult.value.items || [] : [];
       const recommendationItems = recommendationsResult.status === 'fulfilled' ? recommendationsResult.value.items || [] : [];
+      const artistItems = artistsResult.status === 'fulfilled' ? artistsResult.value.items || [] : [];
       
       const catalogItems = [...popularItems, ...trendingItems, ...releaseItems, ...videoItems, ...recommendationItems];
 
@@ -411,7 +416,7 @@ function Home() {
         topSongs: (recommendationItems.length ? recommendationItems : popularItems).map(mapSong),
         newReleases: releaseItems.map(mapSong),
         trendingSongs: trendingItems.map(mapTrendingSong),
-        artists: uniqueArtists(catalogItems),
+        artists: artistItems.map(normalizeArtist),
         videos: videoItems.map(mapSong),
         albums: uniqueAlbums(catalogItems)
       });

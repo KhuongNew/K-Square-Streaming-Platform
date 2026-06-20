@@ -1,21 +1,29 @@
-import apiClient, { resolveApiUrl } from './apiClient';
+import apiClient, { cacheBustedApiUrl, resolveApiUrl } from './apiClient';
 
 const dataOf = (response) => response.data.data;
 
 export function mediaCover(item, fallbackSeed = 'media') {
-  return resolveApiUrl(
+  const version = item.coverUpdatedAt
+    || item.cover_updated_at
+    || item.updatedAt
+    || item.updated_at
+    || fallbackSeed;
+
+  return cacheBustedApiUrl(
     item.cover_url
       || item.coverUrl
       || item.thumbnail_url
       || item.thumbnailUrl
       || item.image_url
       || item.imageUrl
-      || item.image
+      || item.image,
+    version
   ) || '/album.svg';
 }
 
 export function artistName(item) {
   if (item.artist_names) return item.artist_names;
+  if (item.artistNames) return item.artistNames;
   if (Array.isArray(item.artists) && item.artists.length) {
     return item.artists
       .map((artist) => (typeof artist === 'string' ? artist : artist.name))
@@ -76,12 +84,13 @@ export function normalizeAlbum(item) {
 export function normalizeArtist(item) {
   const avatar = item.avatarUrl || item.avatar_url || item.image_url || item.imageUrl || item.image;
   const cover = item.coverUrl || item.cover_url || item.coverImageUrl || item.cover_image_url;
+  const version = item.updatedAt || item.updated_at || item.id;
   return {
     ...item,
     id: item.id,
     name: item.name,
-    avatarUrl: resolveApiUrl(avatar) || '/default_user_image.svg',
-    coverUrl: resolveApiUrl(cover) || '/home.jpg',
+    avatarUrl: cacheBustedApiUrl(avatar, version) || '/default_user_image.svg',
+    coverUrl: cacheBustedApiUrl(cover, version) || '/home.jpg',
     bio: item.bio || item.biography || '',
     mediaCount: item.mediaCount || item.media_count || 0,
     albumCount: item.albumCount || item.album_count || 0

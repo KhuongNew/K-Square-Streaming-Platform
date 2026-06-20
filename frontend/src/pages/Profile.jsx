@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import useAuthStore from '../store/authStore';
-import apiClient, { resolveApiUrl } from '../services/apiClient';
+import apiClient, { cacheBustedApiUrl } from '../services/apiClient';
+import { getCurrentUserSubscription } from '../services/paymentApi';
+import { formatDate } from '../utils/formatters';
 import '../assets/css/profile.css';
 
 const DEFAULT_AVATAR = '/default_user_image.svg';
@@ -10,11 +12,13 @@ const DEFAULT_AVATAR = '/default_user_image.svg';
 function Profile() {
   const navigate = useNavigate();
   const accessToken = useAuthStore((state) => state.accessToken);
+  const authUser = useAuthStore((state) => state.user);
   const setUser = useAuthStore((state) => state.setUser);
   const [profile, setProfile] = useState(null);
   const [form, setForm] = useState({ displayName: '', bio: '' });
   const [isEditing, setIsEditing] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState(DEFAULT_AVATAR);
+  const [subscription, setSubscription] = useState(null);
   const [selectedFile, setSelectedFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -32,13 +36,32 @@ function Profile() {
     try {
       const response = await apiClient.get('/api/auth/profile');
       const nextProfile = response.data.data.profile;
-      setProfile(nextProfile);
-      setUser(nextProfile);
+      let nextSubscription = null;
+      try {
+        nextSubscription = await getCurrentUserSubscription();
+      } catch {
+        nextSubscription = null;
+      }
+      const isPremium = Boolean(
+        nextSubscription
+        && nextSubscription.status === 'ACTIVE'
+        && String(nextSubscription.plan_code || '').toUpperCase().startsWith('PREMIUM')
+      );
+      const mergedProfile = {
+        ...nextProfile,
+        isPremium,
+        roles: isPremium && !nextProfile.roles?.includes('PREMIUM')
+          ? [...(nextProfile.roles || []), 'PREMIUM']
+          : nextProfile.roles
+      };
+      setProfile(mergedProfile);
+      setSubscription(nextSubscription);
+      setUser({ ...authUser, ...mergedProfile });
       setForm({
         displayName: nextProfile.displayName || '',
         bio: nextProfile.bio || ''
       });
-      setAvatarUrl(nextProfile.hasAvatar ? resolveApiUrl('/api/auth/profile/avatar') : DEFAULT_AVATAR);
+      setAvatarUrl(nextProfile.hasAvatar ? cacheBustedApiUrl('/api/auth/profile/avatar', nextProfile.updatedAt || Date.now()) : DEFAULT_AVATAR);
     } catch (requestError) {
       setError(requestError.message || 'Could not load profile.');
     } finally {
@@ -80,8 +103,9 @@ function Profile() {
         bio: form.bio.trim() || null
       });
       const nextProfile = response.data.data.profile;
-      setProfile(nextProfile);
-      setUser(nextProfile);
+      const mergedProfile = { ...profile, ...nextProfile };
+      setProfile(mergedProfile);
+      setUser({ ...authUser, ...mergedProfile });
       setIsEditing(false);
     } catch (requestError) {
       setError(requestError.message || 'Could not update profile.');
@@ -99,9 +123,10 @@ function Profile() {
       formData.append('avatar', selectedFile);
       const response = await apiClient.post('/api/auth/profile/avatar', formData);
       const nextProfile = response.data.data.profile;
-      setProfile(nextProfile);
-      setUser(nextProfile);
-      setAvatarUrl(resolveApiUrl('/api/auth/profile/avatar'));
+      const mergedProfile = { ...profile, ...nextProfile, hasAvatar: true };
+      setProfile(mergedProfile);
+      setUser({ ...authUser, ...mergedProfile });
+      setAvatarUrl(cacheBustedApiUrl('/api/auth/profile/avatar', Date.now()));
       setSelectedFile(null);
       if (previewUrl) URL.revokeObjectURL(previewUrl);
       setPreviewUrl(null);
@@ -118,8 +143,9 @@ function Profile() {
     try {
       const response = await apiClient.delete('/api/auth/profile/avatar');
       const nextProfile = response.data.data.profile;
-      setProfile(nextProfile);
-      setUser(nextProfile);
+      const mergedProfile = { ...profile, ...nextProfile, hasAvatar: false };
+      setProfile(mergedProfile);
+      setUser({ ...authUser, ...mergedProfile });
       setAvatarUrl(DEFAULT_AVATAR);
       setSelectedFile(null);
       if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -137,6 +163,11 @@ function Profile() {
   const isAdmin = profile.role === 'ADMIN' || profile.roles?.includes('ADMIN');
   const roleTitle = isAdmin ? 'Admin' : profile.isPremium ? 'Premium' : 'Free Plan';
   const roleClass = isAdmin ? 'admin' : profile.isPremium ? 'premium' : 'free';
+  const displayName = profile.displayName || profile.email?.split('@')[0] || 'User';
+  const planName = isAdmin
+    ? 'Admin Access'
+    : subscription?.plan_name || (profile.isPremium ? 'Premium Plan' : 'Free Plan');
+  const planCode = isAdmin ? 'ADMIN' : subscription?.plan_code || (profile.isPremium ? 'PREMIUM' : 'FREE');
 
   return (
     <div className="profile-container">
@@ -182,8 +213,13 @@ function Profile() {
 
           {!isEditing ? (
             <>
-              <h2 className="profile-name">{profile.displayName || profile.email}</h2>
+              <h2 className="profile-name">{displayName}</h2>
               <p className="profile-bio">{profile.bio || 'No bio yet.'}</p>
+              <div className="profile-stats-meta">
+                <span className="stat-item">ID <strong>{profile.id}</strong></span>
+                <span className="stat-item">Joined <strong>{formatDate(profile.createdAt)}</strong></span>
+                <span className="stat-item">Updated <strong>{formatDate(profile.updatedAt)}</strong></span>
+              </div>
               <button className="btn-edit-toggle" onClick={() => setIsEditing(true)}>Edit profile</button>
             </>
           ) : (
@@ -222,16 +258,44 @@ function Profile() {
           </div>
           <div className="plan-text-info">
             <p className="plan-label">Current Plan</p>
-            <h3 className={`plan-title ${roleClass}`}>{roleTitle}</h3>
-            <p className="plan-desc">{isAdmin ? 'System administration access' : 'Manage listening access and billing.'}</p>
+            <h3 className={`plan-title ${roleClass}`}>{planName}</h3>
+            <p className="plan-desc">
+              {isAdmin ? 'System administration access' : `${planCode} account status from payment service.`}
+            </p>
           </div>
         </div>
         <div className="plan-actions">
           <button className="btn-manage-plan" onClick={() => navigate(isAdmin ? '/admin/media' : '/plans')}>
             {isAdmin ? 'Dashboard' : 'Manage Plan'}
           </button>
+          {!isAdmin && (
+            <div className="renew-info">
+              <p className="renew-label">{subscription ? 'Current period ends' : 'Subscription'}</p>
+              <p className={`renew-date ${roleClass}`}>
+                {subscription ? formatDate(subscription.current_period_end) : 'No active paid plan'}
+              </p>
+            </div>
+          )}
         </div>
       </div>
+      <section className="profile-details-grid">
+        <div className="profile-detail-card">
+          <span>Email</span>
+          <strong>{profile.email}</strong>
+        </div>
+        <div className="profile-detail-card">
+          <span>Account role</span>
+          <strong>{roleTitle}</strong>
+        </div>
+        <div className="profile-detail-card">
+          <span>Avatar</span>
+          <strong>{profile.hasAvatar ? 'Uploaded' : 'Default'}</strong>
+        </div>
+        <div className="profile-detail-card">
+          <span>Billing source</span>
+          <strong>{subscription?.provider_reference || subscription?.source_order_id || 'Not available'}</strong>
+        </div>
+      </section>
     </div>
   );
 }

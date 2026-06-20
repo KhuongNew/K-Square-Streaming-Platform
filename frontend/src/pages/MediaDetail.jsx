@@ -1,10 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useMemo, useRef, useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import useAuthStore from '../store/authStore';
 import usePlayerStore from '../store/usePlayerStore';
 import ErrorState from '../components/ErrorState';
 import LoadingState from '../components/LoadingState';
-import { resolveApiUrl } from '../services/apiClient';
+import apiClient, { resolveApiUrl } from '../services/apiClient';
 import { normalizeMediaItem } from '../services/catalogApi';
 import {
   getMedia,
@@ -29,6 +29,32 @@ import '../assets/css/MediaDetail.css';
 // ⚙️ CẤU HÌNH: ĐẶT true ĐỂ DÙNG MOCK DATA (FRONTEND TEST)
 // ========================================================
 const USE_MOCK = false;
+
+function lyricText(line) {
+  return String(line?.text || line?.content || line?.lyric || '').trim();
+}
+
+function normalizeLyricLines(data) {
+  const source = data?.lines || data?.lyrics?.lines || data?.timedLyrics?.lines || [];
+  if (!Array.isArray(source)) return [];
+
+  return source
+    .map((line, index) => ({
+      index: line.index ?? index,
+      startMs: Number(line.startMs ?? line.start_ms ?? line.start ?? 0),
+      endMs: line.endMs ?? line.end_ms ?? line.end,
+      text: lyricText(line)
+    }))
+    .filter((line) => line.text)
+    .sort((a, b) => a.startMs - b.startMs);
+}
+
+function formatLyricTime(ms) {
+  const seconds = Math.max(0, Math.floor(Number(ms || 0) / 1000));
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  return `${minutes}:${rest < 10 ? '0' : ''}${rest}`;
+}
 
 // --- DỮ LIỆU MOCK ---
 const MOCK_MEDIA_DETAIL = {
@@ -55,7 +81,7 @@ const MediaDetail = () => {
 
   // ── Stores ──────────────────────────────────────────────
   const { user, accessToken } = useAuthStore();
-  const { currentSong, isPlaying, playSong, setPlaying } = usePlayerStore();
+  const { currentSong, isPlaying, playbackTime, playSong, setPlaying } = usePlayerStore();
 
   // ── States ──────────────────────────────────────────────
   const [media, setMedia]         = useState(null);
@@ -132,6 +158,20 @@ const MediaDetail = () => {
 
   const isThisTrackLoaded = currentSong !== null && Number(currentSong.id) === Number(media?.id);
   const isThisTrackPlaying = isThisTrackLoaded && isPlaying;
+  const lyricsLines = useMemo(() => normalizeLyricLines(lyricsMeta), [lyricsMeta]);
+  const activeLineRef = useRef(null);
+  const currentMs = isThisTrackLoaded ? playbackTime * 1000 : 0;
+  const activeLyricIndex = lyricsLines.findIndex((line, index) => {
+    const nextStart = lyricsLines[index + 1]?.startMs;
+    const endMs = Number(line.endMs ?? nextStart ?? line.startMs + 5000);
+    return currentMs >= line.startMs && currentMs < endMs;
+  });
+  const hasTimedLyrics = lyricsLines.length > 0;
+
+  useEffect(() => {
+    if (!activeLineRef.current) return;
+    activeLineRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [activeLyricIndex]);
 
   // ── Xử lý phát nhạc ─────────────────────────────────────
   const handlePlayback = async () => {
@@ -159,25 +199,14 @@ const MediaDetail = () => {
 
     if (!USE_MOCK) {
       try {
-        const res = await fetch(`/api/media/${mediaId}/playback`, {
-          headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
-        });
-
-        if (res.status === 401) { navigate('/login'); return; }
-        if (res.status === 403) { navigate('/plans'); return; }
-        if (res.status === 404) { setError({ status: 404, message: 'File không tồn tại.' }); return; }
-        if (res.status === 416) {
-          console.warn('[MediaDetail] 416 Range Not Satisfiable, player will fallback.');
-        } else if (!res.ok) {
-          setError({ status: res.status, message: 'Lỗi máy chủ, vui lòng thử lại.' });
-          return;
-        }
-
-        const json = await res.json();
-        const playbackData = json.data || json;
+        const response = await apiClient.get(`/api/media/${mediaId}/playback`);
+        const playbackData = response.data.data || response.data;
         playbackSrc = playbackData.url || playbackData.src || playbackData.streamUrl || null;
-      } catch {
-        setError({ status: 500, message: 'Không thể kết nối đến máy chủ.' });
+      } catch (requestError) {
+        if (requestError.status === 401) { navigate('/login'); return; }
+        if (requestError.status === 403) { navigate('/plans'); return; }
+        if (requestError.status === 404) { setError({ status: 404, message: 'File không tồn tại.' }); return; }
+        setError({ status: requestError.status || 500, message: 'Không thể kết nối đến máy chủ.' });
         return;
       }
     }
@@ -186,8 +215,8 @@ const MediaDetail = () => {
       id: media.id,
       title: media.title,
       artist: media.artist || media.artist_names || (media.artists?.map(a => a.name).join(', ')) || 'Unknown Artist',
-      image: resolveApiUrl(media.cover_url) || '/default-cover.svg',
-      cover: resolveApiUrl(media.cover_url) || '/default-cover.svg',
+      image: media.image || resolveApiUrl(media.cover_url) || '/album.svg',
+      cover: media.cover || media.image || resolveApiUrl(media.cover_url) || '/album.svg',
       src: resolveApiUrl(playbackSrc || media.stream_url || `/api/media/${mediaId}/stream`),
       isPremium: isPremiumItem,
     };
@@ -335,15 +364,47 @@ const MediaDetail = () => {
         {/* Cột phải — Lyrics */}
         <div className="lyrics-container">
           <h3>Lời bài hát <span className="text-pink">& Sub</span></h3>
-          <div className="lyrics-box">
-            <span className="lyrics-icon">🎵</span>
-            <p className="lyrics-status">
-              {lyricsMeta?.available ? 'Lyrics chưa khả dụng trong trình phát.' : 'Bài hát này hiện chưa có lời.'}
-            </p>
-            {subMeta?.available && (
-              <p className="sub-status">* Có hỗ trợ phụ đề kèm theo</p>
-            )}
-          </div>
+          {hasTimedLyrics ? (
+            <div className="lyrics-box lyrics-box--synced">
+              <div className="lyrics-toolbar">
+                <div>
+                  <span className="lyrics-mode">Synced lyrics</span>
+                  <p>{isThisTrackLoaded ? 'Đang đồng bộ theo bài đang phát' : 'Bấm phát nhạc để lyrics chạy theo thời gian'}</p>
+                </div>
+                {subMeta?.available && <span className="sub-pill">Sub available</span>}
+              </div>
+              <div className="lyrics-scroll" aria-label="Synced lyrics">
+                {lyricsLines.map((line, index) => {
+                  const isActive = index === activeLyricIndex;
+                  const isPast = index < activeLyricIndex;
+                  return (
+                    <button
+                      key={`${line.startMs}-${line.index}`}
+                      ref={isActive ? activeLineRef : null}
+                      type="button"
+                      className={`lyric-line ${isActive ? 'active' : ''} ${isPast ? 'past' : ''}`}
+                      onClick={() => {
+                        if (!isThisTrackLoaded) handlePlayback();
+                      }}
+                    >
+                      <span className="lyric-time">{formatLyricTime(line.startMs)}</span>
+                      <span className="lyric-text">{line.text}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <div className="lyrics-box">
+              <span className="lyrics-icon">♪</span>
+              <p className="lyrics-status">
+                {lyricsMeta?.available ? 'Lyrics chưa có dữ liệu timestamp để đồng bộ.' : 'Bài hát này hiện chưa có lời.'}
+              </p>
+              {subMeta?.available && (
+                <p className="sub-status">Có hỗ trợ phụ đề kèm theo.</p>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>
