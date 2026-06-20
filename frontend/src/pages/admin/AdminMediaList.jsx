@@ -170,7 +170,7 @@ function AdminMediaList() {
           className={`admin-tab ${activeTab === 'all' ? 'active' : ''}`}
           onClick={() => setActiveTab('all')}
         >
-          <span>📂</span>
+          <img src="/admin/admin-folder.svg" style={{width:'16px',height:'16px'}} />
           All
           <span className="admin-tab-badge">{media.length}</span>
         </button>
@@ -178,7 +178,7 @@ function AdminMediaList() {
           className={`admin-tab ${activeTab === 'draft' ? 'active' : ''}`}
           onClick={() => setActiveTab('draft')}
         >
-          <span>📝</span>
+          <img src="/admin/admin-draft-media.svg" style={{width:'16px',height:'16px'}} />
           Draft
           <span className="admin-tab-badge">{draftCount}</span>
         </button>
@@ -186,7 +186,7 @@ function AdminMediaList() {
           className={`admin-tab ${activeTab === 'public' ? 'active' : ''}`}
           onClick={() => setActiveTab('public')}
         >
-          <span>🌐</span>
+          <img src="/admin/admin-public.svg" style={{width:'16px',height:'16px'}} />
           Public
           <span className="admin-tab-badge">{publicCount}</span>
         </button>
@@ -194,7 +194,7 @@ function AdminMediaList() {
           className={`admin-tab ${activeTab === 'active' ? 'active' : ''}`}
           onClick={() => setActiveTab('active')}
         >
-          <span>✅</span>
+          <img src="/admin/admin-active.svg" style={{width:'16px',height:'16px'}} />
           Active
           <span className="admin-tab-badge">{activeCount}</span>
         </button>
@@ -220,14 +220,11 @@ function AdminMediaList() {
             onChange={(e) => setSearchTerm(e.target.value)}
           />
         </div>
-        <button className="admin-filter-btn">
-          <span>⚙️</span> Filters
-        </button>
         <button 
           className="admin-btn admin-btn-primary"
           onClick={() => navigate('/admin/media/new')}
         >
-          <span>➕</span> Create Media
+          <img src="/admin/admin-create.svg" className="admin-btn-icon" /> Create Media
         </button>
       </div>
 
@@ -316,7 +313,7 @@ function AdminMediaList() {
                           title="Edit"
                           onClick={() => navigate(`/admin/media/${item.id}/edit`)}
                         >
-                          ✏️
+                          <img src="/admin/admin-edit.svg" style={{width:'16px',height:'16px'}} />
                         </button>
                         <button
                           className="admin-table-action-btn"
@@ -334,7 +331,7 @@ function AdminMediaList() {
                           title="View Details"
                           onClick={() => navigate(`/admin/media/${item.id}/edit`)}
                         >
-                          🔍
+                          <img src="/admin/admin-search.svg" style={{width:'16px',height:'16px'}} />
                         </button>
                         <button
                           className="admin-table-action-btn"
@@ -413,7 +410,7 @@ function AdminMediaList() {
             className="admin-btn admin-btn-primary"
             onClick={() => navigate('/admin/media/new')}
           >
-            <span>➕</span> Create First Media
+            <img src="/admin/admin-create.svg" className="admin-btn-icon" /> Create First Media
           </button>
         </div>
       )}

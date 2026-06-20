@@ -134,7 +134,7 @@ function AdminAlbumList() {
           className="admin-btn admin-btn-primary"
           onClick={() => navigate('/admin/albums/new')}
         >
-          <span>➕</span> Create Album
+          <img src="/admin/admin-create.svg" className="admin-btn-icon" /> Create Album
         </button>
       </div>
 
@@ -214,14 +214,14 @@ function AdminAlbumList() {
                           title="Edit"
                           onClick={() => navigate(`/admin/albums/${album.id}/edit`)}
                         >
-                          ✏️
+                          <img src="/admin/admin-edit.svg" style={{width:'16px',height:'16px'}} />
                         </button>
                         <button
                           className="admin-table-action-btn"
                           title="Manage Tracks"
                           onClick={() => navigate(`/admin/albums/${album.id}/tracks`)}
                         >
-                          📋
+                          <img src="/admin/admin-manage-track.svg" style={{width:'16px',height:'16px'}} />
                         </button>
                         <button
                           className="admin-table-action-btn"
@@ -232,7 +232,7 @@ function AdminAlbumList() {
                           title="Delete"
                           onClick={() => handleDelete(album.id)}
                         >
-                          🗑️
+                          <img src="/admin/admin-delete.svg" style={{width:'16px',height:'16px'}} />
                         </button>
                       </div>
                     </td>
@@ -293,7 +293,7 @@ function AdminAlbumList() {
             className="admin-btn admin-btn-primary"
             onClick={() => navigate('/admin/albums/new')}
           >
-            <span>➕</span> Create First Album
+            <img src="/admin/admin-create.svg" className="admin-btn-icon" /> Create First Album
           </button>
         </div>
       )}

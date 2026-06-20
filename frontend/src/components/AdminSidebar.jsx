@@ -60,17 +60,7 @@ function AdminSidebar() {
         {/* Logo */}
         <Link to="/admin" className="admin-logo" onClick={handleNavClick}>
           <div className="admin-logo-img">
-            <svg width="32" height="32" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M10 8H18V16H10V8Z" fill="url(#gradient)" />
-              <path d="M22 16H30V24H22V16Z" fill="url(#gradient)" />
-              <path d="M10 24H18V32H10V24Z" fill="url(#gradient)" />
-              <defs>
-                <linearGradient id="gradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" style={{ stopColor: '#ee10b0', stopOpacity: 1 }} />
-                  <stop offset="100%" style={{ stopColor: '#0e9eef', stopOpacity: 1 }} />
-                </linearGradient>
-              </defs>
-            </svg>
+            <img src="/logo.svg" alt="KQUARE Logo" />
           </div>
           <div className="admin-logo-text">KQUARE</div>
         </Link>
@@ -86,7 +76,7 @@ function AdminSidebar() {
                 className={`admin-nav-link ${isActive('/admin', true) ? 'active' : ''}`}
                 onClick={handleNavClick}
               >
-                <span className="admin-nav-icon">📊</span>
+                <span className="admin-nav-icon"><img src="/admin/admin-dashboard.svg" style={{width:'18px',height:'18px'}} /></span>
                 <span>Dashboard</span>
               </Link>
             </div>
@@ -101,7 +91,7 @@ function AdminSidebar() {
                 className={`admin-nav-link ${isActive('/admin/artists') ? 'active' : ''}`}
                 onClick={handleNavClick}
               >
-                <span className="admin-nav-icon">🎤</span>
+                <span className="admin-nav-icon"><img src="/admin/admin-artist.svg" style={{width:'18px',height:'18px'}} /></span>
                 <span>Artists</span>
               </Link>
               <Link
@@ -109,7 +99,7 @@ function AdminSidebar() {
                 className={`admin-nav-link ${isActive('/admin/albums') ? 'active' : ''}`}
                 onClick={handleNavClick}
               >
-                <span className="admin-nav-icon">💿</span>
+                <span className="admin-nav-icon"><img src="/admin/admin-album.svg" style={{width:'18px',height:'18px'}} /></span>
                 <span>Albums</span>
               </Link>
               <Link
@@ -117,7 +107,7 @@ function AdminSidebar() {
                 className={`admin-nav-link ${isActive('/admin/media') ? 'active' : ''}`}
                 onClick={handleNavClick}
               >
-                <span className="admin-nav-icon">🎵</span>
+                <span className="admin-nav-icon"><img src="/admin/admin-manage-track.svg" style={{width:'18px',height:'18px'}} /></span>
                 <span>Media Management</span>
               </Link>
             </div>

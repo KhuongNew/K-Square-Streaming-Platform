@@ -147,7 +147,7 @@ function AdminArtistList() {
           className="admin-btn admin-btn-primary"
           onClick={() => navigate('/admin/artists/new')}
         >
-          <span>➕</span> Create Artist
+          <img src="/admin/admin-create.svg" className="admin-btn-icon" /> Create Artist
         </button>
       </div>
 
@@ -241,7 +241,7 @@ function AdminArtistList() {
                           title="Edit"
                           onClick={() => navigate(`/admin/artists/${artist.id}/edit`)}
                         >
-                          ✏️
+                          <img src="/admin/admin-edit.svg" style={{width:'16px',height:'16px'}} />
                         </button>
                         <button
                           className="admin-table-action-btn"
@@ -252,7 +252,7 @@ function AdminArtistList() {
                           title="Delete"
                           onClick={() => handleDelete(artist.id)}
                         >
-                          🗑️
+                          <img src="/admin/admin-delete.svg" style={{width:'16px',height:'16px'}} />
                         </button>
                       </div>
                     </td>
@@ -313,7 +313,7 @@ function AdminArtistList() {
             className="admin-btn admin-btn-primary"
             onClick={() => navigate('/admin/artists/new')}
           >
-            <span>➕</span> Create First Artist
+            <img src="/admin/admin-create.svg" className="admin-btn-icon" /> Create First Artist
           </button>
         </div>
       )}

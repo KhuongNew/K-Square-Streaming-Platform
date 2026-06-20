@@ -164,25 +164,25 @@ function AdminDashboard() {
           className="admin-btn admin-btn-primary"
           onClick={() => navigate('/admin/media/new')}
         >
-          <span>➕</span> Create Media
+          <img src="/admin/admin-create.svg" className="admin-btn-icon" /> Create Media
         </button>
         <button 
           className="admin-btn admin-btn-primary"
           onClick={() => navigate('/admin/artists/new')}
         >
-          <span>➕</span> Create Artist
+          <img src="/admin/admin-create.svg" className="admin-btn-icon" /> Create Artist
         </button>
         <button 
           className="admin-btn admin-btn-primary"
           onClick={() => navigate('/admin/albums/new')}
         >
-          <span>➕</span> Create Album
+          <img src="/admin/admin-create.svg" className="admin-btn-icon" /> Create Album
         </button>
         <button 
           className="admin-btn admin-btn-secondary"
           onClick={() => navigate('/admin/media')}
         >
-          <span>📊</span> Manage Media
+          <img src="/admin/admin-manage-track.svg" className="admin-btn-icon" /> Manage Media
         </button>
         <button 
           className="admin-btn admin-btn-secondary"
@@ -199,24 +199,24 @@ function AdminDashboard() {
         gap: '16px',
         marginBottom: '32px',
       }}>
-        <StatCard 
-          icon="🎵" 
-          label="Total Media" 
+        <StatCard
+          icon={<img src="/admin/admin-manage-track.svg" style={{width:'28px',height:'28px'}} />}
+          label="Total Media"
           value={stats?.totalMedia || 0}
         />
-        <StatCard 
-          icon="🎤" 
-          label="Total Artists" 
+        <StatCard
+          icon={<img src="/admin/admin-artist.svg" style={{width:'28px',height:'28px'}} />}
+          label="Total Artists"
           value={stats?.totalArtists || 0}
         />
-        <StatCard 
-          icon="💿" 
-          label="Total Albums" 
+        <StatCard
+          icon={<img src="/admin/admin-album.svg" style={{width:'28px',height:'28px'}} />}
+          label="Total Albums"
           value={stats?.totalAlbums || 0}
         />
-        <StatCard 
-          icon="📝" 
-          label="Draft Media" 
+        <StatCard
+          icon={<img src="/admin/admin-draft-media.svg" style={{width:'28px',height:'28px'}} />}
+          label="Draft Media"
           value={stats?.draftMedia || 0}
           color="purple"
         />
@@ -240,8 +240,12 @@ function AdminDashboard() {
             fontWeight: '600',
             marginBottom: '16px',
             color: 'var(--text-white)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
           }}>
-            📊 Popular Media
+            <img src="/admin/admin-popular-media.svg" style={{width:'20px',height:'20px'}} />
+            Popular Media
           </h3>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             {stats?.popularMedia?.map((media) => (
@@ -310,8 +314,12 @@ function AdminDashboard() {
             fontWeight: '600',
             marginBottom: '16px',
             color: 'var(--text-white)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
           }}>
-            🎤 Popular Artists
+            <img src="/admin/admin-artist.svg" style={{width:'20px',height:'20px'}} />
+            Popular Artists
           </h3>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             {stats?.popularArtists?.map((artist) => (
@@ -380,8 +388,12 @@ function AdminDashboard() {
             fontWeight: '600',
             marginBottom: '16px',
             color: 'var(--text-white)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
           }}>
-            💿 Popular Albums
+            <img src="/admin/admin-album.svg" style={{width:'20px',height:'20px'}} />
+            Popular Albums
           </h3>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             {stats?.popularAlbums?.map((album) => (
@@ -451,8 +463,12 @@ function AdminDashboard() {
             fontWeight: '600',
             marginBottom: '16px',
             color: 'var(--text-white)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
           }}>
-            ⏱️ Recent Media
+            <img src="/admin/admin-clock.svg" style={{width:'20px',height:'20px'}} />
+            Recent Media
           </h3>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             {stats?.recentMedia?.map((media) => (
