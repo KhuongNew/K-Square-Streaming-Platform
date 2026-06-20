@@ -1118,6 +1118,184 @@ dd {
   margin-top: 12px;
 }
 
+.subscription-page {
+  max-width: 1180px;
+  padding-bottom: 120px;
+}
+
+.subscription-page .page-heading {
+  align-items: center;
+  margin-bottom: 28px;
+}
+
+.subscription-page .page-heading h1 {
+  max-width: 760px;
+}
+
+.payment-result-card,
+.subscription-user-card,
+.subscription-panel,
+.subscription-empty,
+.login-required {
+  color: #f7f7f7;
+  background: linear-gradient(135deg, rgba(238, 16, 176, 0.12), rgba(14, 158, 239, 0.06));
+  border: 1px solid rgba(238, 16, 176, 0.35);
+  border-radius: 18px;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.3);
+}
+
+.payment-result-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 22px;
+  align-items: center;
+  margin: 24px 0;
+  padding: 26px;
+}
+
+.payment-result-success {
+  border-color: rgba(40, 214, 138, 0.55);
+}
+
+.payment-result-failed {
+  border-color: rgba(255, 88, 116, 0.65);
+}
+
+.payment-result-pending {
+  border-color: rgba(255, 190, 83, 0.55);
+}
+
+.payment-result-icon {
+  display: grid;
+  width: 64px;
+  height: 64px;
+  place-items: center;
+  color: #fff;
+  font-size: 34px;
+  font-weight: 900;
+  background: linear-gradient(135deg, #ee10b0, #8b5cf6);
+  border-radius: 50%;
+  box-shadow: 0 0 34px rgba(238, 16, 176, 0.35);
+}
+
+.payment-result-success .payment-result-icon {
+  background: linear-gradient(135deg, #12c48b, #0e9eef);
+}
+
+.payment-result-failed .payment-result-icon {
+  background: linear-gradient(135deg, #ff4d6d, #ee10b0);
+}
+
+.payment-result-copy h2 {
+  margin: 5px 0 8px;
+  color: #fff;
+  font-size: clamp(1.8rem, 4vw, 2.6rem);
+}
+
+.payment-result-copy p {
+  max-width: 680px;
+  margin: 0;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.payment-result-copy dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 22px 0 0;
+}
+
+.payment-result-copy dl div,
+.payment-facts div {
+  min-width: 0;
+  padding: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+}
+
+.payment-result-copy dt,
+.payment-facts dt {
+  margin-bottom: 7px;
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.payment-result-copy dd,
+.payment-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: #fff;
+  font-weight: 700;
+}
+
+.payment-result-actions {
+  display: grid;
+  gap: 10px;
+  min-width: 170px;
+}
+
+.button-secondary {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.subscription-user-card {
+  margin: 16px 0 24px;
+  padding: 16px 20px;
+}
+
+.subscription-user-card p {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.subscription-panel {
+  margin-top: 24px;
+  padding: 26px;
+  border-top: 1px solid rgba(238, 16, 176, 0.35);
+}
+
+.subscription-summary {
+  border-bottom-color: rgba(255, 255, 255, 0.12);
+}
+
+.subscription-summary h2 {
+  color: #fff;
+}
+
+.subscription-summary p:last-child {
+  color: rgba(255, 255, 255, 0.58);
+}
+
+.payment-facts {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.login-required,
+.subscription-empty {
+  padding: 26px;
+}
+
+@media (max-width: 900px) {
+  .payment-result-card {
+    grid-template-columns: 1fr;
+  }
+
+  .payment-result-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .payment-result-copy dl,
+  .payment-facts {
+    grid-template-columns: 1fr;
+  }
+}
+
 .search-page {
   max-width: 1220px;
 }

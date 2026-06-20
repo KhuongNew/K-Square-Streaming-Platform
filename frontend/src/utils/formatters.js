@@ -36,7 +36,7 @@ export function formatMoney(amount, currency = 'VND') {
   if (!Number.isFinite(value)) {
     return 'Price unavailable';
   }
-  return new Intl.NumberFormat(undefined, {
+  return new Intl.NumberFormat(currency === 'VND' ? 'vi-VN' : undefined, {
     style: 'currency',
     currency,
     maximumFractionDigits: currency === 'VND' ? 0 : 2

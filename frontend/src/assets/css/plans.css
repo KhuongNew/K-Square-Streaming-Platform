@@ -154,6 +154,7 @@
 
 .plan-price {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 4px;
 }
@@ -164,9 +165,10 @@
 }
 
 .plan-price .amount {
-  font-size: 48px;
+  font-size: clamp(30px, 4vw, 42px);
   font-weight: 700;
   color: var(--text-white);
+  line-height: 1.05;
 }
 
 .plan-price .period {
