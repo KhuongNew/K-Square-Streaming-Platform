@@ -24,18 +24,38 @@ function parseFeatures(value) {
 function billingPeriod(plan) {
   const interval = String(plan.billing_interval || '').toUpperCase();
   const code = String(plan.code || '').toUpperCase();
-  if (interval === 'YEAR' || interval === 'YEARLY' || code.includes('YEAR')) return '/nam';
+  if (interval === 'YEAR' || interval === 'YEARLY' || code.includes('YEAR')) return '/năm';
   if (interval === 'NONE' || code === 'FREE') return '';
-  return '/thang';
+  return '/tháng';
 }
 
 function displayFeature(feature) {
   const labels = {
-    PUBLIC_MEDIA: 'Nghe noi dung cong khai',
-    PREMIUM_MEDIA: 'Mo khoa noi dung Premium',
-    AI_LYRICS_METADATA: 'Loi bai hat dong bo theo thoi gian'
+    PUBLIC_MEDIA: 'Nghe nội dung công khai',
+    PREMIUM_MEDIA: 'Mở khóa nội dung Premium',
+    AI_LYRICS_METADATA: 'Lời bài hát đồng bộ theo thời gian'
   };
   return labels[feature] || labelFromEnum(feature);
+}
+
+function displayPlanName(plan) {
+  const code = String(plan.code || '').toUpperCase();
+  if (code === 'FREE') return 'Miễn phí';
+  if (code.includes('YEAR')) return 'Premium năm';
+  if (code.includes('PREMIUM')) return 'Premium tháng';
+  return plan.name;
+}
+
+function displayPlanDescription(plan) {
+  const code = String(plan.code || '').toUpperCase();
+  if (code === 'FREE') return 'Nghe các nội dung công khai của K-Square.';
+  if (code.includes('YEAR')) return 'Truy cập Premium trong 365 ngày, thanh toán bằng VNPay.';
+  if (code.includes('PREMIUM')) return 'Truy cập Premium trong 30 ngày, thanh toán bằng VNPay.';
+  return plan.description || 'Chưa có mô tả.';
+}
+
+function isPremiumCode(code) {
+  return String(code || '').toUpperCase().startsWith('PREMIUM');
 }
 
 function Plans() {
@@ -47,6 +67,7 @@ function Plans() {
   const authUser = useAuthStore((state) => state.user);
   const isAuthenticated = Boolean(accessToken && authUser);
   const plans = usePaymentStore((state) => state.plans);
+  const currentSubscription = usePaymentStore((state) => state.currentSubscription);
   const currentOrder = usePaymentStore((state) => state.currentOrder);
   const checkout = usePaymentStore((state) => state.checkout);
   const checkoutProvider = usePaymentStore((state) => state.checkoutProvider);
@@ -56,6 +77,7 @@ function Plans() {
   const error = usePaymentStore((state) => state.error);
   const resultMessage = usePaymentStore((state) => state.resultMessage);
   const loadPlans = usePaymentStore((state) => state.loadPlans);
+  const loadSubscription = usePaymentStore((state) => state.loadSubscription);
   const setCheckoutProvider = usePaymentStore((state) => state.setCheckoutProvider);
   const selectPlan = usePaymentStore((state) => state.selectPlan);
   const createCheckout = usePaymentStore((state) => state.createCheckout);
@@ -70,9 +92,13 @@ function Plans() {
       if (freePlan) selectPlan(freePlan);
     }).catch(() => {});
 
-    if (!isAuthenticated) clearUserPaymentState();
+    if (isAuthenticated) {
+      loadSubscription().catch(() => {});
+    } else {
+      clearUserPaymentState();
+    }
     return clearFeedback;
-  }, [clearFeedback, clearUserPaymentState, isAuthenticated, loadPlans, selectPlan]);
+  }, [clearFeedback, clearUserPaymentState, isAuthenticated, loadPlans, loadSubscription, selectPlan]);
 
   const handleUpgradeClick = (plan) => {
     if (!isAuthenticated) {
@@ -82,6 +108,9 @@ function Plans() {
     setSelectedPlanForCheckout(plan);
     setShowProviderSelector(true);
   };
+
+  const activePlanCode = String(currentSubscription?.plan_code || '').toUpperCase();
+  const hasActivePremium = currentSubscription?.status === 'ACTIVE' && isPremiumCode(activePlanCode);
 
   const handleConfirmPayment = async () => {
     if (!selectedPlanForCheckout) return;
@@ -96,11 +125,11 @@ function Plans() {
   return (
     <div className="plans-page">
       <div className="plans-header">
-        <h1 className="plans-title">Chon goi dich vu</h1>
-        <p className="plans-subtitle">Mo khoa thu vien nhac Premium va loi bai hat dong bo voi VNPay.</p>
+        <h1 className="plans-title">Chọn gói dịch vụ</h1>
+        <p className="plans-subtitle">Mở khóa thư viện nhạc Premium và lời bài hát đồng bộ với VNPay.</p>
       </div>
 
-      {loading && plans.length === 0 && <LoadingState label="Dang tai goi dich vu..." />}
+      {loading && plans.length === 0 && <LoadingState label="Đang tải gói dịch vụ..." />}
       {!loading && error && plans.length === 0 && (
         <ErrorState error={error} onRetry={() => loadPlans().catch(() => {})} />
       )}
@@ -115,20 +144,33 @@ function Plans() {
               const isPremiumYear = code.includes('YEAR');
               const isPremiumMonth = isPremium && !isPremiumYear;
               const isFree = code === 'FREE';
-              const isCurrent = isFree || currentOrder?.plan_code === plan.code;
+              const isOwnedPlan =
+                hasActivePremium
+                && (
+                  activePlanCode === code
+                  || (activePlanCode === 'PREMIUM' && isPremiumMonth)
+                );
+              const isCurrent = isOwnedPlan || (!hasActivePremium && isFree);
+              const actionLabel = isOwnedPlan
+                ? 'Đang sở hữu'
+                : isCurrent
+                  ? 'Gói hiện tại'
+                  : isPremium
+                    ? hasActivePremium ? 'Đổi gói' : 'Nâng cấp ngay'
+                    : 'Chọn';
 
               return (
                 <div
                   key={plan.id}
                   className={`plan-card-wrapper ${isPremium ? 'premium' : ''} ${isPremiumYear ? 'premium-year' : ''}`}
                 >
-                  {isPremiumMonth && <div className="popular-badge">PHO BIEN</div>}
-                  {isPremiumYear && <div className="popular-badge super-deal-badge">TIET KIEM</div>}
+                  {isPremiumMonth && <div className="popular-badge">PHỔ BIẾN</div>}
+                  {isPremiumYear && <div className="popular-badge super-deal-badge">TIẾT KIỆM</div>}
 
                   <div className={`plan-card ${isPremium ? 'premium-card' : 'free-card'}`}>
                     <div className="plan-card-header">
-                      <h2 className="plan-name">{plan.name}</h2>
-                      <p className="plan-description">{plan.description || 'Chua co mo ta.'}</p>
+                      <h2 className="plan-name">{displayPlanName(plan)}</h2>
+                      <p className="plan-description">{displayPlanDescription(plan)}</p>
                     </div>
 
                     <div className="plan-price-section">
@@ -143,7 +185,7 @@ function Plans() {
                       onClick={() => handleUpgradeClick(plan)}
                       disabled={isCurrent || !isAuthenticated || isCreatingCheckout}
                     >
-                      {isCurrent ? 'Goi hien tai' : isPremium ? 'Nang cap ngay' : 'Chon'}
+                      {actionLabel}
                     </button>
 
                     <ul className="plan-features">
@@ -161,7 +203,7 @@ function Plans() {
                           </li>
                         ))
                       ) : (
-                        <li className="feature-item">Chua co thong tin tinh nang</li>
+                        <li className="feature-item">Chưa có thông tin tính năng</li>
                       )}
                     </ul>
                   </div>
@@ -171,14 +213,14 @@ function Plans() {
           </div>
 
           <div className="compare-plans-section">
-            <h2 className="compare-title">So sanh goi dich vu</h2>
+            <h2 className="compare-title">So sánh gói dịch vụ</h2>
             <div className="table-wrapper">
               <table className="compare-table">
                 <thead>
                   <tr>
-                    <th className="features-col">Tinh nang</th>
-                    <th className="plan-col">Goi mien phi</th>
-                    <th className="plan-col premium-col">Goi Premium</th>
+                    <th className="features-col">Tính năng</th>
+                    <th className="plan-col">Gói miễn phí</th>
+                    <th className="plan-col premium-col">Gói Premium</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -192,8 +234,8 @@ function Plans() {
                     return allFeatures.map((feature, index) => (
                       <tr key={index}>
                         <td className="features-col">{displayFeature(feature)}</td>
-                        <td className="plan-cell">{freeFeatures.includes(feature) ? 'Co' : '-'}</td>
-                        <td className="plan-cell premium-col">{premiumFeatures.includes(feature) ? 'Co' : '-'}</td>
+                        <td className="plan-cell">{freeFeatures.includes(feature) ? 'Có' : '-'}</td>
+                        <td className="plan-cell premium-col">{premiumFeatures.includes(feature) ? 'Có' : '-'}</td>
                       </tr>
                     ));
                   })()}
@@ -201,7 +243,7 @@ function Plans() {
               </table>
             </div>
             <p className="cancellation-notice">
-              Thanh toan qua VNPay sandbox bang VND. Goi co the thay doi theo cau hinh backend.
+              Thanh toán qua VNPay sandbox bằng VND. Gói dịch vụ được đồng bộ từ backend.
             </p>
           </div>
         </>
@@ -210,8 +252,8 @@ function Plans() {
       {showProviderSelector && (
         <div className="modal-overlay" onClick={() => setShowProviderSelector(false)}>
           <div className="payment-modal" onClick={(event) => event.stopPropagation()}>
-            <h2>Chon cong thanh toan</h2>
-            <p>Chon phuong thuc thanh toan de tiep tuc nang cap.</p>
+            <h2>Chọn cổng thanh toán</h2>
+            <p>Chọn phương thức thanh toán để tiếp tục nâng cấp.</p>
 
             <div className="provider-options">
               <label className="provider-option">
@@ -224,7 +266,7 @@ function Plans() {
                 />
                 <span className="option-label">
                   <strong>MOCK</strong>
-                  <small>Thanh toan gia lap trong moi truong dev</small>
+                  <small>Thanh toán giả lập trong môi trường dev</small>
                 </span>
               </label>
 
@@ -238,21 +280,21 @@ function Plans() {
                 />
                 <span className="option-label">
                   <strong>VNPay Sandbox</strong>
-                  <small>Thanh toan sandbox bang tien Viet Nam</small>
+                  <small>Thanh toán sandbox bằng tiền Việt Nam</small>
                 </span>
               </label>
             </div>
 
             <div className="modal-actions">
               <button className="modal-btn cancel-btn" onClick={() => setShowProviderSelector(false)}>
-                Huy
+                Hủy
               </button>
               <button
                 className="modal-btn confirm-btn"
                 onClick={handleConfirmPayment}
                 disabled={isCreatingCheckout}
               >
-                {isCreatingCheckout ? 'Dang xu ly...' : 'Tiep tuc'}
+                {isCreatingCheckout ? 'Đang xử lý...' : 'Tiếp tục'}
               </button>
             </div>
           </div>
@@ -271,43 +313,43 @@ function Plans() {
       {currentOrder && (
         <div className="current-order-section">
           <div className="order-header">
-            <h3>Don hang hien tai</h3>
+            <h3>Đơn hàng hiện tại</h3>
             <span className={`order-status ${String(currentOrder.status || '').toLowerCase()}`}>
-              {currentOrder.status === 'PAID' ? 'Da thanh toan' : 'Cho xu ly'}
+              {currentOrder.status === 'PAID' ? 'Đã thanh toán' : 'Chờ xử lý'}
             </span>
           </div>
 
           <div className="order-details">
-            <div className="detail-row"><span>Goi:</span><strong>{currentOrder.plan_code}</strong></div>
+            <div className="detail-row"><span>Gói:</span><strong>{currentOrder.plan_code}</strong></div>
             <div className="detail-row">
-              <span>So tien:</span>
+              <span>Số tiền:</span>
               <strong>{formatMoney(currentOrder.amount, currentOrder.currency || 'VND')}</strong>
             </div>
-            <div className="detail-row"><span>Cong thanh toan:</span><strong>{currentOrder.provider}</strong></div>
-            <div className="detail-row"><span>Ma don hang:</span><strong>{currentOrder.order_code}</strong></div>
+            <div className="detail-row"><span>Cổng thanh toán:</span><strong>{currentOrder.provider}</strong></div>
+            <div className="detail-row"><span>Mã đơn hàng:</span><strong>{currentOrder.order_code}</strong></div>
           </div>
 
           {currentOrder.provider === 'MOCK' && currentOrder.status === 'PENDING' && checkout?.available && (
             <div className="order-actions">
               <button className="action-btn success-btn" onClick={() => mockSuccess().catch(() => {})} disabled={loading}>
-                Thanh cong (test)
+                Thành công (test)
               </button>
               <button className="action-btn danger-btn" onClick={() => mockFail().catch(() => {})} disabled={loading}>
-                That bai (test)
+                Thất bại (test)
               </button>
             </div>
           )}
 
           {currentOrder.status === 'PAID' && (
-            <Link className="action-btn success-btn" to="/subscription">Xem goi dang ky</Link>
+            <Link className="action-btn success-btn" to="/subscription">Xem gói đăng ký</Link>
           )}
         </div>
       )}
 
       {!isAuthenticated && (
         <div className="login-prompt">
-          <p>Dang nhap de bat dau thanh toan</p>
-          <Link className="login-link" to="/login">Dang nhap ngay</Link>
+          <p>Đăng nhập để bắt đầu thanh toán</p>
+          <Link className="login-link" to="/login">Đăng nhập ngay</Link>
         </div>
       )}
     </div>

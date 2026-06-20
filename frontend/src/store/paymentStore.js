@@ -97,54 +97,33 @@ const usePaymentStore = create((set, get) => ({
       const mockPlans = [
         {
           id: 1,
-          name: 'Free Plan',
+          name: 'Miễn phí',
           code: 'FREE',
-          description: 'Cho những người yêu nhạc thường xuyên',
+          description: 'Nghe nội dung công khai của K-Square.',
           price: 0,
-          currency: 'USD',
+          currency: 'VND',
           billing_interval: 'NONE',
-          features_json: JSON.stringify([
-            'Ad-supported listening',
-            'Standard audio quality',
-            'Shuffle play only',
-            'Limited skips',
-            'No offline downloads',
-            'No high quality audio'
-          ])
+          features_json: JSON.stringify(['PUBLIC_MEDIA'])
         },
         {
           id: 2,
-          name: 'Premium Plan',
-          code: 'PREMIUM',
-          description: 'Cho những tình yêu âm nhạc',
-          price: 299,
-          currency: 'USD',
-          billing_interval: 'MONTHLY',
-          features_json: JSON.stringify([
-            'Ad-free listening',
-            'High audio quality (320 kbps)',
-            'Play any song, any time',
-            'Unlimited skips',
-            'Offline downloads',
-            'Access to exclusive content'
-          ])
+          name: 'Premium tháng',
+          code: 'PREMIUM_MONTHLY',
+          description: 'Truy cập Premium trong 30 ngày.',
+          price: 99000,
+          currency: 'VND',
+          billing_interval: 'MONTH',
+          features_json: JSON.stringify(['PREMIUM_MEDIA', 'AI_LYRICS_METADATA'])
         },
         {
           id: 3,
-          name: 'Premium 1 Năm',
-          code: 'PREMIUM_YEAR',
-          description: 'Tiết kiệm hơn với gói chu kỳ năm',
-          price: 1999,
-          currency: 'USD',
-          billing_interval: 'YEARLY',
-          features_json: JSON.stringify([
-            'Ad-free listening',
-            'High audio quality (320 kbps)',
-            'Play any song, any time',
-            'Unlimited skips',
-            'Offline downloads',
-            'Access to exclusive content'
-          ])
+          name: 'Premium năm',
+          code: 'PREMIUM_YEARLY',
+          description: 'Truy cập Premium trong 365 ngày.',
+          price: 990000,
+          currency: 'VND',
+          billing_interval: 'YEAR',
+          features_json: JSON.stringify(['PREMIUM_MEDIA', 'AI_LYRICS_METADATA'])
         }
       ];
       const selectedPlan = get().selectedPlan
