@@ -62,15 +62,15 @@ function Search() {
     <div className="page search-page">
       <div className="page-heading">
         <div>
-          <p className="eyebrow">Derived media index</p>
-          <h1>Search</h1>
+          <p className="eyebrow">Search index</p>
+          <h1>Tìm kiếm</h1>
         </div>
-        {pagination && <span>{pagination.count} results returned</span>}
+        {pagination && <span>{pagination.count} kết quả</span>}
       </div>
 
       <form className="search-form" onSubmit={submitSearch}>
         <div className="search-input-wrap">
-          <label htmlFor="search-query">Keyword</label>
+          <label htmlFor="search-query">Từ khóa</label>
           <input
             id="search-query"
             type="search"
@@ -78,11 +78,11 @@ function Search() {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onBlur={() => window.setTimeout(clearSuggestions, 150)}
-            placeholder="Title, artist, album, or genre"
+            placeholder="Tên bài hát, nghệ sĩ, album hoặc thể loại"
           />
           {(isSuggesting || suggestions.length > 0) && (
             <div className="suggestion-menu" role="listbox" aria-label="Search suggestions">
-              {isSuggesting && <span className="suggestion-status">Loading suggestions...</span>}
+              {isSuggesting && <span className="suggestion-status">Đang tìm gợi ý...</span>}
               {!isSuggesting && suggestions.map((suggestion) => (
                 <button
                   type="button"
@@ -98,27 +98,27 @@ function Search() {
             </div>
           )}
         </div>
-        <button className="button button-primary" type="submit">Search</button>
+        <button className="button button-primary" type="submit">Tìm kiếm</button>
       </form>
 
       {!urlQuery && !isLoading && (
         <div className="empty-state search-prompt">
           <div>
-            <h2>Search the media index</h2>
-            <p>Enter a title, artist, album, or genre to begin.</p>
+            <h2>Tìm trong thư viện</h2>
+            <p>Nhập tên bài hát, nghệ sĩ, album hoặc thể loại.</p>
           </div>
         </div>
       )}
 
-      {isLoading && <LoadingState label={`Searching for "${urlQuery}"...`} />}
+      {isLoading && <LoadingState label={`Đang tìm "${urlQuery}"...`} />}
       {!isLoading && error && (
         <ErrorState error={error} onRetry={() => runSearch({ q: urlQuery }).catch(() => {})} />
       )}
       {!isLoading && !error && urlQuery && results.length === 0 && (
         <div className="empty-state">
           <div>
-            <h2>No indexed results</h2>
-            <p>Try a different keyword or confirm search data has been indexed.</p>
+            <h2>Không có kết quả</h2>
+            <p>Thử từ khóa khác hoặc kiểm tra media đã được publish chưa.</p>
           </div>
         </div>
       )}
@@ -141,7 +141,7 @@ function Search() {
                   </div>
                   <h2>{item.title}</h2>
                   <p className="search-result-byline">
-                    {[item.artist_names, item.album_name].filter(Boolean).join(' · ') || 'Artist and album unavailable'}
+                    {[item.artist_names, item.album_name].filter(Boolean).join(' • ') || 'Chưa có nghệ sĩ hoặc album'}
                   </p>
                   {item.description && <p className="search-result-description">{item.description}</p>}
                 </div>

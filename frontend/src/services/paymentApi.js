@@ -36,3 +36,8 @@ export async function getCurrentUserSubscription() {
   const response = await apiClient.get('/api/payment/users/me/subscription');
   return response.data.data.subscription;
 }
+
+export async function getCurrentUserEntitlements() {
+  const response = await apiClient.get('/api/payment/users/me/entitlements');
+  return response.data.data.entitlements;
+}

@@ -5,6 +5,7 @@ import usePlayerStore from '../store/usePlayerStore';
 import ErrorState from '../components/ErrorState';
 import LoadingState from '../components/LoadingState';
 import { resolveApiUrl } from '../services/apiClient';
+import { normalizeMediaItem } from '../services/catalogApi';
 import {
   getMedia,
   getMediaLyrics,
@@ -27,7 +28,7 @@ import '../assets/css/MediaDetail.css';
 // ========================================================
 // ⚙️ CẤU HÌNH: ĐẶT true ĐỂ DÙNG MOCK DATA (FRONTEND TEST)
 // ========================================================
-const USE_MOCK = true;
+const USE_MOCK = false;
 
 // --- DỮ LIỆU MOCK ---
 const MOCK_MEDIA_DETAIL = {
@@ -53,7 +54,7 @@ const MediaDetail = () => {
   const navigate = useNavigate();
 
   // ── Stores ──────────────────────────────────────────────
-  const { user } = useAuthStore();
+  const { user, accessToken } = useAuthStore();
   const { currentSong, isPlaying, playSong, setPlaying } = usePlayerStore();
 
   // ── States ──────────────────────────────────────────────
@@ -85,14 +86,22 @@ const MediaDetail = () => {
 
     // ── Real API ──────────────────────────────────────────
     try {
-      const headers = { Authorization: `Bearer ${localStorage.getItem('token') || ''}` };
-      const resMedia = await fetch(`/api/media/${mediaId}`, { headers });
-
-      if (!resMedia.ok) {
-        const err = new Error();
-        err.status = resMedia.status;
-        throw err;
-      }
+      const mediaItem = await getMedia(mediaId);
+      const normalized = normalizeMediaItem(mediaItem);
+      setMedia({
+        ...mediaItem,
+        ...normalized,
+        cover: normalized.image,
+        image: normalized.image,
+        type: normalized.type,
+        genre: normalized.genre,
+        duration: formatDuration(Number(mediaItem.duration_seconds || normalized.duration || 0)),
+        releaseDate: mediaItem.release_date ? formatDate(mediaItem.release_date) : 'Unknown',
+        isPremium: normalized.isPremium,
+        album: mediaItem.album_id
+          ? { id: mediaItem.album_id, title: mediaItem.album_title || mediaItem.album_name || 'Album' }
+          : null
+      });
 
       // Lấy thông tin Lyrics đi kèm nếu có
       try {
@@ -102,14 +111,8 @@ const MediaDetail = () => {
         console.log("Chưa có hoặc không tải được lyrics");
       }
 
-      fetch(`/api/media/${mediaId}/lyrics`, { headers })
-        .then(r => r.ok ? r.json() : null)
-        .then(json => { if (json) setLyricsMeta(json); })
-        .catch(() => {});
-
-      fetch(`/api/media/${mediaId}/subtitles`, { headers })
-        .then(r => r.ok ? r.json() : null)
-        .then(json => { if (json) setSubMeta(json); })
+      getMediaSubtitles(mediaId)
+        .then((data) => setSubMeta(data))
         .catch(() => {});
 
     } catch (err) {
@@ -152,11 +155,12 @@ const MediaDetail = () => {
     }
 
     let playbackSrc = media.src;
+    const isPremiumItem = media.isPremium || media.access_tier === 'PREMIUM';
 
     if (!USE_MOCK) {
       try {
         const res = await fetch(`/api/media/${mediaId}/playback`, {
-          headers: { Authorization: `Bearer ${localStorage.getItem('token') || ''}` },
+          headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
         });
 
         if (res.status === 401) { navigate('/login'); return; }
@@ -170,7 +174,8 @@ const MediaDetail = () => {
         }
 
         const json = await res.json();
-        playbackSrc = json.url || json.src || json.streamUrl || null;
+        const playbackData = json.data || json;
+        playbackSrc = playbackData.url || playbackData.src || playbackData.streamUrl || null;
       } catch {
         setError({ status: 500, message: 'Không thể kết nối đến máy chủ.' });
         return;
@@ -183,7 +188,7 @@ const MediaDetail = () => {
       artist: media.artist || media.artist_names || (media.artists?.map(a => a.name).join(', ')) || 'Unknown Artist',
       image: resolveApiUrl(media.cover_url) || '/default-cover.svg',
       cover: resolveApiUrl(media.cover_url) || '/default-cover.svg',
-      src: resolveApiUrl(media.stream_url || `/api/media/${mediaId}/stream`),
+      src: resolveApiUrl(playbackSrc || media.stream_url || `/api/media/${mediaId}/stream`),
       isPremium: isPremiumItem,
     };
 

@@ -2,9 +2,16 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import useAuthStore from '../store/authStore';
 import usePlayerStore from '../store/usePlayerStore';
+import { resolveApiUrl } from '../services/apiClient';
+import {
+  addPlaylistItem,
+  createPlaylist,
+  deletePlaylist,
+  listMyPlaylists
+} from '../services/userLibraryApi';
 import '../assets/css/playlistList.css';
 
-const USE_MOCK = true;
+const USE_MOCK = false;
 
 const MOCK_PLAYLISTS = [
   {
@@ -127,13 +134,13 @@ function usePlaylistList() {
         setPlaylists(MOCK_PLAYLISTS);
         setTotalPages(1);
       } else {
-        const res = await fetch(`/api/media/playlists/me?page=${page}&limit=12`, {
-          headers: { Authorization: `Bearer ${localStorage.getItem('token') ?? ''}` },
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = await res.json();
-        setPlaylists(Array.isArray(json) ? json : (json.data ?? []));
-        setTotalPages(json.totalPages || 1);
+        const result = await listMyPlaylists({ page, limit: 12, offset: (page - 1) * 12 });
+        setPlaylists((result.items || []).map((playlist) => ({
+          ...playlist,
+          cover: resolveApiUrl(playlist.coverUrl) || '/album.svg',
+          firstTrack: null
+        })));
+        setTotalPages(result.pagination?.totalPages || 1);
       }
     } catch (e) {
       setError(e.message);
@@ -418,21 +425,12 @@ export default function PlaylistList() {
     setIsCreatingPlaylist(true);
 
     try {
-      // Mock playlist creation with ID 1
-      const newPlaylistId = 1;
-      const newPlaylist = {
-        id: newPlaylistId,
-        name: data.name,
-        description: data.description,
-        visibility: data.visibility,
-        itemCount: addSongId ? 1 : 0,
-        cover: 'https://picsum.photos/300/300?random=999',
-        createdAt: new Date().toISOString(),
-      };
+      const newPlaylist = await createPlaylist(data);
+      const newPlaylistId = newPlaylist.id;
 
       // Nếu có addSongId, thêm song vào playlist
       if (addSongId) {
-        console.log(`Added song ${addSongId} to playlist ${newPlaylistId}`);
+        await addPlaylistItem(newPlaylistId, Number(addSongId));
       }
 
       // Close modal và refresh list
@@ -450,11 +448,17 @@ export default function PlaylistList() {
     }
   };
 
-  const handleDeletePlaylist = (id) => {
+  const handleDeletePlaylist = async (id) => {
     if (window.confirm('Bạn chắc chắn muốn xóa playlist này?')) {
       setDeletingId(id);
-      setTimeout(() => setDeletingId(null), 300);
-      refetch();
+      try {
+        await deletePlaylist(id);
+        await refetch();
+      } catch (err) {
+        alert(err.message || 'Xóa playlist thất bại');
+      } finally {
+        setDeletingId(null);
+      }
     }
   };
 

@@ -220,6 +220,11 @@ function TrendingSection({ trendingRef, songs }) {
   const user = useAuthStore((state) => state.user);
   const { currentSong, isPlaying } = usePlayerStore();
 
+  const handleViewDetail = (song) => {
+    const targetItem = song.rawItem || song;
+    if (targetItem?.id) navigate(`/media/${targetItem.id}`);
+  };
+
   const handleAddToPlaylist = (song) => {
     if (!user) {
       navigate('/login');

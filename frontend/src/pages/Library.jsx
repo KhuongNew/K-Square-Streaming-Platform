@@ -1,12 +1,15 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import useAuthStore from '../store/authStore';
+import { normalizeMediaItem } from '../services/catalogApi';
+import { resolveApiUrl } from '../services/apiClient';
+import { listFavorites, listMyPlaylists } from '../services/userLibraryApi';
 import '../assets/css/library.css';
 
 // ─────────────────────────────────────────────
 // ⚙️ ĐẶT true → dùng mock, false → gọi API thật
 // ─────────────────────────────────────────────
-const USE_MOCK = true;
+const USE_MOCK = false;
 
 // ─────────────────────────────────────────────
 // MOCK DATA
@@ -84,12 +87,14 @@ function useFavorites() {
         await new Promise(r => setTimeout(r, 300));
         setFavorites(MOCK_FAVORITES.slice(0, 5));
       } else {
-        const res = await fetch('/api/media/favorites?limit=5', {
-          headers: { Authorization: `Bearer ${localStorage.getItem('token') ?? ''}` },
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = await res.json();
-        setFavorites(Array.isArray(json) ? json : (json.data ?? []));
+        const result = await listFavorites({ limit: 5, offset: 0 });
+        setFavorites((result.items || []).map((item) => {
+          const normalized = normalizeMediaItem(item);
+          return {
+            ...normalized,
+            cover: normalized.image
+          };
+        }));
       }
     } catch (e) {
       setError(e.message);
@@ -118,13 +123,12 @@ function useRecentPlaylists() {
         setPlaylists(MOCK_RECENT_PLAYLISTS);
         setTotal(15);
       } else {
-        const res = await fetch('/api/media/playlists/me?limit=6', {
-          headers: { Authorization: `Bearer ${localStorage.getItem('token') ?? ''}` },
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = await res.json();
-        setPlaylists(Array.isArray(json) ? json : (json.data ?? []));
-        setTotal(json.total ?? 0);
+        const result = await listMyPlaylists({ limit: 6, offset: 0 });
+        setPlaylists((result.items || []).map((playlist) => ({
+          ...playlist,
+          cover: resolveApiUrl(playlist.coverUrl) || '/album.svg'
+        })));
+        setTotal(result.pagination?.total ?? result.items?.length ?? 0);
       }
     } catch (e) {
       setError(e.message);

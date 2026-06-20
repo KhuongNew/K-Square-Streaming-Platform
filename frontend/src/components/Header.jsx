@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import useAuthStore from '../store/authStore';
+import { getCurrentUserEntitlements } from '../services/paymentApi';
 import { performLogout } from '../utils/logout';
 
 const DEFAULT_USER_IMAGE = '/default_user_image.svg';
@@ -9,6 +10,7 @@ function Header() {
   const navigate = useNavigate();
   const location = useLocation();
   const user = useAuthStore((state) => state.user);
+  const setUser = useAuthStore((state) => state.setUser);
   const isAdmin = user?.role === 'ADMIN' || user?.roles?.includes('ADMIN');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -16,6 +18,30 @@ function Header() {
     const params = new URLSearchParams(location.search);
     setSearchQuery(location.pathname === '/search' ? params.get('q') || '' : '');
   }, [location.pathname, location.search]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    if (!user || isAdmin) {
+      return undefined;
+    }
+
+    getCurrentUserEntitlements()
+      .then((entitlements) => {
+        if (cancelled) return;
+        const isPremium = Boolean(entitlements?.premium);
+        if (user.isPremium !== isPremium) {
+          setUser({ ...user, isPremium });
+        }
+      })
+      .catch(() => {
+        // Payment service may be unavailable in partial local stacks; keep the auth state.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdmin, setUser, user]);
 
   function submitSearch(event) {
     event.preventDefault();

@@ -203,6 +203,19 @@
   gap: 12px;
 }
 
+.player-lyrics-line {
+  width: 100%;
+  min-height: 18px;
+  margin-top: 2px;
+  color: #ee10b0;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .time-text {
   font-size: 12px;
   color: #a7a7a7;

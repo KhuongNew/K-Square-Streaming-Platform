@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import '../../assets/css/admin.css';
-import { deleteAdminMedia, listAdminMedia, unwrapItems } from '../../services/adminApi';
+import {
+  deleteAdminMedia,
+  listAdminMedia,
+  unwrapItems,
+  updateAdminMediaStatus,
+  updateAdminMediaVisibility
+} from '../../services/adminApi';
 import { resolveApiUrl } from '../../services/apiClient';
 /**
  * AdminMediaList Component
@@ -60,7 +66,7 @@ function AdminMediaList() {
     if (activeTab === 'draft') {
       filtered = filtered.filter(m => m.status === 'DRAFT');
     } else if (activeTab === 'public') {
-      filtered = filtered.filter(m => m.status === 'ACTIVE' || m.status === 'PROCESSING');
+      filtered = filtered.filter(m => m.visibility === 'PUBLIC');
     } else if (activeTab === 'active') {
       filtered = filtered.filter(m => m.status === 'ACTIVE');
     }
@@ -102,6 +108,20 @@ function AdminMediaList() {
     }
   };
 
+  const handlePublishToggle = async (item) => {
+    try {
+      if (item.visibility === 'PUBLIC' && item.status === 'ACTIVE') {
+        await updateAdminMediaVisibility(item.id, 'PRIVATE');
+      } else {
+        await updateAdminMediaStatus(item.id, 'ACTIVE');
+        await updateAdminMediaVisibility(item.id, 'PUBLIC');
+      }
+      await loadMedia();
+    } catch (err) {
+      alert(err.message || 'Publish update failed');
+    }
+  };
+
   if (loading) {
     return (
       <div style={{ textAlign: 'center', padding: '60px 20px' }}>
@@ -124,7 +144,7 @@ function AdminMediaList() {
 
   // Tab counts
   const draftCount = media.filter(m => m.status === 'DRAFT').length;
-  const publicCount = media.filter(m => m.status === 'ACTIVE' || m.status === 'PROCESSING').length;
+  const publicCount = media.filter(m => m.visibility === 'PUBLIC').length;
   const activeCount = media.filter(m => m.status === 'ACTIVE').length;
 
   return (
@@ -215,6 +235,7 @@ function AdminMediaList() {
                   <th>GENRE</th>
                   <th style={{ width: '80px' }}>DURATION</th>
                   <th>ACCESS MODE</th>
+                  <th>VISIBILITY</th>
                   <th>STATUS</th>
                   <th style={{ width: '120px' }}>ACTIONS</th>
                 </tr>
@@ -239,6 +260,11 @@ function AdminMediaList() {
                     <td>
                       <span className={`admin-badge admin-badge--${item.accessLevel.toLowerCase()}`}>
                         {item.accessLevel}
+                      </span>
+                    </td>
+                    <td>
+                      <span className={`admin-badge admin-badge--${String(item.visibility).toLowerCase()}`}>
+                        {item.visibility}
                       </span>
                     </td>
                     <td>
@@ -272,6 +298,13 @@ function AdminMediaList() {
                           onClick={() => navigate(`/admin/media/${item.id}/edit`)}
                         >
                           🔍
+                        </button>
+                        <button
+                          className="admin-table-action-btn"
+                          title={item.visibility === 'PUBLIC' && item.status === 'ACTIVE' ? 'Make Private' : 'Publish'}
+                          onClick={() => handlePublishToggle(item)}
+                        >
+                          {item.visibility === 'PUBLIC' && item.status === 'ACTIVE' ? '🔒' : '🌐'}
                         </button>
                       </div>
                     </td>

@@ -3,6 +3,7 @@ const fs = require('fs');
 
 const mediaRepository = require('../repositories/media.repository');
 const mediaFileRepository = require('../repositories/mediaFile.repository');
+const searchSyncService = require('./searchSync.service');
 const {
   maxAudioUploadBytes,
   maxImageUploadBytes,
@@ -177,6 +178,10 @@ async function uploadMediaFile(id, payload, file) {
       await mediaRepository.update(mediaId, {
         coverUrl: `/api/media/files/${created.id}/download`
       });
+      const updatedMedia = await mediaRepository.findById(mediaId);
+      if (updatedMedia) {
+        await searchSyncService.syncMedia(updatedMedia);
+      }
     }
 
     console.info(`[storage] upload driver=${provider.driver} key=${objectKey}`);

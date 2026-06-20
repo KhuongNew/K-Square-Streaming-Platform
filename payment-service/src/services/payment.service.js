@@ -236,9 +236,14 @@ async function getActiveSubscription(userIdValue) {
 
 async function getEntitlements(userIdValue) {
   const subscription = await getActiveSubscription(userIdValue);
+  const planCode = String(subscription?.plan_code || '').toUpperCase();
   const premium = Boolean(
     subscription
-    && ['PREMIUM_MONTHLY', 'PREMIUM_YEARLY'].includes(subscription.plan_code)
+    && (planCode === 'PREMIUM'
+      || planCode === 'PREMIUM_YEAR'
+      || planCode === 'PREMIUM_MONTHLY'
+      || planCode === 'PREMIUM_YEARLY'
+      || planCode.startsWith('PREMIUM_'))
   );
 
   return {

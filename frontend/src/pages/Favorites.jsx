@@ -3,13 +3,15 @@ import { useNavigate } from 'react-router-dom';
 import useAuthStore from '../store/authStore';
 import usePlayerStore from '../store/usePlayerStore';
 import SongTable from '../components/SongTable';
+import { normalizeMediaItem } from '../services/catalogApi';
+import { addMediaToDefaultPlaylist, listFavorites, unfavoriteMedia } from '../services/userLibraryApi';
 import '../assets/css/favorites.css';
 import '../assets/css/song-table.css';
 
 // ─────────────────────────────────────────────
 // ⚙️ ĐẶT true → dùng mock, false → gọi API thật
 // ─────────────────────────────────────────────
-const USE_MOCK = true;
+const USE_MOCK = false;
 
 // ─────────────────────────────────────────────
 // MOCK DATA
@@ -105,12 +107,12 @@ function useFavoritesMedia() {
         await new Promise(r => setTimeout(r, 400));
         setFavorites(MOCK_FAVORITES);
       } else {
-        const res = await fetch('/api/media/favorites', {
-          headers: { Authorization: `Bearer ${localStorage.getItem('token') ?? ''}` },
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = await res.json();
-        setFavorites(Array.isArray(json) ? json : (json.data ?? []));
+        const result = await listFavorites({ limit: 100, offset: 0 });
+        setFavorites((result.items || []).map((item) => ({
+          ...normalizeMediaItem(item),
+          cover: normalizeMediaItem(item).image,
+          addedAt: item.added_at || item.addedAt
+        })));
       }
     } catch (e) {
       setError(e.message);
@@ -154,14 +156,21 @@ export default function Favorites() {
     );
   }
 
-  const handleRemoveFavorite = (mediaId) => {
+  const handleRemoveFavorite = async (mediaId) => {
     setRemoved(prev => new Set([...prev, mediaId]));
-    // TODO: Call API DELETE /api/media/:mediaId/favorite
+    try {
+      await unfavoriteMedia(mediaId);
+    } catch {
+      setRemoved(prev => {
+        const next = new Set(prev);
+        next.delete(mediaId);
+        return next;
+      });
+    }
   };
 
-  const handleAddToPlaylist = (media) => {
-    // TODO: Open playlist selection modal
-    console.log('Add to playlist:', media);
+  const handleAddToPlaylist = async (media) => {
+    await addMediaToDefaultPlaylist(media.id).catch(() => {});
   };
 
   const handleViewDetail = (media) => {

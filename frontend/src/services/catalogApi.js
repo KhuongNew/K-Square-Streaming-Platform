@@ -17,13 +17,17 @@ export function mediaCover(item, fallbackSeed = 'media') {
 export function artistName(item) {
   if (item.artist_names) return item.artist_names;
   if (Array.isArray(item.artists) && item.artists.length) {
-    return item.artists.map((artist) => artist.name).filter(Boolean).join(', ');
+    return item.artists
+      .map((artist) => (typeof artist === 'string' ? artist : artist.name))
+      .filter(Boolean)
+      .join(', ');
   }
   return item.artist || 'Unknown Artist';
 }
 
 export function normalizeMediaItem(item) {
   const id = item.id || item.media_id || item.mediaId;
+  const cover = mediaCover(item, id);
   const streamPath = item.src
     || item.stream_url
     || item.streamUrl
@@ -36,8 +40,9 @@ export function normalizeMediaItem(item) {
     id,
     title: item.title,
     artist: artistName(item),
-    image: mediaCover(item, id),
-    thumbnail: mediaCover(item, id),
+    cover,
+    image: cover,
+    thumbnail: cover,
     src: resolveApiUrl(streamPath),
     type: item.media_type || item.type || 'AUDIO',
     genre: item.genre || item.genre_names || 'General',

@@ -3,10 +3,13 @@ import { useNavigate, useParams } from 'react-router-dom';
 import useAuthStore from '../store/authStore';
 import usePlayerStore from '../store/usePlayerStore';
 import SongTable from '../components/SongTable';
+import { resolveApiUrl } from '../services/apiClient';
+import { normalizeMediaItem } from '../services/catalogApi';
+import { addMediaToDefaultPlaylist, getPlaylist, removePlaylistItem } from '../services/userLibraryApi';
 import '../assets/css/playlistDetail.css';
 import '../assets/css/song-table.css';
 
-const USE_MOCK = true;
+const USE_MOCK = false;
 
 const MOCK_PLAYLISTS = {
   1: {
@@ -78,12 +81,21 @@ function usePlaylistDetail(playlistId) {
         if (!found) throw new Error('Playlist not found');
         setPlaylist(found);
       } else {
-        const res = await fetch(`/api/media/playlists/${playlistId}`, {
-          headers: { Authorization: `Bearer ${localStorage.getItem('token') ?? ''}` },
+        const data = await getPlaylist(playlistId);
+        const tracks = (data.items || []).map((item) => {
+          const normalized = normalizeMediaItem(item.mediaItem || item);
+          return {
+            ...normalized,
+            cover: normalized.image,
+            position: item.position,
+            addedAt: item.addedAt
+          };
         });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = await res.json();
-        setPlaylist(json);
+        setPlaylist({
+          ...data,
+          cover: resolveApiUrl(data.coverUrl) || tracks[0]?.image || '/album.svg',
+          tracks
+        });
       }
     } catch (e) {
       setError(e.message);
@@ -138,14 +150,24 @@ export default function PlaylistDetail() {
     );
   }
 
-  const handleDeleteTrack = (trackId) => {
+  const handleDeleteTrack = async (trackId) => {
     if (window.confirm('Xóa bài hát này khỏi playlist?')) {
       setDeletedTracks(prev => new Set([...prev, trackId]));
+      try {
+        await removePlaylistItem(playlist.id, trackId);
+      } catch (err) {
+        setDeletedTracks(prev => {
+          const next = new Set(prev);
+          next.delete(trackId);
+          return next;
+        });
+        alert(err.message || 'Xóa bài khỏi playlist thất bại');
+      }
     }
   };
 
-  const handleAddToPlaylist = (track) => {
-    console.log('Add to playlist:', track);
+  const handleAddToPlaylist = async (track) => {
+    await addMediaToDefaultPlaylist(track.id).catch(() => {});
   };
 
   const handleViewDetail = (track) => {

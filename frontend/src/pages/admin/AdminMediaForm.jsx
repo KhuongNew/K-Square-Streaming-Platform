@@ -12,6 +12,7 @@ import {
   unwrapItems,
   updateAdminMedia
 } from '../../services/adminApi';
+import { resolveApiUrl } from '../../services/apiClient';
 import { uploadMediaFile } from '../../services/mediaFileApi';
 /**
  * AdminMediaForm Component
@@ -85,12 +86,12 @@ function AdminMediaForm() {
     description: '',
     mediaType: 'AUDIO',
     genre: '',
-    status: 'DRAFT',
+    status: 'ACTIVE',
     releaseDate: new Date().toISOString().split('T')[0],
     duration: '',
     coverUrl: '',
     accessLevel: 'FREE',
-    visibility: 'PRIVATE',
+    visibility: 'PUBLIC',
     primaryArtist: '',
     featuredArtists: [],
     albumId: '',
@@ -136,7 +137,7 @@ function AdminMediaForm() {
             trackNumber: mediaItem.track_number ? String(mediaItem.track_number) : '1',
           });
           setDetectedDuration(Number(mediaItem.duration_seconds || 0));
-          setCoverPreview(mediaItem.cover_url || '');
+          setCoverPreview(resolveApiUrl(mediaItem.cover_url) || '');
         }
       } finally {
         setLoading(false);
@@ -154,7 +155,7 @@ function AdminMediaForm() {
     if (name === 'coverUrl' && !coverFile) setCoverPreview(value);
   };
 
-  const handleSave = async (forcedStatus) => {
+  const handleSave = async (overrides = {}) => {
     if (!formData.title.trim()) {
       alert('Please enter a title');
       return;
@@ -167,12 +168,12 @@ function AdminMediaForm() {
         slug: slugify(formData.title, 'media'),
         description: formData.description || null,
         mediaType: formData.mediaType,
-        status: forcedStatus || formData.status,
+        status: overrides.status || formData.status,
         releaseDate: formData.releaseDate || null,
         coverUrl: formData.coverUrl || null,
         durationSeconds: detectedDuration || null,
         accessTier: formData.accessLevel,
-        visibility: formData.visibility || 'PRIVATE',
+        visibility: overrides.visibility || formData.visibility || 'PRIVATE',
         albumId: formData.albumId || null,
         trackNumber: formData.albumId ? Number(formData.trackNumber || 1) : null,
         artistIds: formData.primaryArtist ? [Number(formData.primaryArtist)] : []
@@ -473,6 +474,29 @@ function AdminMediaForm() {
               </button>
             </div>
           </div>
+
+          <div className="admin-form-group">
+            <label className="admin-form-label">Visibility</label>
+            <div className="admin-toggle-group">
+              <button
+                type="button"
+                className={`admin-toggle-btn ${formData.visibility === 'PRIVATE' ? 'active' : ''}`}
+                onClick={() => setFormData(prev => ({ ...prev, visibility: 'PRIVATE' }))}
+              >
+                Private
+              </button>
+              <button
+                type="button"
+                className={`admin-toggle-btn ${formData.visibility === 'PUBLIC' ? 'active' : ''}`}
+                onClick={() => setFormData(prev => ({ ...prev, visibility: 'PUBLIC' }))}
+              >
+                Public
+              </button>
+            </div>
+            <p className="admin-form-hint">
+              Media is visible to users only when status is Active and visibility is Public. New admin uploads are published by default.
+            </p>
+          </div>
         </div>
       </div>
 
@@ -491,14 +515,21 @@ function AdminMediaForm() {
         </button>
         <button
           className="admin-btn admin-btn-primary"
-          onClick={() => handleSave('DRAFT')}
+          onClick={() => handleSave({ status: 'DRAFT', visibility: 'PRIVATE' })}
           disabled={saving}
         >
           Save Draft
         </button>
         <button
+          className="admin-btn admin-btn-secondary"
+          onClick={() => handleSave({ status: 'ACTIVE', visibility: 'PUBLIC' })}
+          disabled={saving}
+        >
+          Publish
+        </button>
+        <button
           className="admin-btn admin-btn-primary"
-          onClick={() => handleSave()}
+          onClick={() => handleSave({ status: 'ACTIVE', visibility: 'PUBLIC' })}
           disabled={saving}
           style={{
             display: 'flex',
@@ -507,7 +538,7 @@ function AdminMediaForm() {
           }}
         >
           {saving && <div className="admin-loading-spinner" style={{ width: '14px', height: '14px' }} />}
-          {isEdit ? 'Update Media' : 'Create Media'}
+          {isEdit ? 'Update & Publish' : 'Create & Publish'}
         </button>
       </div>
     </div>

@@ -11,6 +11,7 @@ function Subscription() {
   const [searchParams] = useSearchParams();
   const accessToken = useAuthStore((state) => state.accessToken);
   const authUser = useAuthStore((state) => state.user);
+  const setAuthUser = useAuthStore((state) => state.setUser);
   const isAuthenticated = Boolean(accessToken && authUser);
   const subscription = usePaymentStore((state) => state.currentSubscription);
   const loading = usePaymentStore((state) => state.loading);
@@ -40,6 +41,18 @@ function Subscription() {
     isAuthenticated,
     loadSubscription
   ]);
+
+  useEffect(() => {
+    if (!authUser) return;
+    const isPremium = Boolean(
+      subscription
+      && subscription.status === 'ACTIVE'
+      && String(subscription.plan_code || '').toUpperCase().startsWith('PREMIUM')
+    );
+    if (authUser.isPremium !== isPremium) {
+      setAuthUser({ ...authUser, isPremium });
+    }
+  }, [authUser, setAuthUser, subscription]);
 
   return (
     <div className="page subscription-page">

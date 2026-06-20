@@ -21,9 +21,26 @@ export async function listMyPlaylists(params = {}) {
   const response = await apiClient.get('/api/media/playlists/me', {
     params: {
       limit: params.limit || 20,
-      offset: params.offset || 0
+      offset: params.offset || 0,
+      page: params.page || undefined
     }
   });
+  return dataOf(response);
+}
+
+export async function listFavorites(params = {}) {
+  const response = await apiClient.get('/api/media/favorites', {
+    params: {
+      limit: params.limit || 20,
+      offset: params.offset || 0,
+      page: params.page || undefined
+    }
+  });
+  return dataOf(response);
+}
+
+export async function getPlaylist(playlistId) {
+  const response = await apiClient.get(`/api/media/playlists/${playlistId}`);
   return dataOf(response);
 }
 
@@ -32,8 +49,23 @@ export async function createPlaylist(payload) {
   return dataOf(response).playlist || dataOf(response);
 }
 
+export async function updatePlaylist(playlistId, payload) {
+  const response = await apiClient.patch(`/api/media/playlists/${playlistId}`, payload);
+  return dataOf(response).playlist || dataOf(response);
+}
+
+export async function deletePlaylist(playlistId) {
+  const response = await apiClient.delete(`/api/media/playlists/${playlistId}`);
+  return dataOf(response);
+}
+
 export async function addPlaylistItem(playlistId, mediaId) {
   const response = await apiClient.post(`/api/media/playlists/${playlistId}/items`, { mediaId });
+  return dataOf(response);
+}
+
+export async function removePlaylistItem(playlistId, mediaId) {
+  const response = await apiClient.delete(`/api/media/playlists/${playlistId}/items/${mediaId}`);
   return dataOf(response);
 }
 
