@@ -2,6 +2,7 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import useAuthStore from '../store/authStore';
 import usePlayerStore from '../store/usePlayerStore';
+import { favoriteMedia, unfavoriteMedia } from '../services/userLibraryApi';
 
 export default function SongTable({
   songs = [],
@@ -11,6 +12,7 @@ export default function SongTable({
   onRemove,
   onAddPlaylist,
   onViewDetail,
+  onFavoriteRemove,
   showArtistColumn = true,
   showRemoveBtn = false,
   tableClassName = 'st',
@@ -18,11 +20,16 @@ export default function SongTable({
   isEmpty = false,
   emptyMessage = 'Không có bài hát nào.',
   skeletonRows = 6,
+  initialFavoritedIds = [],
 }) {
   const navigate = useNavigate();
   const user = useAuthStore(s => s.user);
   const { playSong, setPlaying } = usePlayerStore();
-  const [favorites, setFavorites] = React.useState(new Set());
+  const [favorites, setFavorites] = React.useState(() => new Set(initialFavoritedIds));
+
+  React.useEffect(() => {
+    setFavorites(new Set(initialFavoritedIds));
+  }, [initialFavoritedIds]);
 
   const formatDuration = (seconds) => {
     const mins = Math.floor(seconds / 60);
@@ -50,17 +57,38 @@ export default function SongTable({
     }
   };
 
-  const handleToggleFav = (e, songId) => {
+  const handleToggleFav = async (e, songId) => {
     e.stopPropagation();
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+
+    const wasFav = favorites.has(songId);
+    const nowFav = !wasFav;
+
     setFavorites(prev => {
       const newSet = new Set(prev);
-      if (newSet.has(songId)) {
-        newSet.delete(songId);
-      } else {
-        newSet.add(songId);
-      }
+      if (nowFav) newSet.add(songId);
+      else newSet.delete(songId);
       return newSet;
     });
+
+    try {
+      if (nowFav) {
+        await favoriteMedia(songId);
+      } else {
+        await unfavoriteMedia(songId);
+        if (onFavoriteRemove) onFavoriteRemove(songId);
+      }
+    } catch {
+      setFavorites(prev => {
+        const newSet = new Set(prev);
+        if (wasFav) newSet.add(songId);
+        else newSet.delete(songId);
+        return newSet;
+      });
+    }
   };
 
   const handleAction = (e, action, song) => {

@@ -7,6 +7,7 @@ import {
   listRecommendations,
   listTrendingMedia
 } from '../services/mediaApi';
+import { getFavoriteIds } from '../services/userLibraryApi';
 import useAuthStore from '../store/authStore';
 import usePlayerStore from '../store/usePlayerStore';
 import MediaCard from '../components/MediaCard';
@@ -172,7 +173,7 @@ function HeroSection({ onDiscoverClick }) {
           <button className="btn-discover" type="button" onClick={onDiscoverClick}>
             Khám phá ngay
           </button>
-          <Link className="btn-playlist" to="/media">Mở thư viện</Link>
+          <Link className="btn-playlist" to="/library">Mở thư viện</Link>
         </div>
       </div>
     </section>
@@ -213,7 +214,7 @@ function MusicGrid({ title, songs, showViewAll = true }) {
 // ─────────────────────────────────────────────
 // TRENDING SECTION - SỬ DỤNG SONGTABLE
 // ─────────────────────────────────────────────
-function TrendingSection({ trendingRef, songs }) {
+function TrendingSection({ trendingRef, songs, favoritedIds = [] }) {
   if (!songs.length) return null;
 
   const navigate = useNavigate();
@@ -251,6 +252,7 @@ function TrendingSection({ trendingRef, songs }) {
         songs={songs}
         currentTrackId={currentSong?.id}
         isPlaying={isPlaying}
+        initialFavoritedIds={favoritedIds}
         onAddPlaylist={handleAddToPlaylist}
         onViewDetail={handleViewDetail}
         tableClassName="st"
@@ -373,6 +375,15 @@ function Home() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [useMockData, setUseMockData] = useState(false);
+  const [favoritedIds, setFavoritedIds] = useState([]);
+
+  useEffect(() => {
+    if (user) {
+      getFavoriteIds().then(ids => setFavoritedIds(ids)).catch(() => {});
+    } else {
+      setFavoritedIds([]);
+    }
+  }, [user]);
 
   const loadHomeData = useCallback(async () => {
     setLoading(true);
@@ -475,7 +486,7 @@ function Home() {
           )}
           <MusicGrid title="Gợi Ý Cho Bạn" songs={homeData.topSongs} />
           <MusicGrid title="Bài Hát Mới Nhất" songs={homeData.newReleases} />
-          <TrendingSection trendingRef={trendingSectionRef} songs={homeData.trendingSongs} />
+          <TrendingSection trendingRef={trendingSectionRef} songs={homeData.trendingSongs} favoritedIds={favoritedIds} />
           <ArtistsSection artists={homeData.artists} />
           <VideosSection videos={homeData.videos} />
           <AlbumsSection albums={homeData.albums} />

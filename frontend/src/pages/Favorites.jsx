@@ -4,7 +4,7 @@ import useAuthStore from '../store/authStore';
 import usePlayerStore from '../store/usePlayerStore';
 import SongTable from '../components/SongTable';
 import { normalizeMediaItem } from '../services/catalogApi';
-import { addMediaToDefaultPlaylist, listFavorites, unfavoriteMedia } from '../services/userLibraryApi';
+import { addMediaToDefaultPlaylist, listFavorites } from '../services/userLibraryApi';
 import '../assets/css/favorites.css';
 import '../assets/css/song-table.css';
 
@@ -156,17 +156,9 @@ export default function Favorites() {
     );
   }
 
-  const handleRemoveFavorite = async (mediaId) => {
+  const handleRemoveFavorite = (mediaId) => {
+    // API call is handled by SongTable's handleToggleFav
     setRemoved(prev => new Set([...prev, mediaId]));
-    try {
-      await unfavoriteMedia(mediaId);
-    } catch {
-      setRemoved(prev => {
-        const next = new Set(prev);
-        next.delete(mediaId);
-        return next;
-      });
-    }
   };
 
   const handleAddToPlaylist = async (media) => {
@@ -219,12 +211,12 @@ export default function Favorites() {
             songs={displayedFavorites}
             currentTrackId={currentSong?.id}
             isPlaying={isPlaying}
-            onRemove={handleRemoveFavorite}
+            initialFavoritedIds={displayedFavorites.map(f => f.id)}
+            onFavoriteRemove={handleRemoveFavorite}
             onAddPlaylist={handleAddToPlaylist}
             onViewDetail={handleViewDetail}
             tableClassName="st"
             showArtistColumn={true}
-            showRemoveBtn={true}
           />
         )}
       </div>

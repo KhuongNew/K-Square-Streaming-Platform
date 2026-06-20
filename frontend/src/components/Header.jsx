@@ -57,7 +57,7 @@ function Header() {
           type="search"
           value={searchQuery}
           onChange={(event) => setSearchQuery(event.target.value)}
-          placeholder="Tim kiem bai hat, nghe si, album..."
+          placeholder="Tìm kiếm bài hát, nghệ sĩ, album..."
         />
       </form>
 
@@ -99,11 +99,11 @@ function Header() {
           <div className="auth-buttons">
             <div className="login-btn-border-wrapper">
               <NavLink className="btn btn-secondary" to="/login">
-                Dang nhap
+                Đăng nhập
               </NavLink>
             </div>
             <NavLink className="btn btn-primary" to="/register">
-              Dang ky
+              Đăng ký
             </NavLink>
           </div>
         )}

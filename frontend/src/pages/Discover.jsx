@@ -335,10 +335,7 @@ function GenreSection({ onGenreClick }) {
   return (
     <section className="dc-section">
       <div className="dc-section__header">
-        <h2 className="dc-section__title">Music <span className="dc-pink">Genres</span></h2>
-        <Link to="/media/genres" className="dc-view-all">
-          <span className="dc-view-all__plus">+</span> View All
-        </Link>
+        <h2 className="dc-section__title">Thể loại <span className="dc-pink">Âm nhạc</span></h2>
       </div>
       <div className="dc-genre-grid">
         {GENRE_CARDS.map(g => (
@@ -378,10 +375,7 @@ function ArtistsSection() {
   return (
     <section className="dc-section">
       <div className="dc-section__header">
-        <h2 className="dc-section__title">Popular <span className="dc-pink">Artists</span></h2>
-        <Link to="/media/artists" className="dc-view-all">
-          <span className="dc-view-all__plus">+</span> View All
-        </Link>
+        <h2 className="dc-section__title">Nghệ sĩ <span className="dc-pink">Nổi tiếng</span></h2>
       </div>
       <div className="dc-artists-grid">
         {artists.map(a => (
