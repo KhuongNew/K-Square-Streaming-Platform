@@ -1,8 +1,10 @@
 const repository = require('../repositories/admin.repository');
 const mediaRepository = require('../repositories/media.repository');
-const mediaService = require('./media.service');
 const searchSyncService = require('./searchSync.service');
 const validator = require('../validators/admin.validator');
+const {
+  validateCreatePayload
+} = require('../validators/media.validator');
 
 function httpError(statusCode, message, code) {
   const error = new Error(message);
@@ -54,25 +56,31 @@ async function createMedia(payload, userId) {
   const trackNumber = payload.trackNumber === undefined
     ? undefined
     : validator.validateMediaUpdate({ trackNumber: payload.trackNumber }).trackNumber;
-  const createPayload = { ...payload, createdByUserId: userId || null };
+  const createPayload = validateCreatePayload({ ...payload, createdByUserId: userId || null });
   delete createPayload.artistIds;
   delete createPayload.genreIds;
   delete createPayload.trackNumber;
-
-  const created = await mediaService.createMedia(createPayload);
-  if (artistIds !== undefined || genreIds !== undefined) {
-    await repository.updateMedia(created.mediaItem.id, { artistIds, genreIds });
-  }
-  if (trackNumber !== undefined && created.mediaItem.album_id) {
-    await repository.syncMediaAlbumTrack(
-      created.mediaItem.id,
-      Number(created.mediaItem.album_id),
-      trackNumber || 1
-    );
-  }
-  const mediaItem = await repository.findMedia(created.mediaItem.id);
+  const slug = await createUniqueMediaSlug(createPayload.title, createPayload.slug);
+  const mediaItem = await repository.createMedia({
+    ...createPayload,
+    slug,
+    artistIds,
+    genreIds,
+    trackNumber: trackNumber || 1
+  });
   const searchSync = await searchSyncService.syncMedia(mediaItem);
   return { mediaItem, searchSync };
+}
+
+async function createUniqueMediaSlug(title, requestedSlug) {
+  const base = normalizedSlug(requestedSlug || title);
+  let slug = base;
+  let suffix = 2;
+  while (await mediaRepository.findBySlug(slug)) {
+    slug = `${base.slice(0, 174)}-${suffix}`;
+    suffix += 1;
+  }
+  return slug;
 }
 
 async function updateMedia(id, payload) {
@@ -108,20 +116,39 @@ async function setMediaState(id, payload, field, allowed) {
 }
 
 async function deleteMedia(id) {
+  const mediaId = validator.validateId(id, 'mediaId');
+  const item = await mediaDetail(mediaId);
   return {
     message: 'Media item deleted successfully',
-    searchSync: await mediaService.deleteMedia(id)
+    searchSync: await softDeleteMediaAndSync(item)
   };
+}
+
+async function softDeleteMediaAndSync(item) {
+  await mediaRepository.softDelete(item.id);
+  await syncAlbumForDeletedMedia(item);
+  await syncArtistsForDeletedMedia(item);
+  return searchSyncService.removeMedia(item.id);
+}
+
+async function syncAlbumForDeletedMedia(item) {
+  if (!item.album_id) return;
+  const album = await repository.albums.find(Number(item.album_id));
+  if (album) await searchSyncService.syncAlbum(album);
+}
+
+async function syncArtistsForDeletedMedia(item) {
+  for (const artist of item.artists || []) {
+    const current = await repository.artists.find(Number(artist.id));
+    if (current) await searchSyncService.syncArtist(current);
+  }
 }
 
 function resourceService(name, resource, validatePayload) {
   const singular = name.slice(0, -1);
   return {
     async list(query) {
-      const filters = validator.validatePagination(query);
-      if (name === 'albums' && query.artistId !== undefined) {
-        filters.artistId = validator.validateId(query.artistId, 'artistId');
-      }
+      const filters = validator.validateAdminResourceList(query, resourceListOptions(name));
       const result = await resource.list(filters);
       return {
         items: result.rows,
@@ -177,6 +204,24 @@ function resourceService(name, resource, validatePayload) {
       return { message: `${singular} deleted successfully` };
     }
   };
+}
+
+function resourceListOptions(name) {
+  if (name === 'albums') {
+    return {
+      statuses: ['DRAFT', 'ACTIVE', 'INACTIVE'],
+      sorts: ['title', 'releaseDate', 'createdAt', 'trackCount'],
+      defaultSort: 'title'
+    };
+  }
+  if (name === 'artists') {
+    return {
+      statuses: ['DRAFT', 'ACTIVE', 'INACTIVE'],
+      sorts: ['name', 'createdAt', 'mediaCount', 'albumCount'],
+      defaultSort: 'name'
+    };
+  }
+  return { sorts: ['name'], defaultSort: 'name' };
 }
 
 async function syncRelatedMedia(mediaIds) {

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import '../../assets/css/admin.css';
-import { deleteAdminAlbum, listAdminAlbums, unwrapItems } from '../../services/adminApi';
+import { deleteAdminAlbum, listAdminAlbums, listAdminArtists, unwrapItems } from '../../services/adminApi';
 import { resolveApiUrl } from '../../services/apiClient';
 /**
  * AdminAlbumList Component
@@ -15,17 +15,40 @@ function AdminAlbumList() {
   const [error, setError] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [searchTerm, setSearchTerm] = useState('');
+  const [artistFilter, setArtistFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [minTrackCount, setMinTrackCount] = useState('');
+  const [maxTrackCount, setMaxTrackCount] = useState('');
+  const [sortBy, setSortBy] = useState('title');
+  const [sortDir, setSortDir] = useState('asc');
+  const [artists, setArtists] = useState([]);
   const itemsPerPage = 10;
 
   useEffect(() => {
-    loadAlbums();
+    loadArtists();
   }, []);
+
+  useEffect(() => {
+    loadAlbums();
+    setCurrentPage(1);
+  }, [searchTerm, artistFilter, statusFilter, minTrackCount, maxTrackCount, sortBy, sortDir]);
+
+  const loadArtists = async () => {
+    const result = await listAdminArtists({ limit: 100, offset: 0 }).catch(() => ({ items: [] }));
+    setArtists(unwrapItems(result));
+  };
 
   const loadAlbums = async () => {
     setLoading(true);
     setError(null);
     try {
-      const result = await listAdminAlbums({ limit: 100, offset: 0 });
+      const params = { limit: 100, offset: 0, sortBy, sortDir };
+      if (searchTerm.trim()) params.q = searchTerm.trim();
+      if (artistFilter !== 'all') params.artistId = artistFilter;
+      if (statusFilter !== 'all') params.status = statusFilter;
+      if (minTrackCount !== '') params.minTrackCount = minTrackCount;
+      if (maxTrackCount !== '') params.maxTrackCount = maxTrackCount;
+      const result = await listAdminAlbums(params);
       setAlbums(unwrapItems(result).map((album) => ({
         id: album.id,
         title: album.title,
@@ -42,15 +65,7 @@ function AdminAlbumList() {
     }
   };
 
-  // Filter
-  let filtered = albums;
-  if (searchTerm) {
-    filtered = albums.filter(a =>
-      a.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      a.artist.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      String(a.id).toLowerCase().includes(searchTerm.toLowerCase())
-    );
-  }
+  const filtered = albums;
 
   const totalPages = Math.ceil(filtered.length / itemsPerPage);
   const paginatedAlbums = filtered.slice(
@@ -121,6 +136,31 @@ function AdminAlbumList() {
         >
           <span>➕</span> Create Album
         </button>
+      </div>
+
+      <div className="admin-filter-panel" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '12px', marginBottom: '24px' }}>
+        <select className="admin-form-select" value={artistFilter} onChange={(e) => setArtistFilter(e.target.value)}>
+          <option value="all">All Artists</option>
+          {artists.map((artist) => <option key={artist.id} value={artist.id}>{artist.name}</option>)}
+        </select>
+        <select className="admin-form-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+          <option value="all">All Status</option>
+          <option value="DRAFT">Draft</option>
+          <option value="ACTIVE">Active</option>
+          <option value="INACTIVE">Inactive</option>
+        </select>
+        <input className="admin-form-input" type="number" min="0" placeholder="Min tracks" value={minTrackCount} onChange={(e) => setMinTrackCount(e.target.value)} />
+        <input className="admin-form-input" type="number" min="0" placeholder="Max tracks" value={maxTrackCount} onChange={(e) => setMaxTrackCount(e.target.value)} />
+        <select className="admin-form-select" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+          <option value="title">Sort by Title</option>
+          <option value="releaseDate">Sort by Release Date</option>
+          <option value="createdAt">Sort by Created</option>
+          <option value="trackCount">Sort by Tracks</option>
+        </select>
+        <select className="admin-form-select" value={sortDir} onChange={(e) => setSortDir(e.target.value)}>
+          <option value="asc">Ascending</option>
+          <option value="desc">Descending</option>
+        </select>
       </div>
 
       {paginatedAlbums.length > 0 ? (

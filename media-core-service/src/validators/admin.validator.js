@@ -74,6 +74,33 @@ function optionalPositiveInteger(value, field) {
   return parsed;
 }
 
+function optionalNonNegativeInteger(value, field) {
+  if (value === undefined || value === null || value === '') return null;
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed < 0) {
+    throw validationError(`${field} must be a non-negative integer`);
+  }
+  return parsed;
+}
+
+function sortDirection(value) {
+  if (value === undefined || value === null || value === '') return 'asc';
+  const normalized = String(value).trim().toLowerCase();
+  if (!['asc', 'desc'].includes(normalized)) {
+    throw validationError('sortDir must be asc or desc');
+  }
+  return normalized;
+}
+
+function sortBy(value, field, allowed, defaultValue) {
+  if (value === undefined || value === null || value === '') return defaultValue;
+  const normalized = String(value).trim();
+  if (!allowed.includes(normalized)) {
+    throw validationError(`${field} must be one of: ${allowed.join(', ')}`);
+  }
+  return normalized;
+}
+
 function ids(value, field) {
   if (value === undefined) return undefined;
   if (!Array.isArray(value) || value.length > 100) {
@@ -110,8 +137,30 @@ function validateMediaList(query) {
       : null,
     accessTier: query.accessTier
       ? enumValue(query.accessTier, 'accessTier', ACCESS_TIERS)
-      : null
+      : null,
+    albumId: query.albumId ? id(query.albumId, 'albumId') : null,
+    artistId: query.artistId ? id(query.artistId, 'artistId') : null,
+    sortBy: sortBy(query.sortBy, 'sortBy', ['title', 'createdAt', 'updatedAt', 'duration', 'playCount'], 'updatedAt'),
+    sortDir: sortDirection(query.sortDir || 'desc')
   };
+}
+
+function validateAdminResourceList(query = {}, options = {}) {
+  const filters = pagination(query);
+  if (query.status !== undefined && query.status !== '' && options.statuses) {
+    filters.status = enumValue(query.status, 'status', options.statuses);
+  }
+  if (query.artistId !== undefined && query.artistId !== '') {
+    filters.artistId = id(query.artistId, 'artistId');
+  }
+  filters.sortBy = sortBy(query.sortBy, 'sortBy', options.sorts || [], options.defaultSort);
+  filters.sortDir = sortDirection(query.sortDir || options.defaultSortDir || 'asc');
+  for (const field of ['minTrackCount', 'maxTrackCount', 'minMediaCount', 'maxMediaCount', 'minAlbumCount', 'maxAlbumCount']) {
+    if (query[field] !== undefined && query[field] !== '') {
+      filters[field] = optionalNonNegativeInteger(query[field], field);
+    }
+  }
+  return filters;
 }
 
 function validateMediaUpdate(payload) {
@@ -209,6 +258,7 @@ module.exports = {
   validateId: id,
   validatePagination: pagination,
   validateMediaList,
+  validateAdminResourceList,
   validateMediaUpdate,
   validateStatePayload,
   validateArtistPayload,

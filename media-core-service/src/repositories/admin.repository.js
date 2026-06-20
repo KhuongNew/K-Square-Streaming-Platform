@@ -37,15 +37,35 @@ async function listMedia(filters) {
       params.push(filters[field]);
     }
   }
+  if (filters.albumId) {
+    conditions.push('m.album_id = ?');
+    params.push(filters.albumId);
+  }
+  if (filters.artistId) {
+    conditions.push(`EXISTS (
+      SELECT 1 FROM media_artists ma_filter
+      WHERE ma_filter.media_item_id = m.id AND ma_filter.artist_id = ?
+    )`);
+    params.push(filters.artistId);
+  }
   if (!filters.status) {
     conditions.push("m.status <> 'DELETED'");
   }
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+  const sortColumns = {
+    title: 'm.title',
+    createdAt: 'm.created_at',
+    updatedAt: 'm.updated_at',
+    duration: 'm.duration_seconds',
+    playCount: 'm.play_count'
+  };
+  const orderColumn = sortColumns[filters.sortBy] || 'm.updated_at';
+  const orderDirection = filters.sortDir === 'asc' ? 'ASC' : 'DESC';
   const [rows] = await pool.execute(
     `SELECT ${mediaListColumns}, a.title AS album_title
      FROM media_items m LEFT JOIN albums a ON a.id = m.album_id
      ${where}
-     ORDER BY m.updated_at DESC
+     ORDER BY ${orderColumn} ${orderDirection}, m.id ${orderDirection}
      LIMIT ${filters.limit} OFFSET ${filters.offset}`,
     params
   );
@@ -54,6 +74,74 @@ async function listMedia(filters) {
     params
   );
   return { rows, total: Number(countRows[0].total) };
+}
+
+async function createMedia(values) {
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [result] = await connection.execute(
+      `INSERT INTO media_items (
+         title, slug, description, media_type, album_id, cover_url,
+         duration_seconds, release_date, visibility, status, access_tier,
+         created_by_user_id
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        values.title,
+        values.slug,
+        values.description,
+        values.mediaType,
+        values.albumId,
+        values.coverUrl,
+        values.durationSeconds,
+        values.releaseDate,
+        values.visibility,
+        values.status,
+        values.accessTier,
+        values.createdByUserId
+      ]
+    );
+    const mediaId = result.insertId;
+    if (values.artistIds !== undefined) {
+      for (let index = 0; index < values.artistIds.length; index += 1) {
+        await connection.execute(
+          `INSERT INTO media_artists
+           (media_item_id, artist_id, credit_role, display_order)
+           VALUES (?, ?, 'PRIMARY', ?)`,
+          [mediaId, values.artistIds[index], index]
+        );
+      }
+    }
+    if (values.genreIds !== undefined) {
+      for (const genreId of values.genreIds) {
+        await connection.execute(
+          'INSERT INTO media_genres (media_item_id, genre_id) VALUES (?, ?)',
+          [mediaId, genreId]
+        );
+      }
+    }
+    if (values.trackNumber !== undefined && values.albumId) {
+      await connection.execute(
+        `DELETE at FROM album_tracks at
+         JOIN media_items m ON m.id = at.media_item_id
+         WHERE at.album_id = ? AND at.disc_number = 1 AND at.track_number = ?
+           AND m.status = 'DELETED'`,
+        [values.albumId, values.trackNumber]
+      );
+      await connection.execute(
+        `INSERT INTO album_tracks (album_id, media_item_id, disc_number, track_number)
+         VALUES (?, ?, 1, ?)`,
+        [values.albumId, mediaId, values.trackNumber]
+      );
+    }
+    await connection.commit();
+    return findMedia(mediaId);
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
 }
 
 async function findMedia(id) {
@@ -178,26 +266,50 @@ async function listRelatedMediaIds(resource, id) {
 
 function resourceRepository(table, columns, orderColumn) {
   return {
-    async list({ q, limit, offset, artistId }) {
+    async list(filters) {
       const conditions = [];
       const params = [];
+      const { q, limit, offset, artistId, status, sortBy, sortDir, minTrackCount, maxTrackCount, minMediaCount, maxMediaCount, minAlbumCount, maxAlbumCount } = filters;
       if (q) {
         conditions.push(`(${columns.search.map((column) => `${column} LIKE ?`).join(' OR ')})`);
         columns.search.forEach(() => params.push(`%${q}%`));
       }
       if (artistId) {
-        conditions.push('primary_artist_id = ?');
+        conditions.push(`EXISTS (
+          SELECT 1 FROM album_artists aa_filter
+          WHERE aa_filter.album_id = ${table}.id AND aa_filter.artist_id = ?
+        )`);
         params.push(artistId);
       }
+      if (status && columns.map.status) {
+        conditions.push(`${table}.status = ?`);
+        params.push(status);
+      }
       const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+      const having = [];
+      const havingParams = [];
+      if (minTrackCount !== null && minTrackCount !== undefined) { having.push('trackCount >= ?'); havingParams.push(minTrackCount); }
+      if (maxTrackCount !== null && maxTrackCount !== undefined) { having.push('trackCount <= ?'); havingParams.push(maxTrackCount); }
+      if (minMediaCount !== null && minMediaCount !== undefined) { having.push('mediaCount >= ?'); havingParams.push(minMediaCount); }
+      if (maxMediaCount !== null && maxMediaCount !== undefined) { having.push('mediaCount <= ?'); havingParams.push(maxMediaCount); }
+      if (minAlbumCount !== null && minAlbumCount !== undefined) { having.push('albumCount >= ?'); havingParams.push(minAlbumCount); }
+      if (maxAlbumCount !== null && maxAlbumCount !== undefined) { having.push('albumCount <= ?'); havingParams.push(maxAlbumCount); }
+      const havingClause = having.length ? `HAVING ${having.join(' AND ')}` : '';
+      const sortable = columns.sort || {};
+      const orderBy = sortable[sortBy] || orderColumn;
+      const direction = sortDir === 'desc' ? 'DESC' : 'ASC';
       const [rows] = await pool.execute(
         `SELECT ${columns.select} FROM ${table} ${where}
-         ORDER BY ${orderColumn} LIMIT ${limit} OFFSET ${offset}`,
-        params
+         ${havingClause}
+         ORDER BY ${orderBy} ${direction}, ${table}.id ${direction} LIMIT ${limit} OFFSET ${offset}`,
+        [...params, ...havingParams]
       );
       const [countRows] = await pool.execute(
-        `SELECT COUNT(*) AS total FROM ${table} ${where}`,
-        params
+        `SELECT COUNT(*) AS total FROM (
+          SELECT ${columns.countSelect || columns.select} FROM ${table} ${where}
+          ${havingClause}
+        ) counted`,
+        [...params, ...havingParams]
       );
       return { rows, total: Number(countRows[0].total) };
     },
@@ -236,9 +348,31 @@ function resourceRepository(table, columns, orderColumn) {
 const artists = resourceRepository('artists', {
   select: `id, name, slug, biography AS bio, image_url AS avatarUrl,
     cover_url AS coverUrl, status, created_at, updated_at,
-    (SELECT COUNT(*) FROM media_artists ma WHERE ma.artist_id = artists.id) AS mediaCount`,
+    (SELECT COUNT(DISTINCT ma.media_item_id)
+     FROM media_artists ma
+     JOIN media_items m ON m.id = ma.media_item_id
+     WHERE ma.artist_id = artists.id AND m.status <> 'DELETED') AS mediaCount,
+    (SELECT COUNT(DISTINCT aa.album_id)
+     FROM album_artists aa
+     JOIN albums al ON al.id = aa.album_id
+     WHERE aa.artist_id = artists.id) AS albumCount`,
+  countSelect: `id,
+    (SELECT COUNT(DISTINCT ma.media_item_id)
+     FROM media_artists ma
+     JOIN media_items m ON m.id = ma.media_item_id
+     WHERE ma.artist_id = artists.id AND m.status <> 'DELETED') AS mediaCount,
+    (SELECT COUNT(DISTINCT aa.album_id)
+     FROM album_artists aa
+     JOIN albums al ON al.id = aa.album_id
+     WHERE aa.artist_id = artists.id) AS albumCount`,
   search: ['name', 'slug'],
-  map: { name: 'name', slug: 'slug', biography: 'biography', imageUrl: 'image_url' }
+  sort: {
+    name: 'artists.name',
+    createdAt: 'artists.created_at',
+    mediaCount: 'mediaCount',
+    albumCount: 'albumCount'
+  },
+  map: { name: 'name', slug: 'slug', biography: 'biography', imageUrl: 'image_url', status: 'status' }
 }, 'name');
 
 const albums = resourceRepository('albums', {
@@ -248,11 +382,25 @@ const albums = resourceRepository('albums', {
      FROM album_artists aa
      JOIN artists a ON a.id = aa.artist_id
      WHERE aa.album_id = albums.id) AS artistNames,
-    (SELECT COUNT(*) FROM album_tracks at WHERE at.album_id = albums.id) AS trackCount`,
+    (SELECT COUNT(DISTINCT at.media_item_id)
+     FROM album_tracks at
+     JOIN media_items m ON m.id = at.media_item_id
+     WHERE at.album_id = albums.id AND m.status <> 'DELETED') AS trackCount`,
+  countSelect: `id,
+    (SELECT COUNT(DISTINCT at.media_item_id)
+     FROM album_tracks at
+     JOIN media_items m ON m.id = at.media_item_id
+     WHERE at.album_id = albums.id AND m.status <> 'DELETED') AS trackCount`,
   search: ['title', 'slug'],
+  sort: {
+    title: 'albums.title',
+    releaseDate: 'albums.release_date',
+    createdAt: 'albums.created_at',
+    trackCount: 'trackCount'
+  },
   map: {
     title: 'title', slug: 'slug', primaryArtistId: 'primary_artist_id',
-    description: 'description', coverUrl: 'cover_url', releaseDate: 'release_date'
+    description: 'description', coverUrl: 'cover_url', releaseDate: 'release_date', status: 'status'
   }
 }, 'title');
 
@@ -264,6 +412,7 @@ const genres = resourceRepository('genres', {
 
 module.exports = {
   listMedia,
+  createMedia,
   findMedia,
   updateMedia,
   syncMediaAlbumTrack,

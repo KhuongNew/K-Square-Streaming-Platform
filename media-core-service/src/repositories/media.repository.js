@@ -128,12 +128,23 @@ async function update(id, values) {
 }
 
 async function softDelete(id) {
-  await pool.execute(
-    `UPDATE media_items
-     SET status = 'DELETED', visibility = 'PRIVATE'
-     WHERE id = ?`,
-    [id]
-  );
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    await connection.execute('DELETE FROM album_tracks WHERE media_item_id = ?', [id]);
+    await connection.execute(
+      `UPDATE media_items
+       SET status = 'DELETED', visibility = 'PRIVATE', album_id = NULL
+       WHERE id = ?`,
+      [id]
+    );
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
 }
 
 async function incrementPlayCount(id) {

@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import '../../assets/css/admin.css';
 import {
   deleteAdminMedia,
+  listAdminAlbums,
+  listAdminArtists,
   listAdminMedia,
   unwrapItems,
   updateAdminMediaStatus,
@@ -24,20 +26,48 @@ function AdminMediaList() {
   const [filteredMedia, setFilteredMedia] = useState([]);
   const [activeTab, setActiveTab] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
+  const [mediaTypeFilter, setMediaTypeFilter] = useState('all');
+  const [albumFilter, setAlbumFilter] = useState('all');
+  const [artistFilter, setArtistFilter] = useState('all');
+  const [sortBy, setSortBy] = useState('updatedAt');
+  const [sortDir, setSortDir] = useState('desc');
+  const [albums, setAlbums] = useState([]);
+  const [artists, setArtists] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
 
   useEffect(() => {
-    loadMedia();
+    loadOptions();
   }, []);
+
+  useEffect(() => {
+    loadMedia();
+  }, [activeTab, searchTerm, mediaTypeFilter, albumFilter, artistFilter, sortBy, sortDir]);
+
+  const loadOptions = async () => {
+    const [albumResult, artistResult] = await Promise.all([
+      listAdminAlbums({ limit: 100, offset: 0 }).catch(() => ({ items: [] })),
+      listAdminArtists({ limit: 100, offset: 0 }).catch(() => ({ items: [] })),
+    ]);
+    setAlbums(unwrapItems(albumResult));
+    setArtists(unwrapItems(artistResult));
+  };
 
   const loadMedia = async () => {
     setLoading(true);
     setError(null);
     try {
-      const result = await listAdminMedia({ limit: 100, offset: 0 });
+      const params = { limit: 100, offset: 0, sortBy, sortDir };
+      if (searchTerm.trim()) params.q = searchTerm.trim();
+      if (activeTab === 'draft') params.status = 'DRAFT';
+      if (activeTab === 'public') params.visibility = 'PUBLIC';
+      if (activeTab === 'active') params.status = 'ACTIVE';
+      if (mediaTypeFilter !== 'all') params.mediaType = mediaTypeFilter;
+      if (albumFilter !== 'all') params.albumId = albumFilter;
+      if (artistFilter !== 'all') params.artistId = artistFilter;
+      const result = await listAdminMedia(params);
       const items = unwrapItems(result).filter((item) => item.status !== 'DELETED').map((item) => ({
         id: item.id,
         title: item.title,
@@ -59,31 +89,9 @@ function AdminMediaList() {
   };
 
   useEffect(() => {
-    // Filter media based on active tab and search term
-    let filtered = media;
-
-    // Apply tab filter
-    if (activeTab === 'draft') {
-      filtered = filtered.filter(m => m.status === 'DRAFT');
-    } else if (activeTab === 'public') {
-      filtered = filtered.filter(m => m.visibility === 'PUBLIC');
-    } else if (activeTab === 'active') {
-      filtered = filtered.filter(m => m.status === 'ACTIVE');
-    }
-
-    // Apply search filter
-    if (searchTerm) {
-      filtered = filtered.filter(m =>
-        m.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        m.artist.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        m.genre.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        String(m.id).toLowerCase().includes(searchTerm.toLowerCase())
-      );
-    }
-
-    setFilteredMedia(filtered);
+    setFilteredMedia(media);
     setCurrentPage(1); // Reset to first page
-  }, [media, activeTab, searchTerm]);
+  }, [media]);
 
   // Pagination
   const totalPages = Math.ceil(filteredMedia.length / itemsPerPage);
@@ -97,6 +105,7 @@ function AdminMediaList() {
       try {
         await deleteAdminMedia(id);
         setMedia((items) => items.filter(m => m.id !== id));
+        await loadOptions();
       } catch (err) {
         if (err.code === 'MEDIA_NOT_FOUND' || err.status === 404) {
           setMedia((items) => items.filter(m => m.id !== id));
@@ -220,6 +229,34 @@ function AdminMediaList() {
         >
           <span>➕</span> Create Media
         </button>
+      </div>
+
+      <div className="admin-filter-panel" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '12px', marginBottom: '24px' }}>
+        <select className="admin-form-select" value={mediaTypeFilter} onChange={(e) => setMediaTypeFilter(e.target.value)}>
+          <option value="all">All Media Types</option>
+          <option value="AUDIO">Audio</option>
+          <option value="VIDEO">Video</option>
+          <option value="PODCAST">Podcast</option>
+        </select>
+        <select className="admin-form-select" value={albumFilter} onChange={(e) => setAlbumFilter(e.target.value)}>
+          <option value="all">All Albums</option>
+          {albums.map((album) => <option key={album.id} value={album.id}>{album.title}</option>)}
+        </select>
+        <select className="admin-form-select" value={artistFilter} onChange={(e) => setArtistFilter(e.target.value)}>
+          <option value="all">All Artists</option>
+          {artists.map((artist) => <option key={artist.id} value={artist.id}>{artist.name}</option>)}
+        </select>
+        <select className="admin-form-select" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+          <option value="title">Sort by Title</option>
+          <option value="createdAt">Sort by Created</option>
+          <option value="updatedAt">Sort by Updated</option>
+          <option value="duration">Sort by Duration</option>
+          <option value="playCount">Sort by Plays</option>
+        </select>
+        <select className="admin-form-select" value={sortDir} onChange={(e) => setSortDir(e.target.value)}>
+          <option value="asc">Ascending</option>
+          <option value="desc">Descending</option>
+        </select>
       </div>
 
       {/* Table */}

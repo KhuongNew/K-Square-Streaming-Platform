@@ -16,23 +16,38 @@ function AdminArtistList() {
   const [currentPage, setCurrentPage] = useState(1);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [minAlbumCount, setMinAlbumCount] = useState('');
+  const [maxAlbumCount, setMaxAlbumCount] = useState('');
+  const [minMediaCount, setMinMediaCount] = useState('');
+  const [maxMediaCount, setMaxMediaCount] = useState('');
+  const [sortBy, setSortBy] = useState('name');
+  const [sortDir, setSortDir] = useState('asc');
   const itemsPerPage = 10;
 
   useEffect(() => {
     loadArtists();
-  }, []);
+    setCurrentPage(1);
+  }, [searchTerm, statusFilter, minAlbumCount, maxAlbumCount, minMediaCount, maxMediaCount, sortBy, sortDir]);
 
   const loadArtists = async () => {
     setLoading(true);
     setError(null);
     try {
-      const result = await listAdminArtists({ limit: 100, offset: 0 });
+      const params = { limit: 100, offset: 0, sortBy, sortDir };
+      if (searchTerm.trim()) params.q = searchTerm.trim();
+      if (statusFilter !== 'all') params.status = statusFilter;
+      if (minAlbumCount !== '') params.minAlbumCount = minAlbumCount;
+      if (maxAlbumCount !== '') params.maxAlbumCount = maxAlbumCount;
+      if (minMediaCount !== '') params.minMediaCount = minMediaCount;
+      if (maxMediaCount !== '') params.maxMediaCount = maxMediaCount;
+      const result = await listAdminArtists(params);
       setArtists(unwrapItems(result).map((artist) => ({
         id: artist.id,
         name: artist.name,
         bio: artist.bio || artist.biography || '',
         followers: 0,
         mediaCount: Number(artist.mediaCount || artist.media_count || 0),
+        albumCount: Number(artist.albumCount || artist.album_count || 0),
         status: artist.status || 'ACTIVE',
         image: resolveApiUrl(artist.avatarUrl || artist.avatar_url || artist.image_url || artist.imageUrl) || '/default_user_image.svg'
       })));
@@ -43,17 +58,7 @@ function AdminArtistList() {
     }
   };
 
-  // Filter
-  let filtered = artists;
-  if (statusFilter !== 'all') {
-    filtered = filtered.filter(a => a.status === statusFilter);
-  }
-  if (searchTerm) {
-    filtered = filtered.filter(a =>
-      a.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      String(a.id).toLowerCase().includes(searchTerm.toLowerCase())
-    );
-  }
+  const filtered = artists;
 
   const totalPages = Math.ceil(filtered.length / itemsPerPage);
   const paginatedArtists = filtered.slice(
@@ -134,6 +139,7 @@ function AdminArtistList() {
           style={{ width: 'auto', minWidth: '140px' }}
         >
           <option value="all">All Status</option>
+          <option value="DRAFT">Draft</option>
           <option value="ACTIVE">Active</option>
           <option value="INACTIVE">Inactive</option>
         </select>
@@ -143,6 +149,23 @@ function AdminArtistList() {
         >
           <span>➕</span> Create Artist
         </button>
+      </div>
+
+      <div className="admin-filter-panel" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '12px', marginBottom: '24px' }}>
+        <input className="admin-form-input" type="number" min="0" placeholder="Min albums" value={minAlbumCount} onChange={(e) => setMinAlbumCount(e.target.value)} />
+        <input className="admin-form-input" type="number" min="0" placeholder="Max albums" value={maxAlbumCount} onChange={(e) => setMaxAlbumCount(e.target.value)} />
+        <input className="admin-form-input" type="number" min="0" placeholder="Min media" value={minMediaCount} onChange={(e) => setMinMediaCount(e.target.value)} />
+        <input className="admin-form-input" type="number" min="0" placeholder="Max media" value={maxMediaCount} onChange={(e) => setMaxMediaCount(e.target.value)} />
+        <select className="admin-form-select" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+          <option value="name">Sort by Name</option>
+          <option value="createdAt">Sort by Created</option>
+          <option value="albumCount">Sort by Albums</option>
+          <option value="mediaCount">Sort by Media</option>
+        </select>
+        <select className="admin-form-select" value={sortDir} onChange={(e) => setSortDir(e.target.value)}>
+          <option value="asc">Ascending</option>
+          <option value="desc">Descending</option>
+        </select>
       </div>
 
       {paginatedArtists.length > 0 ? (
@@ -157,6 +180,7 @@ function AdminArtistList() {
                   <th>BIO</th>
                   <th style={{ width: '100px' }}>FOLLOWERS</th>
                   <th style={{ width: '80px' }}>MEDIA</th>
+                  <th style={{ width: '80px' }}>ALBUMS</th>
                   <th>STATUS</th>
                   <th style={{ width: '140px' }}>ACTIONS</th>
                 </tr>
@@ -189,6 +213,7 @@ function AdminArtistList() {
                     </td>
                     <td>{artist.followers.toLocaleString()}</td>
                     <td style={{ textAlign: 'center' }}>{artist.mediaCount}</td>
+                    <td style={{ textAlign: 'center' }}>{artist.albumCount}</td>
                     <td>
                       <div className="admin-toggle-group" style={{ width: 'auto' }}>
                         <button
