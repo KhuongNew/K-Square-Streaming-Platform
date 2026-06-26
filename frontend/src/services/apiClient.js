@@ -3,17 +3,7 @@ import axios from 'axios';
 
 import useAuthStore from '../store/authStore';
 
-/*
- * Local development:
- *   Browser -> /api/* -> Vite proxy -> http://localhost:8080/api/*
- *
- * Vercel:
- *   Browser -> /api/* -> Vercel rewrite -> ngrok backend /api/*
- *
- * Không dùng localhost làm giá trị mặc định vì localhost trên Vercel
- * hoặc trên máy người dùng không phải là backend của dự án.
- */
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL?.trim() || '/';
+const API_BASE_URL = '/';
 
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
@@ -31,12 +21,7 @@ export function resolveApiUrl(path) {
     return path;
   }
 
-  // Khi dùng cùng domain qua Vite/Vercel proxy.
-  if (API_BASE_URL === '/') {
-    return path.startsWith('/') ? path : `/${path}`;
-  }
-
-  return `${API_BASE_URL.replace(/\/+$/, '')}/${String(path).replace(/^\/+/, '')}`;
+  return path.startsWith('/') ? path : `/${path}`;
 }
 
 export function cacheBustedApiUrl(path, version) {
@@ -52,11 +37,14 @@ export function cacheBustedApiUrl(path, version) {
   }
 
   const separator = resolved.includes('?') ? '&' : '?';
+
   return `${resolved}${separator}v=${encodeURIComponent(String(version))}`;
 }
 
 apiClient.interceptors.request.use((config) => {
   const accessToken = useAuthStore.getState().accessToken;
+
+  config.headers = config.headers || {};
 
   if (accessToken) {
     config.headers.Authorization = `Bearer ${accessToken}`;
@@ -92,6 +80,7 @@ export function normalizeApiError(error) {
 
 apiClient.interceptors.response.use(
   (response) => response,
+
   async (error) => {
     const originalRequest = error.config;
 
@@ -99,10 +88,10 @@ apiClient.interceptors.response.use(
       return Promise.reject(normalizeApiError(error));
     }
 
-    const isRefreshRequest =
-      String(originalRequest.url || '').includes('/api/auth/refresh');
+    const isRefreshRequest = String(
+      originalRequest.url || ''
+    ).includes('/api/auth/refresh');
 
-    // Khi access token hết hạn, chỉ thử refresh một lần.
     if (
       error.response?.status === 401
       && !originalRequest._retry
@@ -114,28 +103,30 @@ apiClient.interceptors.response.use(
         const authStore = useAuthStore.getState();
         const refreshToken = authStore.refreshToken;
 
-        if (refreshToken) {
-          const response = await apiClient.post('/api/auth/refresh', {
-            refreshToken
-          });
-
-          const {
-            accessToken,
-            refreshToken: newRefreshToken,
-            user
-          } = response.data.data;
-
-          authStore.setSession({
-            accessToken,
-            refreshToken: newRefreshToken || refreshToken,
-            user: user || authStore.user
-          });
-
-          originalRequest.headers = originalRequest.headers || {};
-          originalRequest.headers.Authorization = `Bearer ${accessToken}`;
-
-          return apiClient(originalRequest);
+        if (!refreshToken) {
+          throw error;
         }
+
+        const response = await apiClient.post('/api/auth/refresh', {
+          refreshToken
+        });
+
+        const {
+          accessToken,
+          refreshToken: newRefreshToken,
+          user
+        } = response.data.data;
+
+        authStore.setSession({
+          accessToken,
+          refreshToken: newRefreshToken || refreshToken,
+          user: user || authStore.user
+        });
+
+        originalRequest.headers = originalRequest.headers || {};
+        originalRequest.headers.Authorization = `Bearer ${accessToken}`;
+
+        return apiClient(originalRequest);
       } catch (refreshError) {
         useAuthStore.getState().clearSession();
 
@@ -152,4 +143,3 @@ apiClient.interceptors.response.use(
 );
 
 export default apiClient;
-

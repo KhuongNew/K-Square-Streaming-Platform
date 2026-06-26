@@ -4,7 +4,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://communications-static-inserted-genetic.trycloudflare.com/api/:path*"
+      "destination": "https://lows-since-pre-psychological.trycloudflare.com/api/:path*"
     },
     {
       "source": "/(.*)",

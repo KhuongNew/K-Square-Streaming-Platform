@@ -7,7 +7,7 @@ async function getAvatar(req,res,next){try{
   const avatar=await service.avatar(req.user.sub);
   res.setHeader('Content-Type',avatar.mimeType);
   res.setHeader('Content-Length',String(avatar.size));
-  res.setHeader('Cache-Control','private, max-age=300');
+  res.setHeader('Cache-Control','private, no-store');
   res.setHeader('X-Content-Type-Options','nosniff');
   avatar.stream.on('error',next);
   avatar.stream.pipe(res);
