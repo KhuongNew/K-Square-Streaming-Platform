@@ -51,6 +51,8 @@ app.use(enforceBodySize);
 
 app.post('/api/auth/login', authRateLimiter);
 app.post('/api/auth/register', authRateLimiter);
+app.post('/api/auth/verify-email', authRateLimiter);
+app.post('/api/auth/resend-verification', authRateLimiter);
 app.post('/api/auth/refresh', authRateLimiter);
 app.post('/api/auth/forgot-password', passwordRecoveryRateLimiter);
 app.post('/api/auth/verify-reset-otp', passwordRecoveryRateLimiter);

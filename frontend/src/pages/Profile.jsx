@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 
 import useAuthStore from '../store/authStore';
 import apiClient, { cacheBustedApiUrl } from '../services/apiClient';
+import { changePassword } from '../services/authApi';
 import { getCurrentUserSubscription } from '../services/paymentApi';
 import { formatDate } from '../utils/formatters';
 import '../assets/css/profile.css';
@@ -14,8 +15,14 @@ function Profile() {
   const accessToken = useAuthStore((state) => state.accessToken);
   const authUser = useAuthStore((state) => state.user);
   const setUser = useAuthStore((state) => state.setUser);
+  const clearSession = useAuthStore((state) => state.clearSession);
   const [profile, setProfile] = useState(null);
   const [form, setForm] = useState({ displayName: '', bio: '' });
+  const [passwordForm, setPasswordForm] = useState({
+    currentPassword: '',
+    newPassword: '',
+    confirmPassword: ''
+  });
   const [isEditing, setIsEditing] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState(DEFAULT_AVATAR);
   const [subscription, setSubscription] = useState(null);
@@ -23,6 +30,8 @@ function Profile() {
   const [previewUrl, setPreviewUrl] = useState(null);
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
+  const [passwordWorking, setPasswordWorking] = useState(false);
+  const [passwordStatus, setPasswordStatus] = useState({ type: '', message: '' });
   const [error, setError] = useState('');
   const fileInputRef = useRef(null);
 
@@ -157,6 +166,48 @@ function Profile() {
     }
   }
 
+  async function submitPasswordChange(event) {
+    event.preventDefault();
+    setPasswordStatus({ type: '', message: '' });
+
+    if (!passwordForm.currentPassword || !passwordForm.newPassword) {
+      setPasswordStatus({ type: 'error', message: 'Vui lòng nhập đầy đủ mật khẩu hiện tại và mật khẩu mới.' });
+      return;
+    }
+    if (passwordForm.newPassword.length < 8) {
+      setPasswordStatus({ type: 'error', message: 'Mật khẩu mới phải có ít nhất 8 ký tự.' });
+      return;
+    }
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      setPasswordStatus({ type: 'error', message: 'Mật khẩu xác nhận không khớp.' });
+      return;
+    }
+
+    setPasswordWorking(true);
+    try {
+      const result = await changePassword({
+        currentPassword: passwordForm.currentPassword,
+        newPassword: passwordForm.newPassword
+      });
+      setPasswordStatus({
+        type: 'success',
+        message: result?.message || 'Mật khẩu đã được cập nhật. Vui lòng đăng nhập lại.'
+      });
+      setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      window.setTimeout(() => {
+        clearSession();
+        navigate('/login');
+      }, 900);
+    } catch (requestError) {
+      setPasswordStatus({
+        type: 'error',
+        message: requestError.message || 'Không đổi được mật khẩu.'
+      });
+    } finally {
+      setPasswordWorking(false);
+    }
+  }
+
   if (loading) return <div className="profile-loading">Loading profile...</div>;
   if (!profile) return <div className="profile-error">{error || 'Profile not found.'}</div>;
 
@@ -284,6 +335,10 @@ function Profile() {
           <strong>{profile.email}</strong>
         </div>
         <div className="profile-detail-card">
+          <span>Xác nhận email</span>
+          <strong>{profile.emailVerifiedAt ? 'Đã xác nhận' : 'Chưa xác nhận'}</strong>
+        </div>
+        <div className="profile-detail-card">
           <span>Account role</span>
           <strong>{roleTitle}</strong>
         </div>
@@ -295,6 +350,63 @@ function Profile() {
           <span>Billing source</span>
           <strong>{subscription?.provider_reference || subscription?.source_order_id || 'Not available'}</strong>
         </div>
+      </section>
+
+      <section className="profile-security-card">
+        <div>
+          <p className="profile-security-kicker">Bảo mật</p>
+          <h3>Đổi mật khẩu</h3>
+          <p>Mật khẩu mới cần có ít nhất 8 ký tự. Sau khi đổi, bạn sẽ cần đăng nhập lại.</p>
+        </div>
+        <form className="profile-password-form" onSubmit={submitPasswordChange}>
+          <div className="form-group">
+            <label htmlFor="current-password">Mật khẩu hiện tại</label>
+            <input
+              id="current-password"
+              type="password"
+              autoComplete="current-password"
+              value={passwordForm.currentPassword}
+              onChange={(event) => setPasswordForm((current) => ({
+                ...current,
+                currentPassword: event.target.value
+              }))}
+            />
+          </div>
+          <div className="form-group">
+            <label htmlFor="new-password">Mật khẩu mới</label>
+            <input
+              id="new-password"
+              type="password"
+              autoComplete="new-password"
+              value={passwordForm.newPassword}
+              onChange={(event) => setPasswordForm((current) => ({
+                ...current,
+                newPassword: event.target.value
+              }))}
+            />
+          </div>
+          <div className="form-group">
+            <label htmlFor="confirm-new-password">Xác nhận mật khẩu mới</label>
+            <input
+              id="confirm-new-password"
+              type="password"
+              autoComplete="new-password"
+              value={passwordForm.confirmPassword}
+              onChange={(event) => setPasswordForm((current) => ({
+                ...current,
+                confirmPassword: event.target.value
+              }))}
+            />
+          </div>
+          {passwordStatus.message && (
+            <p className={`profile-password-status ${passwordStatus.type}`} role="status">
+              {passwordStatus.message}
+            </p>
+          )}
+          <button className="btn-save-changes" type="submit" disabled={passwordWorking}>
+            {passwordWorking ? 'Đang cập nhật...' : 'Cập nhật mật khẩu'}
+          </button>
+        </form>
       </section>
     </div>
   );

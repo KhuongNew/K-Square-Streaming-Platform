@@ -330,6 +330,33 @@
   text-decoration: underline;
 }
 
+.register-secondary-actions {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.register-text-button {
+  background: transparent;
+  border: none;
+  color: #ff1493;
+  font-family: 'Inter', sans-serif;
+  font-weight: 700;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.register-text-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.register-text-button:hover:not(:disabled),
+.register-text-button:focus-visible {
+  text-decoration: underline;
+}
+
 @media (max-width: 1180px) {
   .register-columns {
     flex-direction: column;

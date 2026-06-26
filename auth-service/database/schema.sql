@@ -9,12 +9,37 @@ CREATE TABLE IF NOT EXISTS users (
   email VARCHAR(255) NOT NULL,
   password_hash VARCHAR(255) NOT NULL,
   display_name VARCHAR(100) NULL,
-  status ENUM('ACTIVE', 'DISABLED') NOT NULL DEFAULT 'ACTIVE',
+  status ENUM('PENDING_EMAIL', 'ACTIVE', 'DISABLED') NOT NULL DEFAULT 'PENDING_EMAIL',
+  email_verified_at DATETIME NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uq_users_email (email),
   KEY idx_users_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS email_verification_requests (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id BIGINT UNSIGNED NOT NULL,
+  otp_hash CHAR(64) NOT NULL,
+  otp_expires_at DATETIME NOT NULL,
+  otp_attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  verified_at DATETIME NULL,
+  invalidated_at DATETIME NULL,
+  request_ip VARCHAR(45) NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_email_verification_user_created (user_id, created_at),
+  KEY idx_email_verification_state (
+    user_id,
+    verified_at,
+    invalidated_at,
+    otp_expires_at
+  ),
+  CONSTRAINT fk_email_verification_user
+    FOREIGN KEY (user_id) REFERENCES users (id)
+    ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS roles (

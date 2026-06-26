@@ -15,7 +15,7 @@ function sendRateLimited(req, res) {
 }
 
 function isStrictAuthRoute(req) {
-  return /^\/api\/auth\/(login|register|refresh|forgot-password|verify-reset-otp|reset-password)\/?$/
+  return /^\/api\/auth\/(login|register|verify-email|resend-verification|refresh|forgot-password|verify-reset-otp|reset-password)\/?$/
     .test(req.originalUrl.split('?')[0]);
 }
 

@@ -14,6 +14,8 @@ function dto(row, userRoles) {
     id: Number(row.id), email: row.email,
     role: userRoles.includes('ADMIN') ? 'ADMIN' : userRoles.includes('PREMIUM') ? 'PREMIUM' : 'USER',
     roles: userRoles,
+    status: row.status,
+    emailVerifiedAt: row.email_verified_at,
     displayName: row.display_name ?? null,
     bio: row.bio || '',
     hasAvatar,

@@ -1,10 +1,33 @@
 const authService = require('../services/auth.service');
 const passwordRecoveryService = require('../services/passwordRecovery.service');
+const emailVerificationService = require('../services/emailVerification.service');
 
 async function register(req, res, next) {
   try {
-    const result = await authService.register(req.body);
+    const result = await authService.register(req.body, req.ip);
     res.status(201).json({
+      data: result
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function verifyEmail(req, res, next) {
+  try {
+    const result = await emailVerificationService.verifyEmail(req.body);
+    res.json({
+      data: result
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function resendVerification(req, res, next) {
+  try {
+    const result = await emailVerificationService.resendVerification(req.body, req.ip);
+    res.json({
       data: result
     });
   } catch (error) {
@@ -60,6 +83,17 @@ async function logout(req, res, next) {
   }
 }
 
+async function changePassword(req, res, next) {
+  try {
+    const result = await authService.changePassword(req.user.sub, req.body);
+    res.json({
+      data: result
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
 async function forgotPassword(req, res, next) {
   try {
     const result = await passwordRecoveryService.forgotPassword(req.body, req.ip);
@@ -89,10 +123,13 @@ async function resetPassword(req, res, next) {
 
 module.exports = {
   register,
+  verifyEmail,
+  resendVerification,
   login,
   refresh,
   me,
   logout,
+  changePassword,
   forgotPassword,
   verifyResetOtp,
   resetPassword

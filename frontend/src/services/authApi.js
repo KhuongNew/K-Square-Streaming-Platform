@@ -5,6 +5,16 @@ export async function registerAccount(payload) {
   return response.data.data;
 }
 
+export async function verifyEmail(payload) {
+  const response = await apiClient.post('/api/auth/verify-email', payload);
+  return response.data.data;
+}
+
+export async function resendEmailVerification(email) {
+  const response = await apiClient.post('/api/auth/resend-verification', { email });
+  return response.data.data;
+}
+
 export async function login(payload) {
   const response = await apiClient.post('/api/auth/login', payload);
   return response.data.data;
@@ -36,4 +46,12 @@ export async function resetPassword({ resetToken, newPassword }) {
     newPassword
   });
   return response.data.data || response.data;
+}
+
+export async function changePassword({ currentPassword, newPassword }) {
+  const response = await apiClient.post('/api/auth/change-password', {
+    currentPassword,
+    newPassword
+  });
+  return response.data.data;
 }

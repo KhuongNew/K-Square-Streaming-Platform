@@ -2,7 +2,7 @@ const pool = require('../config/db');
 
 async function findByUserId(userId) {
   const [rows] = await pool.execute(
-    `SELECT u.id, u.email, u.status, u.created_at AS user_created_at,
+    `SELECT u.id, u.email, u.status, u.email_verified_at, u.created_at AS user_created_at,
        p.display_name, p.bio, p.avatar_object_key, p.avatar_mime_type,
        p.avatar_size_bytes, p.created_at, p.updated_at
      FROM users u LEFT JOIN user_profiles p ON p.user_id=u.id

@@ -27,24 +27,28 @@ function Login() {
     setStatus({ type: '', message: '' });
 
     try {
-      // Gọi API POST /api/auth/login thông qua service authApi
       const session = await login({
         email: form.email,
         password: form.password,
       });
       setSession(session);
       setStatus({ type: 'success', message: 'Đăng nhập thành công.' });
-      
+
       const userRole = session?.user?.role || session?.role;
       const userRoles = session?.user?.roles || [];
-      
+
       if (userRole === 'ADMIN' || userRoles.includes('ADMIN')) {
         navigate('/admin/media');
       } else {
         navigate('/');
       }
     } catch (error) {
-      setStatus({ type: 'error', message: error.message || 'Đăng nhập thất bại.' });
+      setStatus({
+        type: 'error',
+        message: error.code === 'EMAIL_NOT_VERIFIED'
+          ? 'Email chưa được xác nhận. Vui lòng mở trang đăng ký và nhập OTP đã gửi tới email.'
+          : error.message || 'Đăng nhập thất bại.'
+      });
     } finally {
       setSubmitting(false);
     }
@@ -66,8 +70,8 @@ function Login() {
         <div className="login-columns">
           <section className="login-promo">
             <div className="login-promo-card">
-              <h2><span className="pink">Feel the music,</span> <br/><span className="black">live the moment</span></h2>
-              <p>Khám phá hàng triệu bài hát và playlist dành riêng cho bạn.</p>
+              <h2><span className="pink">Feel the music,</span> <br /><span className="black">live the moment</span></h2>
+              <p>Khám phá thư viện bài hát và playlist dành riêng cho bạn.</p>
             </div>
 
             <div className="login-images">
@@ -81,7 +85,7 @@ function Login() {
             <div className="login-form-card">
               <div className="login-form-heading">
                 <h2 id="login-panel-title">Đăng nhập</h2>
-                <p>Chào mừng bạn quay trở lại !&lt;3</p>
+                <p>Chào mừng bạn quay trở lại.</p>
               </div>
 
               <form className="login-form" onSubmit={handleSubmit} noValidate>
@@ -114,8 +118,8 @@ function Login() {
                       value={form.password}
                       onChange={updateField}
                     />
-                    <button type="button" className="eye" onClick={() => setShowPassword((s) => !s)} aria-label="Toggle password visibility">
-                      <img src={showPassword ? '/eye-key-look-password.svg' : '/eye-off.svg'} alt="toggle" />
+                    <button type="button" className="eye" onClick={() => setShowPassword((value) => !value)} aria-label="Ẩn hiện mật khẩu">
+                      <img src={showPassword ? '/eye-key-look-password.svg' : '/eye-off.svg'} alt="" />
                     </button>
                   </div>
                 </div>
@@ -128,7 +132,7 @@ function Login() {
                       checked={form.rememberMe}
                       onChange={updateField}
                     />
-                    Remember me
+                    Ghi nhớ đăng nhập
                   </label>
                   <Link className="login-forgot" to="/forgot-password">Quên mật khẩu?</Link>
                 </div>

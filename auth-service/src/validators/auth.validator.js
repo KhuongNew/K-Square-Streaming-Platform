@@ -110,11 +110,43 @@ function validateResetPasswordPayload(payload) {
   };
 }
 
+function validateVerifyEmailPayload(payload) {
+  const { email } = validateForgotPasswordPayload(payload);
+  const otp = String(payload.otp || '').trim();
+  if (!/^\d{6}$/.test(otp)) {
+    throw createValidationError('OTP must contain exactly 6 digits');
+  }
+  return { email, otp };
+}
+
+function validateChangePasswordPayload(payload) {
+  assertObject(payload);
+
+  if (typeof payload.currentPassword !== 'string' || !payload.currentPassword) {
+    throw createValidationError('Current password is required');
+  }
+
+  if (!validatePassword(payload.newPassword)) {
+    throw createValidationError('Password must be between 8 and 128 characters');
+  }
+
+  if (payload.currentPassword === payload.newPassword) {
+    throw createValidationError('New password must be different from the current password');
+  }
+
+  return {
+    currentPassword: payload.currentPassword,
+    newPassword: payload.newPassword
+  };
+}
+
 module.exports = {
   validateRegisterPayload,
   validateLoginPayload,
   validateRefreshPayload,
   validateForgotPasswordPayload,
   validateVerifyResetOtpPayload,
-  validateResetPasswordPayload
+  validateResetPasswordPayload,
+  validateVerifyEmailPayload,
+  validateChangePasswordPayload
 };

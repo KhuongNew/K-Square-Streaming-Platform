@@ -1,7 +1,13 @@
 const crypto = require('crypto');
 
 const userRepository = require('../repositories/user.repository');
-const { validateRegisterPayload, validateLoginPayload, validateRefreshPayload } = require('../validators/auth.validator');
+const emailVerificationService = require('./emailVerification.service');
+const {
+  validateRegisterPayload,
+  validateLoginPayload,
+  validateRefreshPayload,
+  validateChangePasswordPayload
+} = require('../validators/auth.validator');
 const { hashPassword, comparePassword } = require('../utils/password');
 const { signAccessToken } = require('../utils/jwt');
 
@@ -18,6 +24,7 @@ function toSafeUser(user, roles = []) {
     email: user.email,
     displayName: user.display_name,
     status: user.status,
+    emailVerifiedAt: user.email_verified_at,
     roles,
     createdAt: user.created_at,
     updatedAt: user.updated_at
@@ -62,11 +69,19 @@ async function buildAuthResponse(user) {
   };
 }
 
-async function register(payload) {
+async function register(payload, requestIp) {
   const value = validateRegisterPayload(payload);
   const existingUser = await userRepository.findByEmail(value.email);
 
   if (existingUser) {
+    if (existingUser.status === 'PENDING_EMAIL') {
+      await emailVerificationService.sendVerificationOtp(existingUser, requestIp);
+      return {
+        user: toSafeUser(existingUser, await userRepository.findRolesByUserId(existingUser.id)),
+        emailVerificationRequired: true,
+        message: 'Tài khoản đã tồn tại nhưng chưa xác nhận email. Mã OTP mới đã được gửi.'
+      };
+    }
     throw createHttpError(409, 'Email is already registered', 'EMAIL_EXISTS');
   }
 
@@ -79,17 +94,33 @@ async function register(payload) {
 
   await userRepository.assignRoleByName(user.id, 'USER');
 
-  const roles = await userRepository.findRolesByUserId(user.id);
-  return {
-    user: toSafeUser(user, roles)
-  };
+  try {
+    await emailVerificationService.sendVerificationOtp(user, requestIp);
+    const roles = await userRepository.findRolesByUserId(user.id);
+    return {
+      user: toSafeUser(user, roles),
+      emailVerificationRequired: true,
+      message: 'Tài khoản đã được tạo. Vui lòng kiểm tra email để lấy mã OTP xác nhận.'
+    };
+  } catch (error) {
+    await userRepository.deleteById(user.id);
+    throw error;
+  }
 }
 
 async function login(payload) {
   const value = validateLoginPayload(payload);
   const user = await userRepository.findByEmail(value.email);
 
-  if (!user || user.status !== 'ACTIVE') {
+  if (!user) {
+    throw createHttpError(401, 'Invalid email or password', 'INVALID_CREDENTIALS');
+  }
+
+  if (user.status === 'PENDING_EMAIL') {
+    throw createHttpError(403, 'Email has not been verified', 'EMAIL_NOT_VERIFIED');
+  }
+
+  if (user.status !== 'ACTIVE') {
     throw createHttpError(401, 'Invalid email or password', 'INVALID_CREDENTIALS');
   }
 
@@ -144,10 +175,32 @@ async function logout(payload = {}) {
   }
 }
 
+async function changePassword(userId, payload) {
+  const value = validateChangePasswordPayload(payload);
+  const user = await userRepository.findById(userId);
+  if (!user || user.status !== 'ACTIVE') {
+    throw createHttpError(404, 'User not found', 'USER_NOT_FOUND');
+  }
+
+  const passwordMatches = await comparePassword(value.currentPassword, user.password_hash);
+  if (!passwordMatches) {
+    throw createHttpError(400, 'Current password is incorrect', 'INVALID_CURRENT_PASSWORD');
+  }
+
+  const passwordHash = await hashPassword(value.newPassword);
+  await userRepository.updatePassword(user.id, passwordHash);
+  await userRepository.revokeRefreshTokensForUser(user.id);
+
+  return {
+    message: 'Mật khẩu đã được cập nhật. Vui lòng đăng nhập lại.'
+  };
+}
+
 module.exports = {
   register,
   login,
   refresh,
   getCurrentUser,
-  logout
+  logout,
+  changePassword
 };
