@@ -89,6 +89,42 @@ async function listSubtitles(req, res, next) {
   }
 }
 
+async function getRemoteSession(req, res, next) {
+  try {
+    const remoteSession = await mediaAiService.getRemoteSessionStatus();
+    res.json({ data: { remoteSession } });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function updateRemoteSession(req, res, next) {
+  try {
+    const remoteSession = await mediaAiService.updateRemoteSessionConfig(req.body);
+    res.json({ data: { remoteSession } });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function testRemoteSession(req, res, next) {
+  try {
+    const result = await mediaAiService.testRemoteSessionConnection(req.body);
+    res.json({ data: result });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function clearRemoteSession(req, res, next) {
+  try {
+    const remoteSession = await mediaAiService.clearRemoteSessionConfig();
+    res.json({ data: { remoteSession } });
+  } catch (error) {
+    next(error);
+  }
+}
+
 module.exports = {
   generateLyrics,
   listJobs,
@@ -97,5 +133,9 @@ module.exports = {
   getJobOutput,
   getLyricsPreview,
   listLyrics,
-  listSubtitles
+  listSubtitles,
+  getRemoteSession,
+  updateRemoteSession,
+  testRemoteSession,
+  clearRemoteSession
 };

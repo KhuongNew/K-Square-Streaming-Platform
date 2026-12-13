@@ -32,6 +32,10 @@ def run_lyrics_job(
     publisher: Any | None = None,
     state_store: RedisJobStateStore | None = None,
     allow_reclaim: bool = False,
+    job_store: Any | None = None,
+    storage: OutputStorage | None = None,
+    preview_store: Any | None = None,
+    timeline_provider: Any | None = None,
 ) -> dict[str, Any]:
     from ai_lyric_system.api_server.main_api import execute_lyrics_job_payload
 
@@ -111,11 +115,19 @@ def run_lyrics_job(
                 emitter=emitter,
                 state_store=state_store,
             )
-        result = execute_job(
-            worker_payload,
-            metadata_store=metadata_store,
-            progress_emitter=emitter,
-        )
+        execute_kwargs: dict[str, Any] = {
+            "metadata_store": metadata_store,
+            "progress_emitter": emitter,
+        }
+        if job_store is not None:
+            execute_kwargs["job_store"] = job_store
+        if storage is not None:
+            execute_kwargs["storage"] = storage
+        if preview_store is not None:
+            execute_kwargs["preview_store"] = preview_store
+        if timeline_provider is not None:
+            execute_kwargs["timeline_provider"] = timeline_provider
+        result = execute_job(worker_payload, **execute_kwargs)
         return result
     except AIJobError as exc:
         metadata_store.update_progress(

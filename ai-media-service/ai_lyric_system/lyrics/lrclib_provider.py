@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import httpx
@@ -9,6 +10,16 @@ from ai_lyric_system.lyrics.providers import LyricsCandidate
 
 
 LRCLIB_BASE_URL = "https://lrclib.net"
+LRCLIB_USER_AGENT = "K-Square-Streaming-Platform/1.0 (+https://github.com/k-square)"
+_NOISE_SUFFIX_RE = re.compile(
+    r"\s*(?:\([^)]*(?:official|lyrics?|lyric video|audio|mv|music video|feat\.?|ft\.?|remaster|live|acoustic|version)[^)]*\)|\[[^\]]*(?:official|lyrics?|audio|mv|feat\.?|ft\.?)[^\]]*\])\s*",
+    re.IGNORECASE,
+)
+
+
+def _clean_query_title(title: str) -> str:
+    cleaned = _NOISE_SUFFIX_RE.sub(" ", title).strip(" -|")
+    return " ".join(cleaned.split()) or title.strip()
 
 
 class LRCLibProvider:
@@ -29,6 +40,7 @@ class LRCLibProvider:
             else settings.lrclib_timeout_seconds
         )
         self.client = client
+        self.last_error: str | None = None
 
     def search(
         self,
@@ -36,21 +48,49 @@ class LRCLibProvider:
         artist: str | None = None,
         duration_seconds: float | None = None,
     ) -> list[LyricsCandidate]:
-        if not title.strip():
+        self.last_error = None
+        normalized_title = title.strip()
+        if not normalized_title:
             return []
 
-        params: dict[str, Any] = {"track_name": title}
-        if artist:
-            params["artist_name"] = artist
+        normalized_artist = artist.strip() if isinstance(artist, str) and artist.strip() else None
 
-        payload = self._get_json("/api/search", params=params)
-        if not isinstance(payload, list):
-            return []
+        attempts: list[dict[str, Any]] = []
+        first_params: dict[str, Any] = {"track_name": normalized_title}
+        if normalized_artist:
+            first_params["artist_name"] = normalized_artist
+        attempts.append(first_params)
 
-        candidates = [self._candidate_from_payload(item) for item in payload if isinstance(item, dict)]
-        return [candidate for candidate in candidates if candidate is not None]
+        cleaned_title = _clean_query_title(normalized_title)
+        if cleaned_title.casefold() != normalized_title.casefold():
+            cleaned_params: dict[str, Any] = {"track_name": cleaned_title}
+            if normalized_artist:
+                cleaned_params["artist_name"] = normalized_artist
+            attempts.append(cleaned_params)
+
+        if normalized_artist:
+            attempts.append({"q": f"{cleaned_title} {normalized_artist}"})
+            attempts.append({"track_name": cleaned_title})
+
+        for params in attempts:
+            payload = self._get_json("/api/search", params=params)
+            if self.last_error is not None:
+                return []
+            if not isinstance(payload, list):
+                continue
+            candidates = [
+                self._candidate_from_payload(item)
+                for item in payload
+                if isinstance(item, dict)
+            ]
+            mapped = [candidate for candidate in candidates if candidate is not None]
+            if mapped:
+                return mapped
+
+        return []
 
     def get_candidate(self, candidate_id: str) -> LyricsCandidate | None:
+        self.last_error = None
         if not candidate_id:
             return None
 
@@ -69,12 +109,16 @@ class LRCLibProvider:
                     timeout=self.timeout_seconds,
                 )
             else:
-                with httpx.Client(timeout=self.timeout_seconds) as client:
+                with httpx.Client(
+                    timeout=self.timeout_seconds,
+                    headers={"User-Agent": LRCLIB_USER_AGENT},
+                ) as client:
                     response = client.get(f"{self.base_url}{path}", params=params)
 
             response.raise_for_status()
             return response.json()
-        except (httpx.HTTPError, ValueError, TypeError):
+        except (httpx.HTTPError, ValueError, TypeError) as exc:
+            self.last_error = f"{type(exc).__name__}: {exc}"
             return None
 
     def _candidate_from_payload(self, item: dict[str, Any]) -> LyricsCandidate | None:

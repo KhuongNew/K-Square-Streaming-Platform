@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 import hmac
 import json
 import logging
 import os
 import shutil
 from dataclasses import replace
-from functools import lru_cache
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -27,6 +27,7 @@ from fastapi import (
 )
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel
 import redis.asyncio as aioredis
 
 from ai_lyric_system.ai_worker.celery_app import celery_app
@@ -93,6 +94,12 @@ from ai_lyric_system.orchestration.whisper_runtime_selection import (
 )
 from ai_lyric_system.progress.events import ProgressEvent, ProgressStage
 from ai_lyric_system.preview.lyrics_preview import lines_from_subtitle_lines
+from ai_lyric_system.remote_session import (
+    RemoteSessionClient,
+    RemoteSessionConfigStore,
+    RemoteSessionError,
+    RemoteSessionWhisperTimelineProvider,
+)
 from ai_lyric_system.storage.output_storage import OutputStorage
 
 
@@ -107,6 +114,8 @@ lyrics_preview_state_store = LyricsPreviewStateStore()
 external_alignment_service = ExternalLyricsAlignmentService()
 whisper_runtime_selection_service = WhisperRuntimeSelectionService()
 ai_only_transcription_service = AIOnlyTranscriptionService()
+remote_session_store = RemoteSessionConfigStore(load_settings())
+_inprocess_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="ksquare-ai-lyrics")
 
 app.add_middleware(
     CORSMiddleware,
@@ -120,11 +129,27 @@ INPUT_DIR = load_settings().input_dir
 INPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 
+class RemoteSessionUpdatePayload(BaseModel):
+    session_url: str | None = None
+    session_key: str | None = None
+    whisper_model: str | None = None
+    enable_demucs: bool | None = None
+    language: str | None = None
+
+
+class RemoteSessionTestPayload(BaseModel):
+    session_url: str | None = None
+    session_key: str | None = None
+
+
 @app.get("/api/ai-media/health")
-async def health_check() -> dict[str, str]:
+async def health_check() -> dict[str, Any]:
+    settings = load_settings()
     return {
         "status": "ok",
         "service": "ai-media-service",
+        "async_backend": settings.ai_async_backend,
+        "remote_session_configured": remote_session_store.is_configured(),
     }
 
 
@@ -174,9 +199,13 @@ def require_internal_ai_secret(
         )
 
 
-@lru_cache(maxsize=1)
 def get_whisper_timeline_provider() -> WhisperTimelineProvider:
     settings = load_settings()
+    if settings.remote_ai_enabled or remote_session_store.is_configured():
+        return RemoteSessionWhisperTimelineProvider(
+            remote_session_store,
+            settings=settings,
+        )
     provider = build_whisper_timeline_provider(
         build_whisper_runtime_config_from_settings(settings),
         engine_builder=build_faster_whisper_transcribe_func,
@@ -189,6 +218,14 @@ def get_whisper_timeline_provider() -> WhisperTimelineProvider:
             device=settings.demucs_device,
         )
     return provider
+
+
+def get_remote_session_store() -> RemoteSessionConfigStore:
+    return remote_session_store
+
+
+def get_lyrics_async_backend() -> str:
+    return load_settings().ai_async_backend
 
 
 def get_external_lyrics_alignment_service() -> ExternalLyricsAlignmentService:
@@ -1316,6 +1353,7 @@ async def create_lyrics_job(
     progress_emitter: Any | None = Depends(get_lyrics_progress_emitter),
     preview_store: LyricsPreviewStateStore = Depends(get_lyrics_preview_state_store),
     async_enabled: bool = Depends(get_lyrics_async_enabled),
+    async_backend: str = Depends(get_lyrics_async_backend),
     lyrics_celery_task: Any = Depends(get_lyrics_celery_task),
 ) -> JSONResponse:
     temp_file_path: Path | None = None
@@ -1386,7 +1424,19 @@ async def create_lyrics_job(
                     "file_id": media_file_id,
                 }
             try:
-                lyrics_celery_task.apply_async(args=[payload], task_id=record.task_id)
+                use_celery_override = get_lyrics_celery_task in app.dependency_overrides
+                if async_backend == "inprocess" and not use_celery_override:
+                    _inprocess_executor.submit(
+                        _run_inprocess_lyrics_job,
+                        payload=payload,
+                        job_store=job_store,
+                        storage=storage,
+                        metadata_store=metadata_store,
+                        preview_store=preview_store,
+                        timeline_provider=timeline_provider,
+                    )
+                else:
+                    lyrics_celery_task.apply_async(args=[payload], task_id=record.task_id)
             except Exception as exc:
                 logger.exception("Could not enqueue lyrics job task")
                 record = job_store.fail(record.task_id, f"Could not enqueue lyrics job task: {exc}")
@@ -1693,6 +1743,147 @@ async def create_lyrics_job(
     )
 
 
+def _prefer_fresher_metadata(
+    record: LyricsJobRecord | None,
+    metadata: LyricsJobMetadata | None,
+) -> LyricsJobMetadata | None:
+    if metadata is None:
+        return None
+    if record is None:
+        return metadata
+    if record.status in {"PENDING", "QUEUED", "PROCESSING"} and (
+        metadata.status in {"COMPLETED", "FAILED"}
+        or metadata.progress > record.progress
+    ):
+        return metadata
+    return None
+
+
+def _run_inprocess_lyrics_job(
+    *,
+    payload: dict[str, Any],
+    job_store: InMemoryLyricsJobStore,
+    storage: OutputStorage,
+    metadata_store: LyricsJobMetadataStore,
+    preview_store: LyricsPreviewStateStore,
+    timeline_provider: WhisperTimelineProvider,
+) -> None:
+    from ai_lyric_system.ai_worker.job_runner import run_lyrics_job
+
+    task_id = str(payload.get("task_id") or "")
+    try:
+        run_lyrics_job(
+            payload,
+            settings=load_settings(),
+            metadata_store=metadata_store,
+            job_store=job_store,
+            storage=storage,
+            preview_store=preview_store,
+            timeline_provider=timeline_provider,
+        )
+    except Exception as exc:
+        logger.exception("In-process lyrics job %s failed", task_id)
+        try:
+            job_store.fail(task_id, str(exc))
+        except Exception:
+            pass
+
+
+@app.get("/api/ai-media/remote-session")
+async def get_remote_session_status(
+    _internal_auth: None = Depends(require_internal_ai_secret),
+    store: RemoteSessionConfigStore = Depends(get_remote_session_store),
+) -> dict[str, Any]:
+    return store.public_status()
+
+
+@app.put("/api/ai-media/remote-session")
+async def update_remote_session(
+    body: RemoteSessionUpdatePayload,
+    _internal_auth: None = Depends(require_internal_ai_secret),
+    store: RemoteSessionConfigStore = Depends(get_remote_session_store),
+) -> dict[str, Any]:
+    settings = load_settings()
+    try:
+        return store.update(
+            session_url=body.session_url,
+            session_key=body.session_key,
+            whisper_model=body.whisper_model,
+            enable_demucs=body.enable_demucs,
+            language=body.language,
+            allow_loopback=settings.remote_ai_allow_loopback,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+
+@app.post("/api/ai-media/remote-session/test")
+async def test_remote_session(
+    body: RemoteSessionTestPayload | None = None,
+    _internal_auth: None = Depends(require_internal_ai_secret),
+    store: RemoteSessionConfigStore = Depends(get_remote_session_store),
+) -> dict[str, Any]:
+    settings = load_settings()
+    creds = store.get_credentials()
+    url = (body.session_url if body and body.session_url else None) or (
+        creds.session_url if creds else None
+    )
+    key = (body.session_key if body and body.session_key else None) or (
+        creds.session_key if creds else None
+    )
+    if not url or not key:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Provide session_url and session_key or configure a session first",
+        )
+    try:
+        client = RemoteSessionClient(
+            url,
+            key,
+            allow_loopback=settings.remote_ai_allow_loopback,
+            timeout=min(15.0, settings.remote_ai_timeout_seconds),
+        )
+        health = client.health()
+        result = {
+            "ok": True,
+            "gpu_name": health.get("gpu_name"),
+            "device": health.get("device"),
+            "platform": health.get("platform"),
+            "session_id": health.get("session_id"),
+            "runtime_version": health.get("runtime_version"),
+            "error": None,
+        }
+        store.record_health(result)
+        return {"ok": True, "health": health, "remote_session": store.public_status()}
+    except RemoteSessionError as exc:
+        result = {"ok": False, "error": exc.safe_message, "code": exc.code}
+        store.record_health(result)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST
+            if exc.code in {"REMOTE_SESSION_INVALID_CONFIG", "REMOTE_SESSION_AUTH_FAILED"}
+            else status.HTTP_502_BAD_GATEWAY,
+            detail=exc.safe_message,
+        ) from exc
+    except AIJobError as exc:
+        result = {"ok": False, "error": exc.safe_message, "code": exc.code}
+        store.record_health(result)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=exc.safe_message,
+        ) from exc
+
+
+@app.delete("/api/ai-media/remote-session")
+async def clear_remote_session(
+    _internal_auth: None = Depends(require_internal_ai_secret),
+    store: RemoteSessionConfigStore = Depends(get_remote_session_store),
+) -> dict[str, Any]:
+    return store.clear()
+
+
 @app.get("/api/ai-media/lyrics/jobs/{task_id}")
 async def get_lyrics_job_status(
     task_id: str,
@@ -1705,9 +1896,12 @@ async def get_lyrics_job_status(
         metadata = _metadata_from_redis_state(redis_state, metadata_store)
         return _status_payload_from_metadata(metadata)
     record = job_store.get(task_id)
+    metadata = metadata_store.get(task_id)
+    fresher = _prefer_fresher_metadata(record, metadata)
+    if fresher is not None:
+        return _status_payload_from_metadata(fresher)
     if record is not None:
         return job_status_payload(record)
-    metadata = metadata_store.get(task_id)
     if metadata is None:
         raise _job_not_found(task_id)
     return _status_payload_from_metadata(metadata)
@@ -1779,29 +1973,34 @@ async def get_lyrics_job_result(
             )
         return _result_payload_from_metadata(metadata)
     record = job_store.get(task_id)
-    if record is None:
-        metadata = metadata_store.get(task_id)
-        if metadata is None:
+    metadata = metadata_store.get(task_id)
+    fresher = _prefer_fresher_metadata(record, metadata)
+    if fresher is not None or record is None:
+        target_meta = fresher or metadata
+        if target_meta is None:
             raise _job_not_found(task_id)
-        if metadata.status == JOB_STATUS_FAILED:
+        if target_meta.status == JOB_STATUS_FAILED:
+            detail: dict[str, Any] = {
+                "task_id": target_meta.task_id,
+                "status": target_meta.status,
+                "error": target_meta.error,
+            }
+            if target_meta.failure_code is not None:
+                detail["failure_code"] = target_meta.failure_code
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail={
-                    "task_id": metadata.task_id,
-                    "status": metadata.status,
-                    "error": metadata.error,
-                },
+                detail=detail,
             )
-        if metadata.status != "COMPLETED":
+        if target_meta.status != "COMPLETED":
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail={
-                    "task_id": metadata.task_id,
-                    "status": metadata.status,
+                    "task_id": target_meta.task_id,
+                    "status": target_meta.status,
                     "error": "Lyrics job result is not ready",
                 },
             )
-        return _result_payload_from_metadata(metadata)
+        return _result_payload_from_metadata(target_meta)
     if record.status == JOB_STATUS_FAILED:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

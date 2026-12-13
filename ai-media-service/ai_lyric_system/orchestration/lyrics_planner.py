@@ -157,11 +157,15 @@ class LyricsPlanningService:
     ) -> list[LyricsCandidate]:
         title = request.title or request.audio_path.stem
         try:
-            return self.provider.search(
+            candidates = self.provider.search(
                 title,
                 artist=request.artist,
                 duration_seconds=probe_result.duration_seconds,
             )
+            last_error = getattr(self.provider, "last_error", None)
+            if last_error:
+                warnings.append(f"lyrics provider warning: {last_error}")
+            return candidates
         except Exception as exc:
             warnings.append(f"lyrics provider failed: {exc}")
             return []
@@ -213,7 +217,14 @@ class LyricsPlanningService:
     def _selected_external_lyrics_text(self, route: RouteDecision) -> str | None:
         if route.route != RouteType.ALIGN_EXTERNAL_LYRICS or route.candidate is None:
             return None
-        return route.candidate.plain_lyrics
+        if route.candidate.plain_lyrics and route.candidate.plain_lyrics.strip():
+            return route.candidate.plain_lyrics
+        if route.candidate.synced_lyrics and route.candidate.synced_lyrics.strip():
+            parsed = parse_lrc(route.candidate.synced_lyrics)
+            lines = [line.text.strip() for line in parsed if line.text and line.text.strip()]
+            if lines:
+                return "\n".join(lines)
+        return None
 
     def _candidate_report(
         self,

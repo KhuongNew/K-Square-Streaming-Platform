@@ -110,3 +110,54 @@ test('AI preview request uses the dedicated preview endpoint', async (t) => {
   assert.equal(preview.preview_revision, 1);
   assert.equal(preview.lines[0].text, 'Xin chao');
 });
+
+test('createLyricsJob forwards artist and remote-session calls include internal secret', async (t) => {
+  const originalFetch = global.fetch;
+  const originalEnabled = process.env.AI_MEDIA_INTEGRATION_ENABLED;
+  const originalUrl = process.env.AI_MEDIA_SERVICE_URL;
+  const originalSecret = process.env.AI_MEDIA_INTERNAL_SECRET;
+
+  process.env.AI_MEDIA_INTEGRATION_ENABLED = 'true';
+  process.env.AI_MEDIA_SERVICE_URL = 'http://ai-media.test';
+  process.env.AI_MEDIA_INTERNAL_SECRET = 'internal-ai-secret';
+
+  const seen = [];
+  global.fetch = async (url, options = {}) => {
+    seen.push({ url, method: options.method || 'GET', headers: options.headers || {}, body: options.body });
+    return new Response(JSON.stringify({ configured: true, ok: true }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' }
+    });
+  };
+
+  t.after(() => {
+    global.fetch = originalFetch;
+    if (originalEnabled === undefined) delete process.env.AI_MEDIA_INTEGRATION_ENABLED;
+    else process.env.AI_MEDIA_INTEGRATION_ENABLED = originalEnabled;
+    if (originalUrl === undefined) delete process.env.AI_MEDIA_SERVICE_URL;
+    else process.env.AI_MEDIA_SERVICE_URL = originalUrl;
+    if (originalSecret === undefined) delete process.env.AI_MEDIA_INTERNAL_SECRET;
+    else process.env.AI_MEDIA_INTERNAL_SECRET = originalSecret;
+  });
+
+  await aiMediaClient.createLyricsJob({
+    mediaFileId: 9,
+    title: 'Noi Nay Co Anh',
+    artist: 'Son Tung M-TP',
+    sourcePreference: 'quality',
+    outputFormats: ['lrc', 'srt']
+  });
+  assert.equal(seen[0].url, 'http://ai-media.test/api/ai-media/lyrics/jobs');
+  assert.equal(seen[0].body.get('artist'), 'Son Tung M-TP');
+
+  await aiMediaClient.getRemoteSessionStatus();
+  await aiMediaClient.updateRemoteSessionConfig({ session_url: 'https://demo.trycloudflare.com' });
+  await aiMediaClient.testRemoteSessionConnection({});
+  await aiMediaClient.clearRemoteSessionConfig();
+
+  assert.equal(seen[1].url, 'http://ai-media.test/api/ai-media/remote-session');
+  assert.equal(seen[1].headers['x-ai-media-secret'], 'internal-ai-secret');
+  assert.equal(seen[2].method, 'PUT');
+  assert.equal(seen[3].url, 'http://ai-media.test/api/ai-media/remote-session/test');
+  assert.equal(seen[4].method, 'DELETE');
+});

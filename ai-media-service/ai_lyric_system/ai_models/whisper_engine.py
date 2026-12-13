@@ -6,9 +6,6 @@ import re
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from faster_whisper import WhisperModel
-from faster_whisper.audio import decode_audio
-
 from ai_lyric_system.core.utils import (
     ProgressHeartbeat,
     clean_text,
@@ -42,6 +39,13 @@ class LyricTranscriber:
         self.compute_type = compute_type
         self.download_root = download_root
         self.local_files_only = local_files_only
+        try:
+            from faster_whisper import WhisperModel
+        except ImportError as exc:
+            raise RuntimeError(
+                "Local faster-whisper is not installed; use Kaggle/Colab Remote Session API "
+                "or install requirements-local-gpu.txt"
+            ) from exc
         self.model = WhisperModel(
             model_name,
             device=device,
@@ -295,6 +299,8 @@ class LyricTranscriber:
             logger.info("Dang bo sung ngon ngu cho tung segment...")
             try:
                 with ProgressHeartbeat("phan tich ngon ngu tung segment", interval_seconds=10):
+                    from faster_whisper.audio import decode_audio
+
                     audio = decode_audio(str(audio_path), sampling_rate=SAMPLE_RATE)
 
                     previous_language = fallback_language

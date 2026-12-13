@@ -236,6 +236,10 @@ GET  /api/media/:id/ai-jobs
 GET  /api/media/:id/ai-jobs/:jobId
 GET  /api/media/:id/ai-jobs/:jobId/sync
 GET  /api/media/:id/ai-jobs/:jobId/outputs/:format
+GET  /api/media/admin/ai/remote-session
+PUT  /api/media/admin/ai/remote-session
+POST /api/media/admin/ai/remote-session/test
+DELETE /api/media/admin/ai/remote-session
 ```
 
 Generate accepts `mediaFileId`, optional `sourcePreference`, `outputFormats`,
@@ -254,6 +258,10 @@ POST /api/ai-media/lyrics/jobs
 GET  /api/ai-media/lyrics/jobs/:taskId
 GET  /api/ai-media/lyrics/jobs/:taskId/result
 GET  /api/ai-media/lyrics/jobs/:taskId/outputs/:format
+GET  /api/ai-media/remote-session
+PUT  /api/ai-media/remote-session
+POST /api/ai-media/remote-session/test
+DELETE /api/ai-media/remote-session
 ```
 
 Media Core submits `media_file_id`, title, requested outputs, profile, and

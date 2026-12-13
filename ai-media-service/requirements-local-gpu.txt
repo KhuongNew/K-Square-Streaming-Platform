@@ -1,0 +1,7 @@
+# Optional heavy local GPU packages (only needed when NOT using Kaggle/Colab Session API)
+faster-whisper==1.2.1
+ctranslate2==4.7.1
+huggingface_hub==1.11.0
+onnxruntime==1.25.0
+demucs
+torchcodec
