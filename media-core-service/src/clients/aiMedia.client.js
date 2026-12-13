@@ -89,6 +89,9 @@ async function createLyricsJob(payload) {
   const form = new URLSearchParams();
   form.set('media_file_id', String(payload.mediaFileId));
   form.set('title', payload.title);
+  if (payload.artist) {
+    form.set('artist', String(payload.artist).trim());
+  }
   form.set('requested_outputs', payload.outputFormats.join(','));
   form.set('profile', payload.sourcePreference);
   form.set('cache_hit', 'false');
@@ -175,10 +178,50 @@ async function getLyricsJobOutput(taskId, format) {
   }
 }
 
+function internalAiHeaders(extra = {}) {
+  return {
+    'x-ai-media-secret': process.env.AI_MEDIA_INTERNAL_SECRET || '',
+    ...extra
+  };
+}
+
+async function getRemoteSessionStatus() {
+  return request('/api/ai-media/remote-session', {
+    headers: internalAiHeaders()
+  });
+}
+
+async function updateRemoteSessionConfig(payload) {
+  return request('/api/ai-media/remote-session', {
+    method: 'PUT',
+    headers: internalAiHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload || {})
+  });
+}
+
+async function testRemoteSessionConnection(payload) {
+  return request('/api/ai-media/remote-session/test', {
+    method: 'POST',
+    headers: internalAiHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload || {})
+  });
+}
+
+async function clearRemoteSessionConfig() {
+  return request('/api/ai-media/remote-session', {
+    method: 'DELETE',
+    headers: internalAiHeaders()
+  });
+}
+
 module.exports = {
   createLyricsJob,
   getLyricsJobStatus,
   getLyricsJobResult,
   getLyricsJobPreview,
-  getLyricsJobOutput
+  getLyricsJobOutput,
+  getRemoteSessionStatus,
+  updateRemoteSessionConfig,
+  testRemoteSessionConnection,
+  clearRemoteSessionConfig
 };

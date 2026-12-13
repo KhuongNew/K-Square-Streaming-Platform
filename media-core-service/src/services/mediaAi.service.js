@@ -273,9 +273,14 @@ async function generateLyrics(id, payload, headers = {}) {
   });
 
   try {
+    const primaryArtist = String(mediaItem.artist_names || '')
+      .split(',')
+      .map((item) => item.trim())
+      .find(Boolean) || undefined;
     const response = await aiMediaClient.createLyricsJob({
       mediaFileId: mediaFile.id,
       title: mediaItem.title,
+      artist: primaryArtist,
       sourcePreference: value.sourcePreference,
       outputFormats: value.outputFormats
     });
@@ -506,6 +511,68 @@ async function listSubtitles(id) {
   return tracks.map(publicTrack);
 }
 
+function validateRemoteSessionPayload(payload, { allowEmpty = false } = {}) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    if (allowEmpty && payload === undefined) return {};
+    throw createHttpError(400, 'Request body must be a JSON object', 'VALIDATION_ERROR');
+  }
+  const body = {};
+  if (payload.sessionUrl !== undefined || payload.session_url !== undefined) {
+    const url = payload.sessionUrl ?? payload.session_url;
+    if (url !== null && typeof url !== 'string') {
+      throw createHttpError(400, 'sessionUrl must be a string', 'VALIDATION_ERROR');
+    }
+    if (typeof url === 'string' && url.trim()) {
+      body.session_url = url.trim();
+    }
+  }
+  if (payload.sessionKey !== undefined || payload.session_key !== undefined) {
+    const key = payload.sessionKey ?? payload.session_key;
+    if (key !== null && typeof key !== 'string') {
+      throw createHttpError(400, 'sessionKey must be a string', 'VALIDATION_ERROR');
+    }
+    if (typeof key === 'string' && key.trim()) {
+      body.session_key = key.trim();
+    }
+  }
+  if (payload.whisperModel !== undefined || payload.whisper_model !== undefined) {
+    const model = payload.whisperModel ?? payload.whisper_model;
+    if (model !== null && typeof model !== 'string') {
+      throw createHttpError(400, 'whisperModel must be a string', 'VALIDATION_ERROR');
+    }
+    if (typeof model === 'string' && model.trim()) {
+      body.whisper_model = model.trim();
+    }
+  }
+  if (payload.enableDemucs !== undefined || payload.enable_demucs !== undefined) {
+    body.enable_demucs = Boolean(payload.enableDemucs ?? payload.enable_demucs);
+  }
+  if (payload.language !== undefined) {
+    body.language = payload.language === null ? '' : String(payload.language).trim();
+  }
+  return body;
+}
+
+async function getRemoteSessionStatus() {
+  return aiMediaClient.getRemoteSessionStatus();
+}
+
+async function updateRemoteSessionConfig(payload) {
+  const body = validateRemoteSessionPayload(payload);
+  return aiMediaClient.updateRemoteSessionConfig(body);
+}
+
+async function testRemoteSessionConnection(payload) {
+  const body = payload && Object.keys(payload).length
+    ? validateRemoteSessionPayload(payload, { allowEmpty: true })
+    : {};
+  return aiMediaClient.testRemoteSessionConnection(body);
+}
+
+async function clearRemoteSessionConfig() {
+  return aiMediaClient.clearRemoteSessionConfig();
+}
+
 module.exports = {
   generateLyrics,
   listJobs,
@@ -514,5 +581,9 @@ module.exports = {
   getJobOutput,
   getLyricsPreview,
   listLyrics,
-  listSubtitles
+  listSubtitles,
+  getRemoteSessionStatus,
+  updateRemoteSessionConfig,
+  testRemoteSessionConnection,
+  clearRemoteSessionConfig
 };

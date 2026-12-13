@@ -2,14 +2,18 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import '../../assets/css/admin.css';
 import {
+  clearAiRemoteSession,
   cloneLyricsDraft,
   createManualLyricsDraft,
+  getAiRemoteSession,
   getLyricsVersion,
   listAdminMedia,
   listLyricsVersions,
   saveLyricsDraft,
+  testAiRemoteSession,
   transitionLyricsVersion,
-  unwrapItems
+  unwrapItems,
+  updateAiRemoteSession
 } from '../../services/adminApi';
 import {
   downloadAiJobOutput,
@@ -93,6 +97,12 @@ function AdminAILyrics() {
   const [working, setWorking] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [remoteSession, setRemoteSession] = useState(null);
+  const [remoteUrl, setRemoteUrl] = useState('');
+  const [remoteKey, setRemoteKey] = useState('');
+  const [remoteModel, setRemoteModel] = useState('medium');
+  const [remoteDemucs, setRemoteDemucs] = useState(false);
+  const [remoteBusy, setRemoteBusy] = useState(false);
 
   const selectedMedia = useMemo(
     () => mediaItems.find((item) => String(item.id) === String(selectedMediaId)),
@@ -158,8 +168,23 @@ function AdminAILyrics() {
     }
   }
 
+  async function loadRemoteSession() {
+    try {
+      const session = await getAiRemoteSession();
+      setRemoteSession(session || null);
+      if (session) {
+        setRemoteUrl(session.session_url || '');
+        setRemoteModel(session.whisper_model || 'medium');
+        setRemoteDemucs(Boolean(session.enable_demucs));
+      }
+    } catch {
+      // Keep workspace usable even if ai-media-service is offline.
+    }
+  }
+
   useEffect(() => {
     loadMedia();
+    loadRemoteSession();
   }, []);
 
   useEffect(() => {
@@ -167,6 +192,89 @@ function AdminAILyrics() {
       loadWorkspace(selectedMediaId);
     }
   }, [selectedMediaId]);
+
+  const hasActiveJobs = useMemo(
+    () => jobs.some((job) => ['PENDING', 'QUEUED', 'PROCESSING'].includes(String(job.status || '').toUpperCase())),
+    [jobs]
+  );
+
+  useEffect(() => {
+    if (!selectedMediaId || !hasActiveJobs) return undefined;
+    const timer = setInterval(async () => {
+      const active = jobs.filter((job) => ['PENDING', 'QUEUED', 'PROCESSING'].includes(String(job.status || '').toUpperCase()));
+      for (const job of active.slice(0, 3)) {
+        if (job.ai_task_id || job.taskId) {
+          await syncAiJob(selectedMediaId, job.id).catch(() => {});
+        }
+      }
+      await loadWorkspace(selectedMediaId);
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [selectedMediaId, hasActiveJobs, jobs]);
+
+  async function handleSaveRemoteSession() {
+    setRemoteBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const payload = {
+        sessionUrl: remoteUrl.trim(),
+        whisperModel: remoteModel,
+        enableDemucs: remoteDemucs
+      };
+      if (remoteKey.trim()) {
+        payload.sessionKey = remoteKey.trim();
+      }
+      const updated = await updateAiRemoteSession(payload);
+      setRemoteSession(updated);
+      setRemoteKey('');
+      setNotice('Saved Kaggle/Colab Session API settings in memory.');
+    } catch (err) {
+      setError(err.message || 'Could not save remote AI session');
+    } finally {
+      setRemoteBusy(false);
+    }
+  }
+
+  async function handleTestRemoteSession() {
+    setRemoteBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const payload = {};
+      if (remoteUrl.trim()) payload.sessionUrl = remoteUrl.trim();
+      if (remoteKey.trim()) payload.sessionKey = remoteKey.trim();
+      const result = await testAiRemoteSession(payload);
+      if (result.remote_session) {
+        setRemoteSession(result.remote_session);
+      }
+      const gpu = result.health?.gpu_name || result.health?.device || 'Connected';
+      const platform = result.health?.platform || 'notebook';
+      setNotice(`Remote AI connected (${platform}: ${gpu}).`);
+    } catch (err) {
+      setError(err.message || 'Remote AI connection test failed');
+      await loadRemoteSession();
+    } finally {
+      setRemoteBusy(false);
+    }
+  }
+
+  async function handleClearRemoteSession() {
+    setRemoteBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const cleared = await clearAiRemoteSession();
+      setRemoteSession(cleared);
+      setRemoteUrl('');
+      setRemoteKey('');
+      setNotice('Cleared remote AI session from memory.');
+    } catch (err) {
+      setError(err.message || 'Could not clear remote AI session');
+    } finally {
+      setRemoteBusy(false);
+    }
+  }
 
   async function handleGenerate() {
     if (!selectedMediaId) {
@@ -391,6 +499,87 @@ function AdminAILyrics() {
           <strong style={{ color: '#10b981' }}>Done:</strong> {notice}
         </div>
       )}
+
+      <div className="admin-form" style={{ marginBottom: '24px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap' }}>
+          <h3 className="admin-form-group-title" style={{ margin: 0 }}>0. Remote AI Worker (Kaggle / Colab Session)</h3>
+          <span className={`admin-badge ${remoteSession?.last_health?.ok ? 'admin-badge--completed' : remoteSession?.configured ? 'admin-badge--processing' : ''}`}>
+            {remoteSession?.last_health?.ok
+              ? `Connected (${remoteSession.last_health.platform || 'notebook'}: ${remoteSession.last_health.gpu_name || remoteSession.last_health.device || 'GPU'})`
+              : remoteSession?.configured
+                ? 'Configured (click Test Connection)'
+                : 'Not configured (DIRECT_LRC local only)'}
+          </span>
+        </div>
+        <p style={{ color: 'var(--text-light)', fontSize: '13px', marginBottom: '14px' }}>
+          Songs with synced LRCLib lyrics complete locally in &lt;1s without GPU. For songs needing Whisper/Demucs, run{' '}
+          <code>ksquare_ai_session_kaggle.ipynb</code> or <code>ksquare_ai_session_colab.ipynb</code> and paste its Quick Tunnel URL &amp; Key (kept in RAM only).
+        </p>
+        <div className="admin-form-row">
+          <div className="admin-form-group">
+            <label className="admin-form-label">Session Tunnel URL</label>
+            <input
+              type="url"
+              className="admin-form-input"
+              placeholder="https://xxxx.trycloudflare.com"
+              value={remoteUrl}
+              onChange={(event) => setRemoteUrl(event.target.value)}
+            />
+          </div>
+          <div className="admin-form-group">
+            <label className="admin-form-label">Session Key (KSQUARE_SESSION_KEY)</label>
+            <input
+              type="password"
+              className="admin-form-input"
+              placeholder={remoteSession?.has_key ? 'Saved in RAM (leave blank to keep)' : '32-256 characters'}
+              value={remoteKey}
+              onChange={(event) => setRemoteKey(event.target.value)}
+            />
+          </div>
+        </div>
+        <div className="admin-form-row">
+          <div className="admin-form-group">
+            <label className="admin-form-label">Remote Whisper Model</label>
+            <select
+              className="admin-form-select"
+              value={remoteModel}
+              onChange={(event) => setRemoteModel(event.target.value)}
+            >
+              <option value="small">small</option>
+              <option value="medium">medium</option>
+              <option value="large-v2">large-v2</option>
+              <option value="large-v3">large-v3</option>
+              <option value="large-v3-turbo">large-v3-turbo</option>
+            </select>
+          </div>
+          <div className="admin-form-group" style={{ display: 'flex', alignItems: 'flex-end' }}>
+            <label style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '8px' }}>
+              <input
+                type="checkbox"
+                checked={remoteDemucs}
+                onChange={(event) => setRemoteDemucs(event.target.checked)}
+              />
+              Use Demucs vocal separation on Kaggle/Colab
+            </label>
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          <button className="admin-btn admin-btn-primary" onClick={handleSaveRemoteSession} disabled={remoteBusy}>
+            {remoteBusy ? 'Working...' : 'Save Connection'}
+          </button>
+          <button className="admin-btn admin-btn-secondary" onClick={handleTestRemoteSession} disabled={remoteBusy}>
+            Test Connection
+          </button>
+          <button className="admin-btn admin-btn-secondary" onClick={handleClearRemoteSession} disabled={remoteBusy || !remoteSession?.configured}>
+            Clear Session
+          </button>
+        </div>
+        {remoteSession?.last_health && !remoteSession.last_health.ok && remoteSession.last_health.error && (
+          <div style={{ color: '#ef4444', fontSize: '12px', marginTop: '10px' }}>
+            Last check failed: {remoteSession.last_health.error}
+          </div>
+        )}
+      </div>
 
       <div className="admin-form" style={{ marginBottom: '24px' }}>
         <h3 className="admin-form-group-title">1. Select Media And Audio File</h3>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { useToast } from '../../components/ToastProvider';
 import '../../assets/css/admin.css';
 import {
   createAdminArtist,
@@ -15,6 +16,7 @@ import {
 function AdminArtistForm() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { notify } = useToast();
   const isEdit = !!id;
 
   const [formData, setFormData] = useState({
@@ -51,7 +53,7 @@ function AdminArtistForm() {
         setAvatarPreview(artist.avatarUrl || artist.image_url || '');
         setCoverPreview(artist.coverUrl || artist.cover_url || '');
       } catch (err) {
-        alert(err.message || 'Load artist failed');
+        notify(err.message || 'Load artist failed', 'error');
       } finally {
         setLoading(false);
       }
@@ -72,7 +74,7 @@ function AdminArtistForm() {
   const handleImageChange = (assetType, file) => {
     if (!file) return;
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      alert('Please select a JPEG, PNG, or WebP image');
+      notify('Please select a JPEG, PNG, or WebP image', 'info');
       return;
     }
 
@@ -90,7 +92,7 @@ function AdminArtistForm() {
 
   const handleSave = async () => {
     if (!formData.name.trim()) {
-      alert('Please enter artist name');
+      notify('Please enter artist name', 'info');
       return;
     }
     
@@ -112,10 +114,10 @@ function AdminArtistForm() {
       }
       if (avatarFile) await uploadArtistAsset(artistId, 'avatar', avatarFile);
       if (coverFile) await uploadArtistAsset(artistId, 'cover', coverFile);
-      alert(`Artist ${isEdit ? 'updated' : 'created'} successfully!`);
+      notify(`Artist ${isEdit ? 'updated' : 'created'} successfully!`, 'success');
       navigate('/admin/artists');
     } catch (err) {
-      alert(err.message || `Artist ${isEdit ? 'update' : 'create'} failed`);
+      notify(err.message || `Artist ${isEdit ? 'update' : 'create'} failed`, 'error');
     } finally {
       setSaving(false);
     }

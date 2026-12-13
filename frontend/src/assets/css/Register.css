@@ -60,15 +60,15 @@
 
 .register-brand-title {
   margin: 0;
-  font-family: 'Vazirmatn', sans-serif;
+  font-family: inherit;
   font-weight: 800;
   font-size: 40px;
   line-height: 62px;
-  background: linear-gradient(90.07deg, #EE10B0 -4.82%, rgba(14, 158, 239, 0.92) 127.01%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-  color: transparent;
+  color: #ee10b0;
+  /* solid brand title */
+  /* solid brand title */
+  /* solid brand title */
+  /* solid brand title */
   transform: translateX(-18px);
 }
 
@@ -95,14 +95,14 @@
   max-width: 420px;
   padding: 20px;
   border-radius: 30px;
-  background: rgba(255, 255, 255, 0.2);
-  box-shadow: inset 0 0 59px 10px rgba(255, 255, 255, 0.2);
-  backdrop-filter: blur(10px);
+  background: rgba(255, 255, 255, 0.78); border: 1px solid rgba(255, 255, 255, 0.45);
+  box-shadow: none;
+  /* flat surface */
 }
 
 .register-promo-card h2 {
   margin: 0;
-  font-family: 'Inter', sans-serif;
+  font-family: inherit;
   font-size: 40px;
   font-weight: 700;
   line-height: 48px;
@@ -113,7 +113,7 @@
 
 .register-promo-card p {
   margin: 24px 0 0;
-  font-family: 'Inter', sans-serif;
+  font-family: inherit;
   font-size: 20px;
   line-height: 24px;
   color: #000000;
@@ -162,7 +162,7 @@
 
 .register-form-heading h2 {
   margin: 0;
-  font-family: 'Inter', sans-serif;
+  font-family: inherit;
   font-weight: 900;
   font-size: 38px;
   line-height: 30px;
@@ -172,7 +172,7 @@
 
 .register-form-heading p {
   margin: 16px auto 0;
-  font-family: 'Inter', sans-serif;
+  font-family: inherit;
   font-size: 18px;
   line-height: 24px;
   color: #000000;
@@ -216,7 +216,7 @@
   height: 48px;
   background-color: #FFFFFF;
   color: #171717;
-  font-family: 'Inter', sans-serif;
+  font-family: inherit;
   font-size: 15px;
 }
 
@@ -248,12 +248,12 @@
   margin: 6px 0 0;
   color: #a83e37;
   font-size: 13px;
-  font-family: 'Inter', sans-serif;
+  font-family: inherit;
 }
 
 .register-status {
   margin: 0 0 14px;
-  font-family: 'Inter', sans-serif;
+  font-family: inherit;
   font-size: 14px;
   line-height: 1.4;
 }
@@ -268,7 +268,7 @@
   border-radius: 10px;
   background: #FF59B7;
   color: #FFFFFF;
-  font-family: 'Inter', sans-serif;
+  font-family: inherit;
   font-weight: 700;
   font-size: 25px;
   line-height: 30px;
@@ -294,7 +294,7 @@
   gap: 16px;
   margin: 24px 0;
   color: #000000;
-  font-family: 'Inter', sans-serif;
+  font-family: inherit;
   font-size: 16px;
 }
 
@@ -313,7 +313,7 @@
 
 .register-login-link {
   text-align: center;
-  font-family: 'Inter', sans-serif;
+  font-family: inherit;
   font-size: 16px;
   line-height: 19px;
   color: #000000;
@@ -341,7 +341,7 @@
   background: transparent;
   border: none;
   color: #ff1493;
-  font-family: 'Inter', sans-serif;
+  font-family: inherit;
   font-weight: 700;
   font-size: 15px;
   cursor: pointer;
@@ -355,6 +355,13 @@
 .register-text-button:hover:not(:disabled),
 .register-text-button:focus-visible {
   text-decoration: underline;
+}
+
+.verify-email-panel {
+  width: 100%;
+  min-height: 70vh;
+  justify-content: center;
+  align-items: center;
 }
 
 @media (max-width: 1180px) {

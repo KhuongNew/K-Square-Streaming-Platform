@@ -5,8 +5,8 @@ export async function registerAccount(payload) {
   return response.data.data;
 }
 
-export async function verifyEmail(payload) {
-  const response = await apiClient.post('/api/auth/verify-email', payload);
+export async function verifyEmail(token) {
+  const response = await apiClient.post('/api/auth/verify-email', { token });
   return response.data.data;
 }
 

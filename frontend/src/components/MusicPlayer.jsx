@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import useAuthStore from '../store/authStore';
 import usePlayerStore from '../store/usePlayerStore';
+import { useToast } from './ToastProvider';
 import {
   addMediaToDefaultPlaylist,
   favoriteMedia,
@@ -18,6 +19,7 @@ function formatTime(seconds) {
 
 function MusicPlayer() {
   const navigate = useNavigate();
+  const { notify } = useToast();
   const user = useAuthStore((state) => state.user);
   const {
     currentSong,
@@ -136,9 +138,10 @@ function MusicPlayer() {
     try {
       if (next) await favoriteMedia(currentSong.id);
       else await unfavoriteMedia(currentSong.id);
+      notify(next ? 'Đã thêm vào yêu thích' : 'Đã bỏ khỏi yêu thích', 'success');
     } catch (error) {
       setIsHearted(!next);
-      alert(error.message || 'Khong cap nhat duoc yeu thich');
+      notify(error.message || 'Không cập nhật được yêu thích', 'error');
     }
   }
 
@@ -149,9 +152,9 @@ function MusicPlayer() {
     }
     try {
       await addMediaToDefaultPlaylist(currentSong.id);
-      alert(`Da them "${currentSong.title}" vao playlist.`);
+      notify(`Đã thêm "${currentSong.title}" vào playlist.`, 'success');
     } catch (error) {
-      alert(error.message || 'Khong them duoc vao playlist');
+      notify(error.message || 'Không thêm được vào playlist', 'error');
     }
   }
 
@@ -178,31 +181,31 @@ function MusicPlayer() {
           <p className="player-song-artist">{currentSong.artist || 'Unknown Artist'}</p>
         </div>
         <div className="player-song-actions-vertical">
-          <button className="player-action-btn" onClick={handleFavorite} title="Like">
-            <img src={isHearted ? '/hearted.svg' : '/heart.svg'} alt="Like" />
+          <button type="button" className="player-action-btn" onClick={handleFavorite} title="Yêu thích" aria-label="Yêu thích">
+            <img src={isHearted ? '/hearted.svg' : '/heart.svg'} alt="" />
           </button>
-          <button className="player-action-btn" onClick={handleAddToPlaylist} title="Add to playlist">
-            <img src="/AddtoPlaylist.svg" alt="Add to playlist" />
+          <button type="button" className="player-action-btn" onClick={handleAddToPlaylist} title="Thêm vào playlist" aria-label="Thêm vào playlist">
+            <img src="/AddtoPlaylist.svg" alt="" />
           </button>
         </div>
       </div>
 
       <div className="player-center">
         <div className="player-controls">
-          <button className={`control-btn ${shuffle ? 'active' : ''}`} onClick={toggleShuffle} title="Shuffle">
-            <img src="/Shuffle.svg" alt="Shuffle" />
+          <button type="button" className={`control-btn ${shuffle ? 'active' : ''}`} onClick={toggleShuffle} title="Trộn bài" aria-label="Trộn bài">
+            <img src="/Shuffle.svg" alt="" />
           </button>
-          <button className="control-btn" onClick={playPrevious} disabled={!hasPrevious} title="Previous">
-            <img src="/SkipBack.svg" alt="Previous" />
+          <button type="button" className="control-btn" onClick={playPrevious} disabled={!hasPrevious} title="Bài trước" aria-label="Bài trước">
+            <img src="/SkipBack.svg" alt="" />
           </button>
-          <button className="control-btn play-pause-main-btn" onClick={() => setPlaying(!isPlaying)} title="Play/Pause">
-            <img src={isPlaying ? '/Pause.svg' : '/Play.svg'} alt="Play/Pause" />
+          <button type="button" className="control-btn play-pause-main-btn" onClick={() => setPlaying(!isPlaying)} title={isPlaying ? 'Tạm dừng' : 'Phát'} aria-label={isPlaying ? 'Tạm dừng' : 'Phát'}>
+            <img src={isPlaying ? '/Pause.svg' : '/Play.svg'} alt="" />
           </button>
-          <button className="control-btn" onClick={() => playNext()} disabled={!hasNext} title="Next">
-            <img src="/SkipFwd.svg" alt="Next" />
+          <button type="button" className="control-btn" onClick={() => playNext()} disabled={!hasNext} title="Bài tiếp" aria-label="Bài tiếp">
+            <img src="/SkipFwd.svg" alt="" />
           </button>
-          <button className={`control-btn ${repeatMode !== 'off' ? 'active' : ''}`} onClick={toggleRepeatMode} title="Repeat">
-            <img src="/Repeat.svg" alt="Repeat" />
+          <button type="button" className={`control-btn ${repeatMode !== 'off' ? 'active' : ''}`} onClick={toggleRepeatMode} title="Lặp lại" aria-label="Lặp lại">
+            <img src="/Repeat.svg" alt="" />
             {repeatMode === 'one' && <span className="repeat-one">1</span>}
           </button>
         </div>
@@ -227,15 +230,12 @@ function MusicPlayer() {
       </div>
 
       <div className="player-right">
-        <button className="utility-btn" onClick={() => navigate(`/media/${currentSong.id}`)} title="Lyrics">
-          <img src="/lyric.svg" alt="Lyrics" />
-        </button>
-        <button className="utility-btn" title="Queue">
-          <img src="/playlist.svg" alt="Queue" />
+        <button type="button" className="utility-btn" onClick={() => navigate(`/media/${currentSong.id}`)} title="Lời bài hát" aria-label="Lời bài hát">
+          <img src="/lyric.svg" alt="" />
         </button>
         <div className="volume-control-wrapper">
-          <button className="utility-btn" onClick={handleToggleMute} title="Mute">
-            <img src={isMuted ? '/Mute.svg' : '/Volume.svg'} alt="Volume" />
+          <button type="button" className="utility-btn" onClick={handleToggleMute} title={isMuted ? 'Bật tiếng' : 'Tắt tiếng'} aria-label={isMuted ? 'Bật tiếng' : 'Tắt tiếng'}>
+            <img src={isMuted ? '/Mute.svg' : '/Volume.svg'} alt="" />
           </button>
           <div className="slider-container-wrapper volume-slider-width">
             <div className="custom-slider-track">
@@ -247,12 +247,13 @@ function MusicPlayer() {
               max="100"
               value={volume}
               onChange={handleVolumeChange}
+              aria-label="Âm lượng"
               className="invisible-range-slider"
             />
           </div>
         </div>
-        <button className="utility-btn" onClick={() => navigate(`/media/${currentSong.id}`)} title="Open detail">
-          <img src="/expand.svg" alt="Expand" />
+        <button type="button" className="utility-btn" onClick={() => navigate(`/media/${currentSong.id}`)} title="Mở trang chi tiết" aria-label="Mở trang chi tiết">
+          <img src="/expand.svg" alt="" />
         </button>
       </div>
     </div>

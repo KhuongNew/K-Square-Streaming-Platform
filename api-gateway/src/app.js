@@ -40,10 +40,26 @@ app.use(helmet({
     }
   }
 }));
+
+const allowedOrigins = new Set(
+  [
+    ...(process.env.CORS_ORIGIN || '').split(','),
+    ...(process.env.FRONTEND_ORIGIN || '').split(',')
+  ]
+    .map((value) => value.trim())
+    .filter(Boolean)
+);
+if (allowedOrigins.size === 0) {
+  allowedOrigins.add('http://localhost:5173');
+}
+
 app.use(cors({
-  origin: process.env.CORS_ORIGIN
-    || process.env.FRONTEND_ORIGIN
-    || 'http://localhost:5173',
+  origin(requestOrigin, callback) {
+    if (!requestOrigin || allowedOrigins.has(requestOrigin)) {
+      return callback(null, true);
+    }
+    return callback(null, false);
+  },
   credentials: true
 }));
 app.use(requestLogger());

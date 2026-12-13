@@ -30,20 +30,22 @@ The service starts on `PORT`, defaulting to `4001`.
 | `JWT_EXPIRES_IN` | Access token lifetime | `1h` |
 | `BCRYPT_SALT_ROUNDS` | bcrypt salt rounds | `10` |
 | `REFRESH_TOKEN_EXPIRES_DAYS` | Refresh token lifetime in days | `30` |
-| `SMTP_ENABLED` | Enable OTP email delivery | `false` |
+| `SMTP_ENABLED` | Enable transactional email delivery | `false` |
 | `SMTP_HOST` / `SMTP_PORT` | Generic SMTP server | empty / `587` |
 | `SMTP_SECURE` | Use implicit SMTP TLS | `false` |
 | `SMTP_USER` / `SMTP_PASS` | Optional SMTP credentials | empty |
 | `SMTP_FROM_NAME` / `SMTP_FROM_EMAIL` | Sender identity | `K-Square` / empty |
+| `PUBLIC_FRONTEND_URL` | Public frontend base URL used in verification links | `http://localhost:5173` |
 | `PASSWORD_RESET_PEPPER` | Secret HMAC key for OTP hashes | required |
 | `PASSWORD_RESET_OTP_TTL_SECONDS` | OTP lifetime | `600` |
 | `PASSWORD_RESET_TOKEN_TTL_SECONDS` | Reset-token lifetime | `600` |
 | `PASSWORD_RESET_RESEND_COOLDOWN_SECONDS` | Resend cooldown | `60` |
 | `PASSWORD_RESET_MAX_ATTEMPTS` | Wrong OTP attempt limit | `5` |
-| `EMAIL_VERIFICATION_PEPPER` | Secret HMAC key for email OTP hashes | `PASSWORD_RESET_PEPPER` fallback |
-| `EMAIL_VERIFICATION_OTP_TTL_SECONDS` | Email OTP lifetime | `600` |
-| `EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS` | Email OTP resend cooldown | `60` |
-| `EMAIL_VERIFICATION_MAX_ATTEMPTS` | Wrong email OTP attempt limit | `5` |
+| `EMAIL_VERIFICATION_PEPPER` | Secret HMAC key for email verification-link hashes | `PASSWORD_RESET_PEPPER` fallback |
+| `EMAIL_VERIFICATION_TOKEN_TTL_SECONDS` | Email verification-link lifetime | `600` |
+| `EMAIL_VERIFICATION_OTP_TTL_SECONDS` | Backward-compatible fallback for verification-link lifetime | `600` |
+| `EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS` | Verification email resend cooldown | `60` |
+| `EMAIL_VERIFICATION_MAX_ATTEMPTS` | Legacy verification request attempt limit | `5` |
 
 ## Database Setup
 
@@ -77,7 +79,8 @@ The current repository queries and schema use the same column contract:
 - bcrypt hashes are stored only in `users.password_hash`
 - JWT role claims come from `roles` through `user_roles`
 - refresh tokens are SHA-256 hashed before storage and can be revoked
-- OTP values are HMAC-SHA256 hashed with `PASSWORD_RESET_PEPPER` or
+- Password reset OTP values are HMAC-SHA256 hashed with `PASSWORD_RESET_PEPPER`
+- email verification links store only an HMAC-SHA256 token hash with
   `EMAIL_VERIFICATION_PEPPER`
 - opaque reset tokens are random, hashed, short-lived, and one-time
 
@@ -92,8 +95,9 @@ Returns service status, service name, and timestamp.
 
 ### `POST /api/auth/register`
 
-Creates a user with the default `USER` role and sends a 6-digit email OTP. The
-new account stays in `PENDING_EMAIL` until `/api/auth/verify-email` succeeds.
+Creates a user with the default `USER` role and sends a verification email. The
+new account stays in `PENDING_EMAIL` until the user clicks the email link and
+`/api/auth/verify-email` succeeds.
 
 ```bash
 curl -X POST http://localhost:4001/api/auth/register \
@@ -108,9 +112,10 @@ POST /api/auth/verify-email
 POST /api/auth/resend-verification
 ```
 
-`verify-email` accepts `{ "email": "...", "otp": "123456" }`. After success,
-the user becomes `ACTIVE` and can log in. `resend-verification` is generic and
-cooldown-protected.
+`verify-email` accepts `{ "token": "<verification-token>" }`. The token is only
+present in the email link and only its HMAC hash is stored in the database.
+After success, the user becomes `ACTIVE` and can log in.
+`resend-verification` is generic and cooldown-protected.
 
 ### `POST /api/auth/login`
 

@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import useAuthStore from '../store/authStore';
 import usePlayerStore from '../store/usePlayerStore';
+import { useToast } from '../components/ToastProvider';
 import ErrorState from '../components/ErrorState';
 import LoadingState from '../components/LoadingState';
 import apiClient, { resolveApiUrl } from '../services/apiClient';
@@ -19,15 +20,10 @@ import {
 } from '../services/userLibraryApi';
 import {
   formatDate,
-  formatDuration,
-  formatFileSize,
-  labelFromEnum
+  formatDuration
 } from '../utils/formatters';
 import '../assets/css/MediaDetail.css';
 
-// ========================================================
-// ⚙️ CẤU HÌNH: ĐẶT true ĐỂ DÙNG MOCK DATA (FRONTEND TEST)
-// ========================================================
 const USE_MOCK = false;
 
 function lyricText(line) {
@@ -56,7 +52,6 @@ function formatLyricTime(ms) {
   return `${minutes}:${rest < 10 ? '0' : ''}${rest}`;
 }
 
-// --- DỮ LIỆU MOCK ---
 const MOCK_MEDIA_DETAIL = {
   id: 1,
   title: 'Whatever It Takes',
@@ -78,20 +73,18 @@ const MOCK_MEDIA_DETAIL = {
 const MediaDetail = () => {
   const { id: mediaId } = useParams();
   const navigate = useNavigate();
+  const { notify } = useToast();
 
-  // ── Stores ──────────────────────────────────────────────
-  const { user, accessToken } = useAuthStore();
+  const { user } = useAuthStore();
   const { currentSong, isPlaying, playbackTime, playSong, setPlaying } = usePlayerStore();
 
-  // ── States ──────────────────────────────────────────────
-  const [media, setMedia]         = useState(null);
+  const [media, setMedia] = useState(null);
   const [lyricsMeta, setLyricsMeta] = useState(null);
-  const [subMeta, setSubMeta]     = useState(null);
-  const [loading, setLoading]     = useState(true);
-  const [error, setError]         = useState(null);
+  const [subMeta, setSubMeta] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [isFavorite, setIsFavorite] = useState(false);
 
-  // ── Fetch dữ liệu ────────────────────────────────────────
   const fetchMediaData = async () => {
     setLoading(true);
     setError(null);
@@ -110,7 +103,6 @@ const MediaDetail = () => {
       return;
     }
 
-    // ── Real API ──────────────────────────────────────────
     try {
       const mediaItem = await getMedia(mediaId);
       const normalized = normalizeMediaItem(mediaItem);
@@ -129,12 +121,11 @@ const MediaDetail = () => {
           : null
       });
 
-      // Lấy thông tin Lyrics đi kèm nếu có
       try {
         const lyricsData = await getMediaTimedLyrics(mediaId).catch(() => getMediaLyrics(mediaId));
         if (lyricsData) setLyricsMeta(lyricsData);
-      } catch (e) {
-        console.log("Chưa có hoặc không tải được lyrics");
+      } catch {
+        // Lyrics optional
       }
 
       getMediaSubtitles(mediaId)
@@ -173,7 +164,6 @@ const MediaDetail = () => {
     activeLineRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, [activeLyricIndex]);
 
-  // ── Xử lý phát nhạc ─────────────────────────────────────
   const handlePlayback = async () => {
     if (!media) return;
 
@@ -234,9 +224,10 @@ const MediaDetail = () => {
     try {
       if (next) await favoriteMedia(media.id);
       else await unfavoriteMedia(media.id);
-    } catch (error) {
+      notify(next ? 'Đã thêm vào yêu thích' : 'Đã bỏ khỏi yêu thích', 'success');
+    } catch (err) {
       setIsFavorite(!next);
-      alert(error.message || 'Không cập nhật được yêu thích');
+      notify(err.message || 'Không cập nhật được yêu thích', 'error');
     }
   };
 
@@ -247,32 +238,24 @@ const MediaDetail = () => {
     }
     try {
       await addMediaToDefaultPlaylist(media.id);
-      alert(`Đã thêm "${media.title}" vào playlist.`);
-    } catch (error) {
-      alert(error.message || 'Không thêm được vào playlist');
+      notify(`Đã thêm "${media.title}" vào playlist.`, 'success');
+    } catch (err) {
+      notify(err.message || 'Không thêm được vào playlist', 'error');
     }
   };
 
-  // ── Loading ──────────────────────────────────────────────
   if (loading) {
     return (
       <div className="media-detail-page">
-        <div className="skeleton-pulse skeleton-loading-box" />
+        <LoadingState label="Đang tải thông tin bài hát..." />
       </div>
     );
   }
 
-  // ── Error ────────────────────────────────────────────────
   if (error) {
     return (
       <div className="media-detail-page">
-        <div className="error-container">
-          <h2 className="error-code">{error.status || 'Lỗi'}</h2>
-          <p className="error-msg">{error.message}</p>
-          <button className="btn btn-primary btn-retry" onClick={fetchMediaData}>
-            Thử lại
-          </button>
-        </div>
+        <ErrorState error={error} onRetry={fetchMediaData} />
       </div>
     );
   }
@@ -281,16 +264,17 @@ const MediaDetail = () => {
 
   return (
     <div className="media-detail-page">
-      {/* ── SECTION 1: HEADER ──────────────────────────────── */}
       <section className="media-detail-container">
-        {/* Cover */}
         <div className="media-cover-wrapper">
-          <img src={media.cover} alt={media.title} className="media-cover-img" />
+          <img
+            src={media.cover}
+            alt={media.title}
+            className="media-cover-img"
+            onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/album.svg'; }}
+          />
         </div>
 
-        {/* Meta */}
         <div className="media-meta-info">
-          {/* Badges */}
           <div className="media-badges">
             <span className={`badge-status ${media.isPremium ? 'premium' : 'free'}`}>
               {media.isPremium ? 'Premium' : 'Free'}
@@ -303,22 +287,28 @@ const MediaDetail = () => {
           <h1 className="media-title">{media.title}</h1>
           <p className="media-desc">{media.description}</p>
 
-          {/* Action Buttons */}
           <div className="media-actions">
-            <button onClick={handlePlayback} className="btn-play">
-              {isThisTrackPlaying ? '⏸ Tạm dừng' : '▶ Phát nhạc'}
+            <button type="button" onClick={handlePlayback} className="btn-play">
+              <img src={isThisTrackPlaying ? '/Pause.svg' : '/Play.svg'} alt="" className="btn-inline-icon" />
+              {isThisTrackPlaying ? 'Tạm dừng' : 'Phát nhạc'}
             </button>
 
-            <button onClick={toggleFavorite} title={isFavorite ? 'Bỏ yêu thích' : 'Yêu thích'} className="btn-fav">
-              <img src={isFavorite ? '/hearted.svg' : '/heart.svg'} alt="Yêu thích" />
+            <button
+              type="button"
+              onClick={toggleFavorite}
+              title={isFavorite ? 'Bỏ yêu thích' : 'Yêu thích'}
+              aria-label={isFavorite ? 'Bỏ yêu thích' : 'Yêu thích'}
+              className="btn-fav"
+            >
+              <img src={isFavorite ? '/hearted.svg' : '/heart.svg'} alt="" />
             </button>
 
-            <button onClick={handleAddPlaylist} className="btn-outline-rounded">
+            <button type="button" onClick={handleAddPlaylist} className="btn-outline-rounded">
               + Thêm Playlist
             </button>
 
             {media.isPremium && (!user || (!user.isPremium && user.role !== 'ADMIN')) && (
-              <button onClick={() => navigate('/plans')} className="btn-premium-link">
+              <button type="button" onClick={() => navigate('/plans')} className="btn-premium-link">
                 Xem gói Premium
               </button>
             )}
@@ -326,11 +316,8 @@ const MediaDetail = () => {
         </div>
       </section>
 
-      {/* ── SECTION 2: DETAIL + LYRICS ──────────────────────── */}
       <div className="media-content-layout">
-        {/* Cột trái */}
         <div className="media-sidebar">
-          {/* Thông tin chi tiết */}
           <div className="sidebar-card">
             <h3>Thông tin <span className="text-pink">Chi tiết</span></h3>
             <ul className="info-list">
@@ -343,27 +330,27 @@ const MediaDetail = () => {
             </ul>
           </div>
 
-          {/* Liên kết nổi bật */}
           <div className="sidebar-card">
             <h3>Liên kết <span className="text-pink">Nổi bật</span></h3>
             <div className="link-list">
               {media.artists?.map(artist => (
                 <Link key={artist.id} to={`/artists/${artist.id}`} className="highlight-link">
-                  👤 Xem Artist: {artist.name}
+                  <img src="/artist.svg" alt="" className="btn-inline-icon" />
+                  Xem nghệ sĩ: {artist.name}
                 </Link>
               ))}
               {media.album && (
                 <Link to={`/albums/${media.album.id}`} className="highlight-link">
-                  💿 Xem Album: {media.album.title}
+                  <img src="/album.svg" alt="" className="btn-inline-icon" />
+                  Xem Album: {media.album.title}
                 </Link>
               )}
             </div>
           </div>
         </div>
 
-        {/* Cột phải — Lyrics */}
         <div className="lyrics-container">
-          <h3>Lời bài hát <span className="text-pink">& Sub</span></h3>
+          <h3>Lời bài hát <span className="text-pink">&amp; Sub</span></h3>
           {hasTimedLyrics ? (
             <div className="lyrics-box lyrics-box--synced">
               <div className="lyrics-toolbar">
@@ -396,7 +383,7 @@ const MediaDetail = () => {
             </div>
           ) : (
             <div className="lyrics-box">
-              <span className="lyrics-icon">♪</span>
+              <img src="/lyric.svg" alt="" className="lyrics-icon-img" />
               <p className="lyrics-status">
                 {lyricsMeta?.available ? 'Lyrics chưa có dữ liệu timestamp để đồng bộ.' : 'Bài hát này hiện chưa có lời.'}
               </p>

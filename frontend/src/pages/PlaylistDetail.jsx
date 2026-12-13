@@ -2,11 +2,19 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import useAuthStore from '../store/authStore';
 import usePlayerStore from '../store/usePlayerStore';
+import { useToast } from '../components/ToastProvider';
 import SongTable from '../components/SongTable';
+import PlaylistFormModal from '../components/PlaylistFormModal';
 import { resolveApiUrl } from '../services/apiClient';
 import { normalizeMediaItem } from '../services/catalogApi';
-import { addMediaToDefaultPlaylist, getPlaylist, removePlaylistItem } from '../services/userLibraryApi';
+import {
+  addMediaToDefaultPlaylist,
+  getPlaylist,
+  removePlaylistItem,
+  updatePlaylist
+} from '../services/userLibraryApi';
 import '../assets/css/playlistDetail.css';
+import '../assets/css/playlistList.css';
 import '../assets/css/song-table.css';
 
 const USE_MOCK = false;
@@ -22,46 +30,11 @@ const MOCK_PLAYLISTS = {
     updatedAt: '2024-12-15T10:30:00Z',
     isOwner: true,
     tracks: [
-      { 
-        id: 1, 
-        title: 'Blinding Lights', 
-        artist: 'The Weeknd', 
-        cover: 'https://picsum.photos/100/100?random=1', 
-        duration: 200, 
-        isPremium: false 
-      },
-      { 
-        id: 2, 
-        title: 'Anti-Hero', 
-        artist: 'Taylor Swift', 
-        cover: 'https://picsum.photos/100/100?random=2', 
-        duration: 201, 
-        isPremium: false 
-      },
-      { 
-        id: 3, 
-        title: 'Uptown Funk', 
-        artist: 'Mark Ronson ft. Bruno Mars', 
-        cover: 'https://picsum.photos/100/100?random=3', 
-        duration: 269, 
-        isPremium: false 
-      },
-      { 
-        id: 4, 
-        title: 'Levitating', 
-        artist: 'Dua Lipa', 
-        cover: 'https://picsum.photos/100/100?random=4', 
-        duration: 203, 
-        isPremium: true 
-      },
-      { 
-        id: 5, 
-        title: 'Shape of You', 
-        artist: 'Ed Sheeran', 
-        cover: 'https://picsum.photos/100/100?random=5', 
-        duration: 235, 
-        isPremium: false 
-      },
+      { id: 1, title: 'Blinding Lights', artist: 'The Weeknd', cover: 'https://picsum.photos/100/100?random=1', duration: 200, isPremium: false },
+      { id: 2, title: 'Anti-Hero', artist: 'Taylor Swift', cover: 'https://picsum.photos/100/100?random=2', duration: 201, isPremium: false },
+      { id: 3, title: 'Uptown Funk', artist: 'Mark Ronson ft. Bruno Mars', cover: 'https://picsum.photos/100/100?random=3', duration: 269, isPremium: false },
+      { id: 4, title: 'Levitating', artist: 'Dua Lipa', cover: 'https://picsum.photos/100/100?random=4', duration: 203, isPremium: true },
+      { id: 5, title: 'Shape of You', artist: 'Ed Sheeran', cover: 'https://picsum.photos/100/100?random=5', duration: 235, isPremium: false },
     ]
   }
 };
@@ -111,13 +84,14 @@ function usePlaylistDetail(playlistId) {
 export default function PlaylistDetail() {
   const { playlistId } = useParams();
   const navigate = useNavigate();
+  const { notify } = useToast();
   const user = useAuthStore(s => s.user);
-  // ✅ FIX: Thêm playSong vào destructuring
   const { playSong, currentSong, isPlaying } = usePlayerStore();
   const { playlist, loading, error, refetch } = usePlaylistDetail(playlistId);
   const [deletedTracks, setDeletedTracks] = useState(new Set());
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
 
-  // ✅ FIX: Thêm handlePlayAll function (giống AlbumDetail)
   const handlePlayAll = (e) => {
     e.stopPropagation();
     if (!playlist?.tracks?.[0]) return;
@@ -127,7 +101,7 @@ export default function PlaylistDetail() {
       navigate('/plans');
       return;
     }
-    playSong({ ...track, playlistId: playlist.id });
+    playSong({ ...track, playlistId: playlist.id }, playlist.tracks.map((item) => ({ ...item, playlistId: playlist.id })));
   };
 
   if (!user) {
@@ -135,10 +109,11 @@ export default function PlaylistDetail() {
       <div className="pd-page">
         <div className="pd-container">
           <div className="pd-auth-required">
-            <span className="pd-auth-required__icon">🔒</span>
+            <img src="/lock.svg" alt="" className="pd-state__icon-img" />
             <h2>Vui lòng đăng nhập</h2>
             <p>Để xem chi tiết playlist</p>
-            <button 
+            <button
+              type="button"
               className="pd-btn pd-btn--pink"
               onClick={() => navigate('/login')}
             >
@@ -155,19 +130,43 @@ export default function PlaylistDetail() {
       setDeletedTracks(prev => new Set([...prev, trackId]));
       try {
         await removePlaylistItem(playlist.id, trackId);
+        notify('Đã xóa bài hát khỏi playlist', 'success');
       } catch (err) {
         setDeletedTracks(prev => {
           const next = new Set(prev);
           next.delete(trackId);
           return next;
         });
-        alert(err.message || 'Xóa bài khỏi playlist thất bại');
+        notify(err.message || 'Xóa bài khỏi playlist thất bại', 'error');
       }
     }
   };
 
   const handleAddToPlaylist = async (track) => {
-    await addMediaToDefaultPlaylist(track.id).catch(() => {});
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+    try {
+      await addMediaToDefaultPlaylist(track.id);
+      notify(`Đã thêm "${track.title}" vào playlist.`, 'success');
+    } catch (err) {
+      notify(err.message || 'Không thêm được vào playlist', 'error');
+    }
+  };
+
+  const handleUpdatePlaylist = async (payload) => {
+    setSavingEdit(true);
+    try {
+      await updatePlaylist(playlist.id, payload);
+      setShowEditModal(false);
+      await refetch();
+      notify('Đã cập nhật thông tin playlist', 'success');
+    } catch (err) {
+      notify(err.message || 'Cập nhật playlist thất bại', 'error');
+    } finally {
+      setSavingEdit(false);
+    }
   };
 
   const handleViewDetail = (track) => {
@@ -185,8 +184,8 @@ export default function PlaylistDetail() {
               <div className="pd-skeleton pd-skeleton--line" style={{ marginBottom: '16px', width: '60%' }} />
             </div>
           </div>
-          <SongTable 
-            isLoading={true} 
+          <SongTable
+            isLoading={true}
             tableClassName="st"
             skeletonRows={5}
           />
@@ -200,9 +199,9 @@ export default function PlaylistDetail() {
       <div className="pd-page">
         <div className="pd-container">
           <div className="pd-state pd-state--error">
-            <span className="pd-state__icon">⚠</span>
+            <img src="/info.svg" alt="" className="pd-state__icon-img" />
             <p className="pd-state__text">Lỗi tải dữ liệu: {error}</p>
-            <button className="pd-btn pd-btn--pink" onClick={refetch}>Thử lại</button>
+            <button type="button" className="pd-btn pd-btn--pink" onClick={refetch}>Thử lại</button>
           </div>
         </div>
       </div>
@@ -214,7 +213,7 @@ export default function PlaylistDetail() {
       <div className="pd-page">
         <div className="pd-container">
           <div className="pd-state pd-state--empty">
-            <span className="pd-state__icon">📋</span>
+            <img src="/playlist.svg" alt="" className="pd-state__icon-img" />
             <p className="pd-state__text">Playlist không tìm thấy.</p>
           </div>
         </div>
@@ -234,7 +233,12 @@ export default function PlaylistDetail() {
         }}>
           <div className="pd-header__overlay" />
           <div className="pd-header__content">
-            <img src={playlist.cover} alt={playlist.name} className="pd-header__cover" />
+            <img
+              src={playlist.cover}
+              alt={playlist.name}
+              className="pd-header__cover"
+              onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/album.svg'; }}
+            />
 
             <div className="pd-header__meta">
               <span className="pd-badge pd-badge--playlist">PLAYLIST</span>
@@ -243,7 +247,7 @@ export default function PlaylistDetail() {
 
               <div className="pd-header__stats">
                 <span className="pd-header__item">
-                  {playlist.visibility === 'PRIVATE' ? '🔒' : '🌐'} {playlist.visibility}
+                  {playlist.visibility === 'PRIVATE' ? 'Riêng tư' : 'Công khai'}
                 </span>
                 <span className="pd-header__sep">•</span>
                 <span className="pd-header__item">{displayedTracks.length} bài</span>
@@ -253,9 +257,14 @@ export default function PlaylistDetail() {
 
               {playlist.isOwner && (
                 <div className="pd-header__actions">
-                  {/* ✅ FIX: Thêm onClick={handlePlayAll} */}
-                  <button className="pd-btn pd-btn--pink" onClick={handlePlayAll}>▶ Phát tất cả</button>
-                  <button className="pd-btn pd-btn--outline">📝 Sửa thông tin</button>
+                  <button type="button" className="pd-btn pd-btn--pink" onClick={handlePlayAll}>
+                    <img src="/Play.svg" alt="" className="btn-inline-icon" />
+                    Phát tất cả
+                  </button>
+                  <button type="button" className="pd-btn pd-btn--outline" onClick={() => setShowEditModal(true)}>
+                    <img src="/admin/admin-edit.svg" alt="" className="btn-inline-icon" />
+                    Sửa thông tin
+                  </button>
                 </div>
               )}
             </div>
@@ -278,11 +287,19 @@ export default function PlaylistDetail() {
           </div>
         ) : (
           <div className="pd-state pd-state--empty">
-            <span className="pd-state__icon">🎵</span>
+            <img src="/album.svg" alt="" className="pd-state__icon-img" />
             <p className="pd-state__text">Playlist này chưa có bài hát nào.</p>
           </div>
         )}
       </div>
+
+      <PlaylistFormModal
+        isOpen={showEditModal}
+        onClose={() => setShowEditModal(false)}
+        onSubmit={handleUpdatePlaylist}
+        isLoading={savingEdit}
+        initialData={playlist}
+      />
     </div>
   );
 }

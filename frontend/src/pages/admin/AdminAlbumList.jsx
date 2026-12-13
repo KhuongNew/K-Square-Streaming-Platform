@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useToast } from '../../components/ToastProvider';
 import '../../assets/css/admin.css';
 import { deleteAdminAlbum, listAdminAlbums, listAdminArtists, unwrapItems } from '../../services/adminApi';
 import { resolveApiUrl } from '../../services/apiClient';
@@ -10,6 +11,7 @@ import { resolveApiUrl } from '../../services/apiClient';
  */
 function AdminAlbumList() {
   const navigate = useNavigate();
+  const { notify } = useToast();
   const [albums, setAlbums] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -78,8 +80,9 @@ function AdminAlbumList() {
       try {
         await deleteAdminAlbum(id);
         setAlbums(albums.filter(a => a.id !== id));
+        notify('Album deleted', 'success');
       } catch (err) {
-        alert(err.message || 'Delete album failed');
+        notify(err.message || 'Delete album failed', 'error');
       }
     }
   };
@@ -284,7 +287,7 @@ function AdminAlbumList() {
         </>
       ) : (
         <div className="admin-empty-state">
-          <div className="admin-empty-icon">💿</div>
+          <div className="admin-empty-icon"><img src="/admin/admin-album.svg" alt="" width="36" height="36" /></div>
           <h3 className="admin-empty-title">No Albums Found</h3>
           <p className="admin-empty-description">
             {searchTerm ? 'No albums match your search.' : 'Create your first album.'}

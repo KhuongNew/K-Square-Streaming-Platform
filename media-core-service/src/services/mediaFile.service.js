@@ -207,7 +207,12 @@ async function getDownload(id, headers = {}) {
     throw createHttpError(404, 'Media file not found', 'MEDIA_FILE_NOT_FOUND');
   }
   const mediaItem = await requireMediaItem(Number(file.media_item_id));
-  await enforceFileAccess(mediaItem, headers);
+  const isPublicCover = file.file_type === 'COVER_IMAGE'
+    && mediaItem.status === 'ACTIVE'
+    && mediaItem.visibility === 'PUBLIC';
+  if (!isPublicCover) {
+    await enforceFileAccess(mediaItem, headers);
+  }
 
   try {
     const { provider, objectKey } = getStorageProviderForFile(file);

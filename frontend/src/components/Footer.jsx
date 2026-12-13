@@ -3,68 +3,50 @@ import { Link } from 'react-router-dom';
 function Footer() {
   return (
     <footer className="custom-footer">
-      {/* Khối nền lượn sóng đen đồng bộ phía trên đỉnh theo thiết kế figma */}
-      <div className="footer-wave-top"></div>
-      
       <div className="footer-container">
-        {/* Cột About */}
         <div className="footer-col about-col">
-          <h3>About</h3>
+          <h3>Giới thiệu</h3>
           <p>
-            <span className="brand-highlight">KSQUARE</span> is a one of the most famous music player website's in the world. in this website you can listen and download songs for free. also of you want no limitation you can buy our <a href="/plans" className="premium-link">premium pass's.</a>
+            <span className="brand-highlight">KSQUARE</span> là nền tảng nghe nhạc trực tuyến giúp bạn khám phá bài hát, album, nghệ sĩ và tạo playlist cá nhân.{' '}
+            <Link to="/plans" className="premium-link">Xem gói Premium</Link>
           </p>
         </div>
 
-        {/* Cột Melodies */}
         <div className="footer-col links-col">
-          <h3>Melodies</h3>
+          <h3>Khám phá</h3>
           <ul>
-            <li><a href="#">Songs</a></li>
-            <li><a href="#">Radio</a></li>
-            <li><a href="#">Podcast</a></li>
+            <li><Link to="/">Trang chủ</Link></li>
+            <li><Link to="/discover">Khám phá nhạc</Link></li>
+            <li><Link to="/home/media/trending">Xu hướng</Link></li>
+            <li><Link to="/search">Tìm kiếm</Link></li>
           </ul>
         </div>
 
-        {/* Cột Access */}
         <div className="footer-col links-col">
-          <h3>Access</h3>
+          <h3>Danh mục</h3>
           <ul>
-            <li><Link to="/discover">Explor</Link></li>
-            <li><Link to="/artists">Artists</Link></li>
-            <li><Link to="/library/playlists">Playlists</Link></li>
-            <li><Link to="/media">Albums</Link></li>
-            <li><a href="#">Trending</a></li>
+            <li><Link to="/albums">Album</Link></li>
+            <li><Link to="/artists">Nghệ sĩ</Link></li>
+            <li><Link to="/library">Thư viện</Link></li>
+            <li><Link to="/library/playlists">Playlist</Link></li>
           </ul>
         </div>
 
-        {/* Cột Contact */}
         <div className="footer-col links-col">
-          <h3>Contact</h3>
+          <h3>Tài khoản</h3>
           <ul>
-            <li><a href="#">About</a></li>
-            <li><a href="#">Policy</a></li>
-            <li><a href="#">Social Media</a></li>
-            <li><a href="#">Soppurt</a></li>
+            <li><Link to="/profile">Hồ sơ cá nhân</Link></li>
+            <li><Link to="/plans">Gói dịch vụ</Link></li>
+            <li><Link to="/subscription">Đăng ký của tôi</Link></li>
           </ul>
         </div>
 
-        {/* Cột Brand & Socials */}
         <div className="footer-col brand-col">
-          <h2 className="footer-brand-title">KSQUARE</h2>
-          <div className="footer-social-icons">
-            <a href="#" className="social-icon" aria-label="Facebook">
-              <i className="fab fa-facebook-f"></i>
-            </a>
-            <a href="#" className="social-icon" aria-label="Instagram">
-              <i className="fab fa-instagram"></i>
-            </a>
-            <a href="#" className="social-icon" aria-label="Twitter">
-              <i className="fab fa-twitter"></i>
-            </a>
-            <a href="#" className="social-icon" aria-label="Hotline">
-              <i className="fas fa-phone-alt"></i>
-            </a>
+          <div className="footer-brand-lockup">
+            <img src="/logo.svg" alt="K-Square" className="footer-brand-logo" />
+            <h2 className="footer-brand-title">KSQUARE</h2>
           </div>
+          <p className="footer-copyright">© {new Date().getFullYear()} K-Square</p>
         </div>
       </div>
     </footer>

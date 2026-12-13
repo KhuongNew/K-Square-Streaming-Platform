@@ -241,7 +241,7 @@ function ForgotPassword() {
               {step === 2 && (
                 <form onSubmit={submitOtp} className="forgot-password-form" noValidate>
                   <p className="forgot-password-email-info">Mã OTP đã được gửi tới <strong>{email}</strong></p>
-                  <p style={{ fontSize: '13px', color: '#888', marginBottom: '16px' }}>ℹ Mã OTP sẽ hết hạn sau 10 phút</p>
+                  <p style={{ fontSize: '13px', color: '#888', marginBottom: '16px' }}>Mã OTP sẽ hết hạn sau 10 phút</p>
                   
                   <div className="forgot-password-form-group">
                     <label htmlFor="recovery-otp">Mã OTP 6 chữ số</label>
@@ -346,7 +346,7 @@ function ForgotPassword() {
                 <div>
                   <div style={{ textAlign: 'center', marginBottom: '24px' }}>
                     <p className="forgot-password-status success" style={{ fontSize: '16px' }}>
-                      ✓ Đặt lại mật khẩu thành công!
+                      Đặt lại mật khẩu thành công!
                     </p>
                   </div>
                   <Link 

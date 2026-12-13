@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { useToast } from '../../components/ToastProvider';
 import AdminDatePicker from '../../components/admin/AdminDatePicker';
 import AdminSearchableSelect from '../../components/admin/AdminSearchableSelect';
 import '../../assets/css/admin.css';
@@ -79,6 +80,7 @@ async function extractMp3Cover(file) {
 function AdminMediaForm() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { notify } = useToast();
   const isEdit = !!id;
 
   const [formData, setFormData] = useState({
@@ -157,7 +159,7 @@ function AdminMediaForm() {
 
   const handleSave = async (overrides = {}) => {
     if (!formData.title.trim()) {
-      alert('Please enter a title');
+      notify('Please enter a title', 'info');
       return;
     }
     
@@ -191,10 +193,10 @@ function AdminMediaForm() {
       if (coverFile && mediaId) {
         await uploadMediaFile(mediaId, { file: coverFile, fileType: 'COVER_IMAGE' });
       }
-      alert(`Media ${isEdit ? 'updated' : 'created'} successfully!`);
+      notify(`Media ${isEdit ? 'updated' : 'created'} successfully!`, 'success');
       navigate(`/admin/media/${saved.id || id}/edit`);
     } catch (err) {
-      alert(err.message || `Media ${isEdit ? 'update' : 'create'} failed`);
+      notify(err.message || `Media ${isEdit ? 'update' : 'create'} failed`, 'error');
     } finally {
       setSaving(false);
     }

@@ -98,6 +98,17 @@ class ServiceSettings:
     ai_media_internal_secret: str | None
     input_fetch_timeout_seconds: float
     mock_processing_enabled: bool
+    ai_async_backend: str = "celery"
+    remote_ai_enabled: bool = False
+    remote_ai_session_url: str | None = None
+    remote_ai_session_key: str | None = None
+    remote_ai_whisper_model: str = "medium"
+    remote_ai_enable_demucs: bool = False
+    remote_ai_language: str | None = None
+    remote_ai_allow_loopback: bool = False
+    remote_ai_timeout_seconds: float = 60.0
+    remote_ai_poll_interval_seconds: float = 2.0
+    remote_ai_max_wait_seconds: float = 1800.0
 
 
 def load_settings() -> ServiceSettings:
@@ -163,4 +174,15 @@ def load_settings() -> ServiceSettings:
         ai_media_internal_secret=os.getenv("AI_MEDIA_INTERNAL_SECRET") or None,
         input_fetch_timeout_seconds=_env_float("AI_INPUT_FETCH_TIMEOUT_SECONDS", 30.0),
         mock_processing_enabled=_env_bool("AI_MOCK_PROCESSING_ENABLED", False),
+        ai_async_backend=(os.getenv("AI_ASYNC_BACKEND", "celery").strip().lower() or "celery"),
+        remote_ai_enabled=_env_bool("REMOTE_AI_ENABLED", False),
+        remote_ai_session_url=(os.getenv("REMOTE_AI_SESSION_URL") or "").strip() or None,
+        remote_ai_session_key=(os.getenv("REMOTE_AI_SESSION_KEY") or "").strip() or None,
+        remote_ai_whisper_model=(os.getenv("REMOTE_AI_WHISPER_MODEL", "medium").strip() or "medium"),
+        remote_ai_enable_demucs=_env_bool("REMOTE_AI_ENABLE_DEMUCS", False),
+        remote_ai_language=(os.getenv("REMOTE_AI_LANGUAGE") or "").strip() or None,
+        remote_ai_allow_loopback=_env_bool("REMOTE_AI_ALLOW_LOOPBACK", False),
+        remote_ai_timeout_seconds=_env_float("REMOTE_AI_TIMEOUT_SECONDS", 60.0),
+        remote_ai_poll_interval_seconds=_env_float("REMOTE_AI_POLL_INTERVAL_SECONDS", 2.0),
+        remote_ai_max_wait_seconds=_env_float("REMOTE_AI_MAX_WAIT_SECONDS", 1800.0),
     )

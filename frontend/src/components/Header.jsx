@@ -81,7 +81,7 @@ function Header() {
                 type="button"
                 className="user-card-info user-card-profile-button"
                 onClick={() => navigate('/profile')}
-                title="Xem ho so ca nhan"
+                title="Xem hồ sơ cá nhân"
               >
                 <span className="user-card-name" title={user.email}>
                   {user.display_name || user.email?.split('@')[0]}
@@ -95,7 +95,7 @@ function Header() {
                 className="user-card-logout-btn"
                 onClick={() => performLogout(navigate)}
               >
-                Dang xuat
+                Đăng xuất
               </button>
             </div>
           </div>

@@ -2,6 +2,7 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import useAuthStore from '../store/authStore';
 import usePlayerStore from '../store/usePlayerStore';
+import { useToast } from './ToastProvider';
 import { favoriteMedia, unfavoriteMedia } from '../services/userLibraryApi';
 
 export default function SongTable({
@@ -23,6 +24,7 @@ export default function SongTable({
   initialFavoritedIds = [],
 }) {
   const navigate = useNavigate();
+  const { notify } = useToast();
   const user = useAuthStore(s => s.user);
   const { playSong, setPlaying } = usePlayerStore();
   const [favorites, setFavorites] = React.useState(() => new Set(initialFavoritedIds));
@@ -81,13 +83,14 @@ export default function SongTable({
         await unfavoriteMedia(songId);
         if (onFavoriteRemove) onFavoriteRemove(songId);
       }
-    } catch {
+    } catch (error) {
       setFavorites(prev => {
         const newSet = new Set(prev);
         if (wasFav) newSet.add(songId);
         else newSet.delete(songId);
         return newSet;
       });
+      notify(error?.message || 'Không cập nhật được yêu thích', 'error');
     }
   };
 
@@ -134,7 +137,7 @@ export default function SongTable({
   if (isEmpty && !isLoading) {
     return (
       <div className={`${tableClassName}-empty`}>
-        <span className={`${tableClassName}-empty__icon`}>🎵</span>
+        <img src="/album.svg" alt="" className={`${tableClassName}-empty__icon`} />
         <p className={`${tableClassName}-empty__text`}>{emptyMessage}</p>
       </div>
     );
@@ -197,26 +200,31 @@ export default function SongTable({
                 <td className={`${tableClassName}-col-title`}>
                   <div className={`${tableClassName}-image-wrapper`}>
                     <img
-                      src={song.cover || `https://picsum.photos/56/56?random=${song.id}`}
+                      src={song.cover || song.image || '/album.svg'}
                       alt={song.title}
                       className={`${tableClassName}-track-img`}
+                      onError={(e) => {
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src = '/album.svg';
+                      }}
                     />
                     <button
                       className={`${tableClassName}-play-hover-btn`}
                       type="button"
                       onClick={(e) => handlePlayClick(e, song)}
-                      title={isCurrentTrack && isPlaying ? 'Pause' : 'Play'}
+                      title={isCurrentTrack && isPlaying ? 'Tạm dừng' : 'Phát'}
+                      aria-label={isCurrentTrack && isPlaying ? `Tạm dừng ${song.title}` : `Phát ${song.title}`}
                     >
                       <img
                         src={showPlayIcon ? '/Pause.svg' : '/Play.svg'}
-                        alt={showPlayIcon ? 'Pause' : 'Play'}
+                        alt=""
                       />
                     </button>
                   </div>
                   <div className={`${tableClassName}-track-info`}>
-                    <span className={`${tableClassName}-track-title`}>{song.title}</span>
+                    <span className={`${tableClassName}-track-title`} title={song.title}>{song.title}</span>
                     {song.artist && (
-                      <span className={`${tableClassName}-track-artist-mobile`}>{song.artist}</span>
+                      <span className={`${tableClassName}-track-artist-mobile`} title={song.artist}>{song.artist}</span>
                     )}
                   </div>
                 </td>
@@ -239,30 +247,51 @@ export default function SongTable({
 
                 <td className={`${tableClassName}-col-actions`}>
                   <button
+                    type="button"
                     className={`${tableClassName}-icon-btn`}
                     onClick={(e) => handleToggleFav(e, song.id)}
                     title={isFavorite ? 'Bỏ yêu thích' : 'Yêu thích'}
+                    aria-label={isFavorite ? 'Bỏ yêu thích' : 'Yêu thích'}
                   >
-                    <img src={isFavorite ? '/hearted.svg' : '/heart.svg'} alt="Favorite" />
+                    <img src={isFavorite ? '/hearted.svg' : '/heart.svg'} alt="" />
                   </button>
                   
                   {onAddPlaylist && (
                     <button
+                      type="button"
                       className={`${tableClassName}-icon-btn`}
                       onClick={(e) => handleAction(e, 'playlist', song)}
                       title="Thêm vào Playlist"
+                      aria-label="Thêm vào Playlist"
                     >
-                      <img src="/playlist.svg" alt="Playlist" />
+                      <img src="/playlist.svg" alt="" />
                     </button>
                   )}
 
                   {onViewDetail && (
                     <button
+                      type="button"
                       className={`${tableClassName}-icon-btn`}
                       onClick={(e) => handleAction(e, 'detail', song)}
                       title="Xem chi tiết"
+                      aria-label="Xem chi tiết"
                     >
-                      <img src="/info.svg" alt="Info" />
+                      <img src="/info.svg" alt="" />
+                    </button>
+                  )}
+
+                  {showRemoveBtn && onRemove && (
+                    <button
+                      type="button"
+                      className={`${tableClassName}-icon-btn ${tableClassName}-icon-btn--danger`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onRemove(song.id);
+                      }}
+                      title="Xóa khỏi playlist"
+                      aria-label="Xóa khỏi playlist"
+                    >
+                      <img src="/trash.svg" alt="" />
                     </button>
                   )}
                 </td>

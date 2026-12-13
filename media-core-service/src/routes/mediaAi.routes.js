@@ -6,6 +6,11 @@ const { requireAdminContext } = require('../middlewares/adminContext.middleware'
 
 const router = express.Router();
 
+router.get('/admin/ai/remote-session', requireAdminContext, mediaAiController.getRemoteSession);
+router.put('/admin/ai/remote-session', requireAdminContext, mediaAiController.updateRemoteSession);
+router.post('/admin/ai/remote-session/test', requireAdminContext, mediaAiController.testRemoteSession);
+router.delete('/admin/ai/remote-session', requireAdminContext, mediaAiController.clearRemoteSession);
+
 router.get('/admin/:mediaId/lyrics/versions', requireAdminContext, lyricsVersionController.listVersions);
 router.post('/admin/:mediaId/lyrics/versions', requireAdminContext, lyricsVersionController.createManualDraft);
 router.get(

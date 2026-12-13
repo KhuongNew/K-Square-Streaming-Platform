@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { useToast } from '../../components/ToastProvider';
 import '../../assets/css/admin.css';
 import {
   addAlbumTrack,
@@ -21,6 +22,7 @@ import {
 function AdminAlbumTracks() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { notify } = useToast();
   const [album, setAlbum] = useState(null);
   const [tracks, setTracks] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -59,7 +61,7 @@ function AdminAlbumTracks() {
       setAvailableMedia(unwrapItems(mediaData));
       setTrackForm((prev) => ({ ...prev, trackNumber: normalizedTracks.length + 1 }));
     } catch (err) {
-      alert(err.message || 'Load album tracks failed');
+      notify(err.message || 'Load album tracks failed', 'error');
     } finally {
       setLoading(false);
     }
@@ -93,14 +95,14 @@ function AdminAlbumTracks() {
         await removeAlbumTrack(id, trackId);
         setTracks(tracks.filter(t => t.id !== trackId));
       } catch (err) {
-        alert(err.message || 'Remove track failed');
+        notify(err.message || 'Remove track failed', 'error');
       }
     }
   };
 
   const handleAddTrack = async () => {
     if (!trackForm.mediaId) {
-      alert('Please select a media item');
+      notify('Please select a media item', 'info');
       return;
     }
     setSaving(true);
@@ -112,7 +114,7 @@ function AdminAlbumTracks() {
       });
       await loadTracks();
     } catch (err) {
-      alert(err.message || 'Add track failed');
+      notify(err.message || 'Add track failed', 'error');
     } finally {
       setSaving(false);
     }
@@ -127,10 +129,10 @@ function AdminAlbumTracks() {
         trackNumber: index + 1
       }));
       await reorderAlbumTracks(id, ordered);
-      alert('Track order saved successfully!');
+      notify('Track order saved successfully!', 'success');
       await loadTracks();
     } catch (err) {
-      alert(err.message || 'Save track order failed');
+      notify(err.message || 'Save track order failed', 'error');
     } finally {
       setSaving(false);
     }
@@ -269,7 +271,7 @@ function AdminAlbumTracks() {
                           }}
                           onClick={() => handleRemoveTrack(track.id)}
                         >
-                          🗑️
+                          <img src="/admin/admin-delete.svg" alt="Remove" width="16" height="16" />
                         </button>
                       </div>
                     ))}
@@ -279,14 +281,14 @@ function AdminAlbumTracks() {
         </div>
       ) : (
         <div className="admin-empty-state">
-          <div className="admin-empty-icon">🎵</div>
+          <div className="admin-empty-icon"><img src="/admin/admin-media.svg" alt="" width="36" height="36" /></div>
           <h3 className="admin-empty-title">No Tracks Yet</h3>
           <p className="admin-empty-description">Add tracks to organize your album</p>
           <button 
             className="admin-btn admin-btn-primary"
             onClick={handleAddTrack}
           >
-            <span>➕</span> Add First Track
+            <img src="/admin/admin-create.svg" alt="" className="admin-btn-icon" /> Add First Track
           </button>
         </div>
       )}

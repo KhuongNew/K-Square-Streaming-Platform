@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useToast } from '../../components/ToastProvider';
 import '../../assets/css/admin.css';
 import {
   deleteAdminMedia,
@@ -22,6 +23,7 @@ import { resolveApiUrl } from '../../services/apiClient';
  */
 function AdminMediaList() {
   const navigate = useNavigate();
+  const { notify } = useToast();
   const [media, setMedia] = useState([]);
   const [filteredMedia, setFilteredMedia] = useState([]);
   const [activeTab, setActiveTab] = useState('all');
@@ -109,10 +111,10 @@ function AdminMediaList() {
       } catch (err) {
         if (err.code === 'MEDIA_NOT_FOUND' || err.status === 404) {
           setMedia((items) => items.filter(m => m.id !== id));
-          alert('Media was already deleted. The list has been refreshed.');
+          notify('Media was already deleted. The list has been refreshed.', 'info');
           return;
         }
-        alert(err.message || 'Delete failed');
+        notify(err.message || 'Delete failed', 'error');
       }
     }
   };
@@ -127,7 +129,7 @@ function AdminMediaList() {
       }
       await loadMedia();
     } catch (err) {
-      alert(err.message || 'Publish update failed');
+      notify(err.message || 'Publish update failed', 'error');
     }
   };
 
@@ -324,7 +326,7 @@ function AdminMediaList() {
                           title="Delete"
                           onClick={() => handleDelete(item.id)}
                         >
-                          🗑️
+                          <img src="/admin/admin-delete.svg" alt="" style={{ width: '16px', height: '16px' }} />
                         </button>
                         <button
                           className="admin-table-action-btn"
@@ -338,7 +340,7 @@ function AdminMediaList() {
                           title={item.visibility === 'PUBLIC' && item.status === 'ACTIVE' ? 'Make Private' : 'Publish'}
                           onClick={() => handlePublishToggle(item)}
                         >
-                          {item.visibility === 'PUBLIC' && item.status === 'ACTIVE' ? '🔒' : '🌐'}
+                          <img src={item.visibility === 'PUBLIC' && item.status === 'ACTIVE' ? '/lock.svg' : '/admin/admin-public.svg'} alt="" style={{ width: '16px', height: '16px' }} />
                         </button>
                       </div>
                     </td>
@@ -401,7 +403,7 @@ function AdminMediaList() {
         </>
       ) : (
         <div className="admin-empty-state">
-          <div className="admin-empty-icon">🎵</div>
+          <div className="admin-empty-icon"><img src="/admin/admin-media.svg" alt="" width="36" height="36" /></div>
           <h3 className="admin-empty-title">No Media Found</h3>
           <p className="admin-empty-description">
             {searchTerm ? 'No media matches your search criteria.' : 'No media available in this category.'}

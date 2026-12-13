@@ -262,12 +262,19 @@ function toMilliseconds(value) {
 function extractTimedLines(response) {
   for (const lines of candidateLineArrays(response)) {
     try {
-      return normalizeLines(lines.map((line, index) => ({
-        index: line.index === undefined ? index : Number(line.index),
-        startMs: line.startMs === undefined ? toMilliseconds(line.start) : Number(line.startMs),
-        endMs: line.endMs === undefined ? toMilliseconds(line.end) : Number(line.endMs),
-        text: line.text
-      })));
+      return normalizeLines(lines.map((line, index) => {
+        const startMs = line.startMs === undefined ? toMilliseconds(line.start) : Number(line.startMs);
+        const rawEndMs = line.endMs === undefined ? toMilliseconds(line.end) : Number(line.endMs);
+        const endMs = Number.isSafeInteger(startMs) && startMs >= 0
+          ? (Number.isFinite(rawEndMs) ? Math.max(Math.round(rawEndMs), startMs + 100) : startMs + 1000)
+          : rawEndMs;
+        return {
+          index: line.index === undefined ? index : Number(line.index),
+          startMs,
+          endMs,
+          text: line.text
+        };
+      }));
     } catch {
       // Try the next known structured candidate.
     }

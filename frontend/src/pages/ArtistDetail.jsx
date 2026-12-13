@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import useAuthStore from '../store/authStore';
 import usePlayerStore from '../store/usePlayerStore';
+import { useToast } from '../components/ToastProvider';
 import SongTable from '../components/SongTable';
 import {
   getPublicArtist,
@@ -12,11 +13,10 @@ import {
   normalizeMediaItem
 } from '../services/catalogApi';
 import {
-  favoriteMedia,
-  unfavoriteMedia
+  addMediaToDefaultPlaylist
 } from '../services/userLibraryApi';
-import '../assets/css/artist.css'; 
-import '../assets/css/album.css'; // Import thêm album.css để dùng chung cấu trúc table
+import '../assets/css/artist.css';
+import '../assets/css/album.css';
 
 const USE_MOCK = false;
 
@@ -46,7 +46,7 @@ const MOCK_ARTIST_DETAIL = {
 function useArtistDetail(artistId) {
   const [data, setData] = useState({ artist: null, media: [], albums: [] });
   const [loading, setLoading] = useState(true);
-  const [error, setError]     = useState(null);
+  const [error, setError] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -96,109 +96,25 @@ const SkeletonHeader = () => (
 
 const ErrorBlock = ({ message, onRetry }) => (
   <div className="art-state art-state--error">
-    <span className="art-state__icon">⚠</span>
+    <img src="/info.svg" alt="" className="art-state__icon-img" />
     <p className="art-state__text">Lỗi tải dữ liệu: {message}</p>
-    <button className="art-btn art-btn--pink" onClick={onRetry}>Thử lại</button>
+    <button type="button" className="art-btn art-btn--pink" onClick={onRetry}>Thử lại</button>
   </div>
 );
-
-function MediaRow({ track, index }) {
-  const navigate = useNavigate();
-  const user = useAuthStore(s => s.user);
-  const { currentSong, isPlaying, playSong, setPlaying } = usePlayerStore();
-  const [isFav, setIsFav] = useState(false);
-
-  const isCurrentTrack = currentSong?.id === track.id;
-
-  const handlePlayClick = (e) => {
-    e.stopPropagation();
-    const hasPremiumAccess = user?.isPremium || user?.role === 'ADMIN';
-    if (track.isPremium && !hasPremiumAccess) {
-      navigate('/plans');
-      return;
-    }
-    if (isCurrentTrack) {
-      setPlaying(!isPlaying);
-    } else {
-      playSong(track, media);
-    }
-  };
-
-  const handleAction = async (e, action) => {
-    e.stopPropagation();
-    if (action === 'fav') {
-      if (!user) {
-        navigate('/login');
-        return;
-      }
-      const next = !isFav;
-      setIsFav(next);
-      try {
-        if (next) await favoriteMedia(track.id);
-        else await unfavoriteMedia(track.id);
-      } catch (error) {
-        setIsFav(!next);
-        alert(error.message || 'Không cập nhật được yêu thích');
-      }
-    }
-    if (action === 'detail') navigate(`/media/${track.id}`);
-  };
-
-  const formatDuration = (seconds) => {
-    const m = Math.floor(seconds / 60);
-    const s = seconds % 60;
-    return `${m}:${s < 10 ? '0' : ''}${s}`;
-  };
-
-  return (
-    <tr className={`ad-track-row ${isCurrentTrack ? 'ad-track-row--playing' : ''}`}>
-      <td className="ad-track-num"><span>{index + 1}</span></td>
-      <td className="ad-track-title-cell">
-        <div className="trending-image-wrapper">
-          <img
-            src={track.image || '/album.svg'}
-            alt={track.title}
-            className="trending-artist-img"
-          />
-          <button className="trending-play-hover-btn" onClick={handlePlayClick}>
-            <img 
-              src={isCurrentTrack && isPlaying ? '/Pause.svg' : '/Play.svg'} 
-              alt="Play" 
-            />
-          </button>
-        </div>
-        <div className="ad-track-info">
-          <span className="ad-track-title">{track.title}</span>
-          <span className="ad-track-artist">{track.artist}</span>
-        </div>
-      </td>
-      <td className="ad-track-duration">{formatDuration(track.duration)}</td>
-      <td className="ad-track-access">
-        <span className={`ad-badge ad-badge--${track.isPremium ? 'premium' : 'free'}`}>
-          {track.isPremium ? 'Premium' : 'Free'}
-        </span>
-      </td>
-      <td className="ad-track-actions">
-        <button className="ad-icon-btn" onClick={(e) => handleAction(e, 'fav')}>
-          <img src={isFav ? '/hearted.svg' : '/heart.svg'} alt="Fav" />
-        </button>
-        <button className="ad-icon-btn" onClick={(e) => handleAction(e, 'detail')} title="Mở Media Detail">
-          <img src="/arrow-right.svg" alt="Detail" style={{ width: '14px' }} />
-        </button>
-      </td>
-    </tr>
-  );
-}
 
 export default function ArtistDetail() {
   const { artistId } = useParams();
   const navigate = useNavigate();
+  const { notify } = useToast();
   const user = useAuthStore(s => s.user);
   const { playSong, currentSong, isPlaying } = usePlayerStore();
   const { artist, media, albums, loading, error, refetch } = useArtistDetail(artistId);
 
+  const audioList = media.filter(m => m.type !== 'VIDEO');
+  const videoList = media.filter(m => m.type === 'VIDEO');
+
   const handlePlayFirst = () => {
-    const firstAudio = media.find(m => m.type !== 'VIDEO');
+    const firstAudio = audioList[0];
     if (!firstAudio) return;
     const hasPremiumAccess = user?.isPremium || user?.role === 'ADMIN';
     if (firstAudio.isPremium && !hasPremiumAccess) {
@@ -208,8 +124,17 @@ export default function ArtistDetail() {
     playSong(firstAudio, audioList);
   };
 
-  const handleAddToPlaylist = (track) => {
-    alert(`Thêm "${track.title}" vào danh sách phát`);
+  const handleAddToPlaylist = async (track) => {
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+    try {
+      await addMediaToDefaultPlaylist(track.id);
+      notify(`Đã thêm "${track.title}" vào playlist.`, 'success');
+    } catch (err) {
+      notify(err.message || 'Không thêm được vào playlist', 'error');
+    }
   };
 
   const handleViewDetail = (track) => {
@@ -239,15 +164,12 @@ export default function ArtistDetail() {
     return (
       <div className="art-detail-page">
         <div className="art-state art-state--empty">
-          <span className="art-state__icon">🎤</span>
+          <img src="/artist.svg" alt="" className="art-state__icon-img" />
           <p className="art-state__text">Không tìm thấy thông tin nghệ sĩ.</p>
         </div>
       </div>
     );
   }
-
-  const audioList = media.filter(m => m.type !== 'VIDEO');
-  const videoList = media.filter(m => m.type === 'VIDEO');
 
   return (
     <div className="art-detail-page">
@@ -273,8 +195,9 @@ export default function ArtistDetail() {
             <p className="art-header__bio">{artist.bio || 'Chưa có thông tin tiểu sử.'}</p>
 
             <div className="art-header__actions">
-              <button className="art-btn art-btn--pink art-btn--large" onClick={handlePlayFirst}>
-                ▶ Phát bài đầu tiên
+              <button type="button" className="art-btn art-btn--pink art-btn--large" onClick={handlePlayFirst}>
+                <img src="/Play.svg" alt="" className="btn-inline-icon" />
+                Phát bài đầu tiên
               </button>
             </div>
           </div>
@@ -285,7 +208,7 @@ export default function ArtistDetail() {
         <div className="art-section ad-track-list-section" id="media" style={{ padding: '40px var(--art-padding, 40px)' }}>
           <div className="art-section-header">
             <h2 className="art-section-title">Bài hát phổ biến</h2>
-            <button className="art-btn art-btn--outline" onClick={() => navigate(`/search?q=${encodeURIComponent(artist.name)}`)}>
+            <button type="button" className="art-btn art-btn--outline" onClick={() => navigate(`/search?q=${encodeURIComponent(artist.name)}`)}>
               Xem tất cả Media
             </button>
           </div>
@@ -319,7 +242,17 @@ export default function ArtistDetail() {
                 />
                 <h4 className="art-mini-album-title">{album.title}</h4>
                 <p className="art-mini-album-meta">{new Date(album.releaseDate).getFullYear()} • {album.trackCount} bài</p>
-                <button className="art-btn art-btn--outline" style={{width: '100%', marginTop: '8px'}}>Xem Album</button>
+                <button
+                  type="button"
+                  className="art-btn art-btn--outline"
+                  style={{ width: '100%', marginTop: '8px' }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    navigate(`/albums/${album.id}`);
+                  }}
+                >
+                  Xem Album
+                </button>
               </div>
             ))}
           </div>
@@ -332,7 +265,7 @@ export default function ArtistDetail() {
           <div className="art-grid-videos">
             {videoList.map((video) => (
               <div key={video.id} className="art-video-card" onClick={() => navigate(`/media/${video.id}`)}>
-                <img src={video.thumbnail || video.image} alt={video.title} className="art-video-thumbnail" />
+                <img src={video.thumbnail || video.image || '/album.svg'} alt={video.title} className="art-video-thumbnail" />
                 <div className="art-video-info">
                   <h4 className="art-video-title">{video.title}</h4>
                 </div>

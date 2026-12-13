@@ -3,7 +3,8 @@ const test = require('node:test');
 
 const {
   createEmailVerificationService,
-  GENERIC_MESSAGE
+  GENERIC_MESSAGE,
+  hashVerificationToken
 } = require('../src/services/emailVerification.service');
 
 function createHarness(overrides = {}) {
@@ -15,7 +16,6 @@ function createHarness(overrides = {}) {
   const state = {
     latest: null,
     sent: [],
-    failedAttempts: 0,
     markedUser: null
   };
   let nextId = 1;
@@ -39,13 +39,8 @@ function createHarness(overrides = {}) {
     async findLatestRequestByUserId() {
       return state.latest;
     },
-    async recordFailedAttempt(id, maxAttempts) {
-      assert.equal(id, state.latest.id);
-      state.latest.otp_attempts += 1;
-      state.failedAttempts += 1;
-      if (state.latest.otp_attempts >= maxAttempts) {
-        state.latest.invalidated_at = new Date();
-      }
+    async findByTokenHash(tokenHash) {
+      return state.latest?.otp_hash === tokenHash ? state.latest : null;
     },
     async markVerified(id) {
       if (state.latest.id !== id || state.latest.invalidated_at || state.latest.verified_at) return false;
@@ -59,6 +54,7 @@ function createHarness(overrides = {}) {
   const service = createEmailVerificationService({
     userRepository: {
       findByEmail: async (email) => email === user.email ? user : null,
+      findById: async (userId) => userId === user.id ? user : null,
       markEmailVerified: async (userId) => {
         assert.equal(userId, user.id);
         state.markedUser = userId;
@@ -68,46 +64,49 @@ function createHarness(overrides = {}) {
     emailVerificationRepository: repository,
     mailService: {
       isConfigured: () => true,
-      sendEmailVerificationOtp: async (message) => state.sent.push(message)
+      sendEmailVerificationLink: async (message) => state.sent.push(message)
     },
     settings: () => ({
       pepper: 'email-pepper',
-      otpTtlSeconds: 600,
+      tokenTtlSeconds: 600,
       resendCooldownSeconds: 60,
-      maxAttempts: 5
+      maxAttempts: 5,
+      frontendBaseUrl: 'https://k-square.test'
     }),
     ...overrides
   });
   return { service, state, user };
 }
 
-test('sendVerificationOtp stores only HMAC and sends six digits', async () => {
+function tokenFromLatestEmail(harness) {
+  const url = harness.state.sent.at(-1).verificationUrl;
+  return new URL(url).searchParams.get('token');
+}
+
+test('sendVerificationEmail stores only token HMAC and sends a frontend link', async () => {
   const harness = createHarness();
-  const result = await harness.service.sendVerificationOtp(harness.user, '127.0.0.1');
+  const result = await harness.service.sendVerificationEmail(harness.user, '127.0.0.1');
   assert.deepEqual(result, { message: GENERIC_MESSAGE });
-  const otp = harness.state.sent.at(-1).otp;
-  assert.match(otp, /^\d{6}$/);
-  assert.notEqual(harness.state.latest.otp_hash, otp);
+  const token = tokenFromLatestEmail(harness);
+  assert.ok(token.length >= 32);
+  assert.equal(harness.state.latest.otp_hash, hashVerificationToken(token, 'email-pepper'));
+  assert.match(harness.state.sent.at(-1).verificationUrl, /^https:\/\/k-square\.test\/verify-email\?token=/);
 });
 
-test('verifyEmail activates a pending user with a valid OTP', async () => {
+test('verifyEmail activates a pending user with a valid token', async () => {
   const harness = createHarness();
-  await harness.service.sendVerificationOtp(harness.user);
-  const otp = harness.state.sent.at(-1).otp;
-  const result = await harness.service.verifyEmail({
-    email: harness.user.email,
-    otp
-  });
+  await harness.service.sendVerificationEmail(harness.user);
+  const token = tokenFromLatestEmail(harness);
+  const result = await harness.service.verifyEmail({ token });
   assert.equal(result.user.status, 'ACTIVE');
   assert.equal(harness.state.markedUser, harness.user.id);
 });
 
-test('wrong email OTP increments attempts', async () => {
+test('wrong email verification token is rejected', async () => {
   const harness = createHarness();
-  await harness.service.sendVerificationOtp(harness.user);
+  await harness.service.sendVerificationEmail(harness.user);
   await assert.rejects(
-    harness.service.verifyEmail({ email: harness.user.email, otp: '000000' }),
-    (error) => error.code === 'INVALID_EMAIL_OTP'
+    harness.service.verifyEmail({ token: 'x'.repeat(64) }),
+    (error) => error.code === 'INVALID_EMAIL_VERIFICATION_LINK'
   );
-  assert.equal(harness.state.failedAttempts, 1);
 });

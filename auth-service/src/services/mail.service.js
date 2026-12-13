@@ -68,14 +68,39 @@ async function sendPasswordResetOtp({ email, otp, expiresInSeconds }) {
   });
 }
 
-async function sendEmailVerificationOtp({ email, otp, expiresInSeconds }) {
-  return sendOtpEmail({
-    email,
-    otp,
-    expiresInSeconds,
+async function sendEmailVerificationLink({ email, verificationUrl, expiresInSeconds }) {
+  const config = smtpConfiguration();
+  if (!isConfigured(config)) {
+    const error = new Error('Email verification is not configured');
+    error.code = 'SMTP_UNAVAILABLE';
+    throw error;
+  }
+
+  const minutes = Math.max(1, Math.ceil(expiresInSeconds / 60));
+  const transport = createTransport(config);
+  await transport.sendMail({
+    from: { name: config.fromName, address: config.fromEmail },
+    to: email,
     subject: 'Xác nhận email K-Square',
-    purposeText: 'Mã OTP xác nhận email của bạn là',
-    ignoreText: 'Nếu bạn không tạo tài khoản K-Square, hãy bỏ qua email này.'
+    text: [
+      'K-Square',
+      '',
+      'Bấm vào liên kết bên dưới để xác nhận email của bạn:',
+      verificationUrl,
+      '',
+      `Liên kết có hiệu lực trong ${minutes} phút.`,
+      '',
+      'Nếu bạn không tạo tài khoản K-Square, hãy bỏ qua email này.'
+    ].join('\n'),
+    html: [
+      '<div style="font-family:Arial,sans-serif;line-height:1.6;color:#111">',
+      '<h2>Xác nhận email K-Square</h2>',
+      '<p>Bấm nút bên dưới để xác nhận email của bạn.</p>',
+      `<p><a href="${verificationUrl}" style="display:inline-block;padding:12px 18px;background:#ee10b0;color:#fff;text-decoration:none;border-radius:8px;font-weight:700">Xác nhận email</a></p>`,
+      `<p>Liên kết có hiệu lực trong ${minutes} phút.</p>`,
+      '<p>Nếu bạn không tạo tài khoản K-Square, hãy bỏ qua email này.</p>',
+      '</div>'
+    ].join('')
   });
 }
 
@@ -83,5 +108,5 @@ module.exports = {
   smtpConfiguration,
   isConfigured,
   sendPasswordResetOtp,
-  sendEmailVerificationOtp
+  sendEmailVerificationLink
 };

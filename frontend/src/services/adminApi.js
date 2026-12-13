@@ -166,3 +166,23 @@ export async function cloneLyricsDraft(mediaId, versionId) {
   const response = await apiClient.post(`/api/media/admin/${mediaId}/lyrics/versions/${versionId}/clone-draft`);
   return dataOf(response).version;
 }
+
+export async function getAiRemoteSession() {
+  const response = await apiClient.get('/api/media/admin/ai/remote-session');
+  return dataOf(response).remoteSession;
+}
+
+export async function updateAiRemoteSession(payload) {
+  const response = await apiClient.put('/api/media/admin/ai/remote-session', payload);
+  return dataOf(response).remoteSession;
+}
+
+export async function testAiRemoteSession(payload = {}) {
+  const response = await apiClient.post('/api/media/admin/ai/remote-session/test', payload);
+  return dataOf(response);
+}
+
+export async function clearAiRemoteSession() {
+  const response = await apiClient.delete('/api/media/admin/ai/remote-session');
+  return dataOf(response).remoteSession;
+}

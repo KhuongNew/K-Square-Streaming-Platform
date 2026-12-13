@@ -75,11 +75,11 @@ async function register(payload, requestIp) {
 
   if (existingUser) {
     if (existingUser.status === 'PENDING_EMAIL') {
-      await emailVerificationService.sendVerificationOtp(existingUser, requestIp);
+      await emailVerificationService.sendVerificationEmail(existingUser, requestIp);
       return {
         user: toSafeUser(existingUser, await userRepository.findRolesByUserId(existingUser.id)),
         emailVerificationRequired: true,
-        message: 'Tài khoản đã tồn tại nhưng chưa xác nhận email. Mã OTP mới đã được gửi.'
+        message: 'Tài khoản đã tồn tại nhưng chưa xác nhận email. Liên kết xác nhận mới đã được gửi.'
       };
     }
     throw createHttpError(409, 'Email is already registered', 'EMAIL_EXISTS');
@@ -95,12 +95,12 @@ async function register(payload, requestIp) {
   await userRepository.assignRoleByName(user.id, 'USER');
 
   try {
-    await emailVerificationService.sendVerificationOtp(user, requestIp);
+    await emailVerificationService.sendVerificationEmail(user, requestIp);
     const roles = await userRepository.findRolesByUserId(user.id);
     return {
       user: toSafeUser(user, roles),
       emailVerificationRequired: true,
-      message: 'Tài khoản đã được tạo. Vui lòng kiểm tra email để lấy mã OTP xác nhận.'
+      message: 'Tài khoản đã được tạo. Vui lòng kiểm tra email và bấm nút xác nhận.'
     };
   } catch (error) {
     await userRepository.deleteById(user.id);

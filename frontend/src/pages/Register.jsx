@@ -1,10 +1,9 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import '../assets/css/Register.css';
 import {
   registerAccount,
-  resendEmailVerification,
-  verifyEmail
+  resendEmailVerification
 } from '../services/authApi';
 
 function validateForm(form) {
@@ -31,10 +30,8 @@ function validateForm(form) {
 }
 
 function Register() {
-  const navigate = useNavigate();
   const [step, setStep] = useState('form');
   const [form, setForm] = useState({ name: '', email: '', password: '', confirmPassword: '' });
-  const [otp, setOtp] = useState('');
   const [touched, setTouched] = useState({});
   const [status, setStatus] = useState({ type: '', message: '' });
   const [submitting, setSubmitting] = useState(false);
@@ -65,39 +62,13 @@ function Register() {
         password: form.password,
         displayName: form.name.trim() || undefined
       });
-      setStep('verify');
-      setOtp('');
+      setStep('check-email');
       setStatus({
         type: 'success',
-        message: result?.message || `Tài khoản đã được tạo. Vui lòng nhập mã OTP đã gửi tới ${normalizedEmail}.`
+        message: result?.message || `Tài khoản đã được tạo. Vui lòng mở email ${normalizedEmail} và bấm nút xác nhận.`
       });
     } catch (error) {
       setStatus({ type: 'error', message: error.message || 'Đã có lỗi xảy ra.' });
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  async function handleVerify(event) {
-    event.preventDefault();
-    if (!/^\d{6}$/.test(otp.trim())) {
-      setStatus({ type: 'error', message: 'Mã OTP phải gồm đúng 6 chữ số.' });
-      return;
-    }
-
-    setSubmitting(true);
-    setStatus({ type: '', message: '' });
-    try {
-      const result = await verifyEmail({ email: normalizedEmail, otp: otp.trim() });
-      setStatus({
-        type: 'success',
-        message: result?.message || 'Email đã được xác nhận. Bạn có thể đăng nhập.'
-      });
-      setStep('done');
-      setForm({ name: '', email: normalizedEmail, password: '', confirmPassword: '' });
-      setTouched({});
-    } catch (error) {
-      setStatus({ type: 'error', message: error.message || 'Không xác nhận được email.' });
     } finally {
       setSubmitting(false);
     }
@@ -111,10 +82,10 @@ function Register() {
       const result = await resendEmailVerification(normalizedEmail);
       setStatus({
         type: 'success',
-        message: result?.message || 'Mã OTP mới đã được gửi nếu email cần xác nhận.'
+        message: result?.message || 'Liên kết xác nhận mới đã được gửi nếu email cần xác nhận.'
       });
     } catch (error) {
-      setStatus({ type: 'error', message: error.message || 'Không gửi lại được OTP.' });
+      setStatus({ type: 'error', message: error.message || 'Không gửi lại được email xác nhận.' });
     } finally {
       setSubmitting(false);
     }
@@ -151,14 +122,12 @@ function Register() {
             <div className="register-form-card">
               <div className="register-form-heading">
                 <h2 id="register-panel-title">
-                  {step === 'verify' ? 'Xác nhận email' : step === 'done' ? 'Đăng ký thành công' : 'Đăng ký'}
+                  {step === 'check-email' ? 'Kiểm tra email' : 'Đăng ký'}
                 </h2>
                 <p>
-                  {step === 'verify'
-                    ? `Nhập mã OTP đã gửi tới ${normalizedEmail}.`
-                    : step === 'done'
-                      ? 'Email của bạn đã được xác nhận.'
-                      : 'Tạo tài khoản để bắt đầu hành trình âm nhạc.'}
+                  {step === 'check-email'
+                    ? `Chúng tôi đã gửi liên kết xác nhận tới ${normalizedEmail}.`
+                    : 'Tạo tài khoản để bắt đầu hành trình âm nhạc.'}
                 </p>
               </div>
 
@@ -260,51 +229,23 @@ function Register() {
                 </form>
               )}
 
-              {step === 'verify' && (
-                <form className="register-form" onSubmit={handleVerify} noValidate>
-                  <div className="reg-form-group">
-                    <label htmlFor="reg-otp">Mã OTP</label>
-                    <div className="reg-input-row">
-                      <span className="reg-input-icon"><img src="/mail.svg" alt="" /></span>
-                      <input
-                        id="reg-otp"
-                        name="otp"
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={6}
-                        placeholder="Nhập 6 chữ số"
-                        value={otp}
-                        onChange={(event) => setOtp(event.target.value.replace(/\D/g, '').slice(0, 6))}
-                      />
-                    </div>
-                  </div>
-
-                  {status.message && (
-                    <p className={`register-status ${status.type}`} role="status">{status.message}</p>
-                  )}
-
-                  <button className="register-submit" type="submit" disabled={submitting || otp.length !== 6}>
-                    {submitting ? 'Đang xác nhận...' : 'Xác nhận email'}
-                  </button>
-                  <div className="register-secondary-actions">
-                    <button className="register-text-button" type="button" onClick={handleResend} disabled={submitting}>
-                      Gửi lại OTP
-                    </button>
-                    <button className="register-text-button" type="button" onClick={() => setStep('form')} disabled={submitting}>
-                      Sửa email
-                    </button>
-                  </div>
-                </form>
-              )}
-
-              {step === 'done' && (
+              {step === 'check-email' && (
                 <div className="register-form">
                   {status.message && (
                     <p className={`register-status ${status.type}`} role="status">{status.message}</p>
                   )}
-                  <button className="register-submit" type="button" onClick={() => navigate('/login')}>
-                    Đăng nhập ngay
+                  <p className="register-login-link">
+                    Không thấy email? Hãy kiểm tra thư rác hoặc bấm gửi lại.
+                  </p>
+                  <button className="register-submit" type="button" onClick={handleResend} disabled={submitting}>
+                    {submitting ? 'Đang gửi...' : 'Gửi lại email xác nhận'}
                   </button>
+                  <div className="register-secondary-actions">
+                    <Link className="register-text-button" to="/login">Đăng nhập</Link>
+                    <button className="register-text-button" type="button" onClick={() => setStep('form')} disabled={submitting}>
+                      Sửa email
+                    </button>
+                  </div>
                 </div>
               )}
             </div>

@@ -269,3 +269,22 @@ test('clone creates a new independent DRAFT from existing lines', async (t) => {
   assert.equal(result.version.id, 22);
   assert.equal(result.version.status, 'DRAFT');
 });
+
+test('extractTimedLines clamps zero-duration boundary lines instead of dropping the AI draft', () => {
+  const lines = service.extractTimedLines({
+    outputs: {
+      json: JSON.stringify([
+        { index: 1, start: 1.5, end: 3.0, text: 'First line' },
+        { index: 2, start: 4.0, end: 4.0, text: 'Clamped last line' }
+      ])
+    }
+  });
+
+  assert.equal(lines.length, 2);
+  assert.deepEqual(lines[1], {
+    index: 1,
+    startMs: 4000,
+    endMs: 4100,
+    text: 'Clamped last line'
+  });
+});

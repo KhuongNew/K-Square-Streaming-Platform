@@ -1,66 +1,19 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import useAuthStore from '../store/authStore';
-import usePlayerStore from '../store/usePlayerStore';
 import { listPublicArtists, normalizeArtist } from '../services/catalogApi';
-import '../assets/css/artist.css'; // Tham chiếu đến CSS tương tự Album.css
+import '../assets/css/artist.css';
 
-// ─────────────────────────────────────────────
-// ⚙️ ĐẶT true → dùng mock, false → gọi API thật
-// ─────────────────────────────────────────────
 const USE_MOCK = false;
 
-// ─────────────────────────────────────────────
-// MOCK DATA
-// ─────────────────────────────────────────────
 const MOCK_ARTISTS = [
-  {
-    id: 1,
-    name: 'The Weeknd',
-    avatarUrl: 'https://picsum.photos/150/150?random=11',
-    coverUrl: 'https://picsum.photos/600/300?random=11',
-    bio: 'Abel Makkonen Tesfaye, known professionally as The Weeknd, is a Canadian singer, songwriter, and record producer.',
-    mediaCount: 145,
-    albumCount: 5
-  },
-  {
-    id: 2,
-    name: 'Taylor Swift',
-    avatarUrl: 'https://picsum.photos/150/150?random=12',
-    coverUrl: 'https://picsum.photos/600/300?random=12',
-    bio: 'Taylor Alison Swift is an American singer-songwriter recognized for her songwriting, musical versatility, and artistic reinventions.',
-    mediaCount: 210,
-    albumCount: 10
-  },
-  {
-    id: 3,
-    name: 'Michael Jackson',
-    avatarUrl: 'https://picsum.photos/150/150?random=13',
-    coverUrl: 'https://picsum.photos/600/300?random=13',
-    bio: 'Michael Joseph Jackson was an American singer, songwriter, dancer, and philanthropist. Dubbed the "King of Pop".',
-    mediaCount: 180,
-    albumCount: 6
-  },
-  {
-    id: 4,
-    name: 'Daft Punk',
-    avatarUrl: 'https://picsum.photos/150/150?random=14',
-    coverUrl: 'https://picsum.photos/600/300?random=14',
-    bio: 'Daft Punk were a French electronic music duo formed in 1993 in Paris by Guy-Manuel de Homem-Christo and Thomas Bangalter.',
-    mediaCount: 85,
-    albumCount: 4
-  }
+  { id: 1, name: 'The Weeknd', avatarUrl: 'https://picsum.photos/150/150?random=11', coverUrl: 'https://picsum.photos/600/300?random=11', bio: 'Canadian singer, songwriter, and record producer.', mediaCount: 145, albumCount: 5 },
+  { id: 2, name: 'Taylor Swift', avatarUrl: 'https://picsum.photos/150/150?random=12', coverUrl: 'https://picsum.photos/600/300?random=12', bio: 'American singer-songwriter.', mediaCount: 210, albumCount: 10 }
 ];
 
-// ─────────────────────────────────────────────
-// MOCK FETCH
-// ─────────────────────────────────────────────
 function useArtistList() {
   const [artists, setArtists] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  
-  // Dành cho pagination
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
 
@@ -90,9 +43,6 @@ function useArtistList() {
   return { artists, loading, error, refetch: load, page, setPage, totalPages };
 }
 
-// ─────────────────────────────────────────────
-// ARTIST CARD
-// ─────────────────────────────────────────────
 function ArtistCard({ artist }) {
   const navigate = useNavigate();
 
@@ -110,7 +60,7 @@ function ArtistCard({ artist }) {
       <div className="art-card__cover-wrapper">
         <img
           src={artist.coverUrl}
-          alt="Cover"
+          alt={artist.name}
           className="art-card__cover"
           onError={(event) => {
             event.currentTarget.onerror = null;
@@ -129,30 +79,31 @@ function ArtistCard({ artist }) {
             event.currentTarget.src = '/default_user_image.svg';
           }}
         />
-        
-        <h3 className="art-card__title">{artist.name}</h3>
-        
+
+        <h3 className="art-card__title" title={artist.name}>{artist.name}</h3>
+
         <div className="art-card__stats">
           <span>{artist.mediaCount || 0} Bài hát</span>
           <span>•</span>
           <span>{artist.albumCount || 0} Album</span>
         </div>
-        
+
         <p className="art-card__bio">
           {artist.bio ? (artist.bio.length > 50 ? artist.bio.substring(0, 50) + '...' : artist.bio) : 'Chưa có tiểu sử.'}
         </p>
 
         <div className="art-card__actions">
           <button
+            type="button"
             className="art-btn art-btn--pink"
-            onClick={handleViewArtist}
+            onClick={(e) => { e.stopPropagation(); handleViewArtist(); }}
             style={{ width: '100%' }}
           >
-            Xem Artist
+            Xem Nghệ sĩ
           </button>
           <div style={{ display: 'flex', gap: '8px', marginTop: '8px', width: '100%' }}>
-             <button className="art-btn art-btn--outline" style={{ flex: 1 }} onClick={(e) => handleNavigateSection(e, '#media')}>Bài hát</button>
-             <button className="art-btn art-btn--outline" style={{ flex: 1 }} onClick={(e) => handleNavigateSection(e, '#albums')}>Album</button>
+            <button type="button" className="art-btn art-btn--outline" style={{ flex: 1 }} onClick={(e) => handleNavigateSection(e, '#media')}>Bài hát</button>
+            <button type="button" className="art-btn art-btn--outline" style={{ flex: 1 }} onClick={(e) => handleNavigateSection(e, '#albums')}>Album</button>
           </div>
         </div>
       </div>
@@ -160,9 +111,6 @@ function ArtistCard({ artist }) {
   );
 }
 
-// ─────────────────────────────────────────────
-// SKELETON, ERROR & EMPTY STATE
-// ─────────────────────────────────────────────
 const SkeletonCard = () => (
   <div className="art-skeleton">
     <div className="art-skeleton__cover" />
@@ -174,30 +122,27 @@ const SkeletonCard = () => (
 
 const ErrorBlock = ({ message, onRetry }) => (
   <div className="art-state art-state--error">
-    <span className="art-state__icon">⚠</span>
+    <img src="/info.svg" alt="" className="art-state__icon-img" />
     <p className="art-state__text">Lỗi tải dữ liệu: {message}</p>
-    <button className="art-btn art-btn--pink" onClick={onRetry}>Thử lại</button>
+    <button type="button" className="art-btn art-btn--pink" onClick={onRetry}>Thử lại</button>
   </div>
 );
 
 const EmptyBlock = () => (
   <div className="art-state art-state--empty">
-    <span className="art-state__icon">🎤</span>
+    <img src="/artist.svg" alt="" className="art-state__icon-img" />
     <p className="art-state__text">Không có nghệ sĩ nào.</p>
   </div>
 );
 
-// ─────────────────────────────────────────────
-// MAIN PAGE
-// ─────────────────────────────────────────────
 export default function ArtistList() {
   const { artists, loading, error, refetch, page, setPage, totalPages } = useArtistList();
 
   return (
     <div className="art-list-page">
       <div className="art-section">
-        <h1 className="art-section__title">Khám Phá <span style={{color: 'var(--primary-pink)'}}>Nghệ Sĩ</span></h1>
-        
+        <h1 className="art-section__title">Khám Phá <span style={{ color: 'var(--primary-pink)' }}>Nghệ Sĩ</span></h1>
+
         {loading && (
           <div className="art-grid">
             {Array(8).fill(0).map((_, i) => <SkeletonCard key={i} />)}
@@ -216,20 +161,21 @@ export default function ArtistList() {
               ))}
             </div>
 
-            {/* Phân trang */}
             {totalPages > 1 && (
               <div className="art-pagination">
-                <button 
-                  className="art-btn art-btn--outline" 
-                  disabled={page === 1} 
+                <button
+                  type="button"
+                  className="art-btn art-btn--outline"
+                  disabled={page === 1}
                   onClick={() => setPage(p => p - 1)}
                 >
                   Trang trước
                 </button>
                 <span className="art-pagination__text">Trang {page} / {totalPages}</span>
-                <button 
-                  className="art-btn art-btn--outline" 
-                  disabled={page >= totalPages} 
+                <button
+                  type="button"
+                  className="art-btn art-btn--outline"
+                  disabled={page >= totalPages}
                   onClick={() => setPage(p => p + 1)}
                 >
                   Trang sau
