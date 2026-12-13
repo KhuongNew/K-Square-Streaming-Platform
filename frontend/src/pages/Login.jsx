@@ -46,7 +46,7 @@ function Login() {
       setStatus({
         type: 'error',
         message: error.code === 'EMAIL_NOT_VERIFIED'
-          ? 'Email chưa được xác nhận. Vui lòng mở trang đăng ký và nhập OTP đã gửi tới email.'
+          ? 'Email chưa được xác nhận. Vui lòng mở email đăng ký và bấm nút xác nhận.'
           : error.message || 'Đăng nhập thất bại.'
       });
     } finally {

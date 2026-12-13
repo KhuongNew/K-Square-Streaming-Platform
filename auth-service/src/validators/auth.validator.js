@@ -111,12 +111,12 @@ function validateResetPasswordPayload(payload) {
 }
 
 function validateVerifyEmailPayload(payload) {
-  const { email } = validateForgotPasswordPayload(payload);
-  const otp = String(payload.otp || '').trim();
-  if (!/^\d{6}$/.test(otp)) {
-    throw createValidationError('OTP must contain exactly 6 digits');
+  assertObject(payload);
+  const token = String(payload.token || '').trim();
+  if (token.length < 32) {
+    throw createValidationError('A valid verification token is required');
   }
-  return { email, otp };
+  return { token };
 }
 
 function validateChangePasswordPayload(payload) {
