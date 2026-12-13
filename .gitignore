@@ -105,3 +105,16 @@ ai-media-service/**/*.sqlite3
 
 # Redis / local data
 dump.rdb
+
+# AI agent, knowledge graph & local personal tooling
+.agents/
+AGENTS.md
+CLAUDE.md
+.claude/
+.cursor/
+.gemini/
+.graphifyignore
+.graphifyrc
+.gitattributes
+graphify-out/
+personal-whisper-tool/
