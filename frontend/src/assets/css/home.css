@@ -31,7 +31,7 @@ img {
 .home-container {
   background-color: var(--dark-bg);
   color: var(--text-white);
-  font-family: 'Vazirmatn', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: var(--font-sans);
   min-height: 100vh;
 }
 
@@ -43,7 +43,7 @@ img {
   width: 240px;
   height: 100vh;
   background-color: var(--dark-bg);
-  border-right: 2px solid var(--primary-pink);
+  border-right: 1px solid var(--border);
   padding: 20px 20px;
   overflow-y: auto;
   z-index: 1000;
@@ -64,10 +64,10 @@ img {
 .sidebar-logo {
   font-size: 24px;
   font-weight: 700;
-  background: linear-gradient(90.25deg, var(--primary-pink) 4.82%, var(--primary-cyan) 127.01%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  color: var(--text); letter-spacing: 0.04em;
+  /* solid logo text */
+  /* no transparent text fill */
+  /* no background-clip */
 }
 
 /* Yêu cầu: Viết hoa chữ đầu, viết thường chữ sau, kích thước giống các nav-item (14px) */
@@ -114,7 +114,7 @@ button.sidebar-nav-item {
 }
 
 .sidebar-nav-item.active {
-  background-color: var(--primary-pink);
+  background-color: var(--accent); color: #ffffff !important; font-weight: 700;
   color: var(--dark-bg);
 }
 
@@ -136,7 +136,7 @@ button.sidebar-nav-item {
 }
 
 .sidebar-nav-item.active .sidebar-icon {
-  filter: none;
+  filter: brightness(0) invert(1);
   opacity: 1;
 }
 
@@ -214,7 +214,7 @@ button.sidebar-nav-item {
 }
 
 .btn-primary {
-  background-color: var(--primary-pink);
+  background-color: var(--accent); color: #ffffff !important; font-weight: 700;
   color: var(--text-white);
 }
 
@@ -238,7 +238,7 @@ button.sidebar-nav-item {
 /* ===== USER CARD DESIGN (image_963ac5.png) ===== */
 .user-card-container {
   display: inline-block;
-  background-color: var(--primary-pink);
+  background-color: var(--accent); color: #ffffff !important; font-weight: 700;
   padding: 4px; /* Tạo phần viền hồng bo cong bên ngoài */
   border-radius: 50px;
 }
@@ -372,7 +372,7 @@ button.sidebar-nav-item {
 }
 
 .btn-discover {
-  background-color: var(--primary-pink);
+  background-color: var(--accent); color: #ffffff !important; font-weight: 700;
   color: var(--text-white);
   padding: 12px 32px;
   border-radius: 4px;
@@ -489,7 +489,7 @@ button.sidebar-nav-item {
 }
 
 .btn-view-all:hover {
-  background-color: var(--primary-pink);
+  background-color: var(--accent); color: #ffffff !important; font-weight: 700;
   color: var(--text-white);
 }
 
@@ -701,7 +701,7 @@ button.sidebar-nav-item {
 }
 
 .cta-button {
-  background-color: var(--primary-pink);
+  background-color: var(--accent); color: #ffffff !important; font-weight: 700;
   color: var(--text-white);
   padding: 14px 40px;
   border-radius: 4px;
@@ -720,13 +720,110 @@ button.sidebar-nav-item {
 /* ===== CUSTOM DESIGN FOOTER (image_963ae5.png) ===== */
 .custom-footer {
   position: relative;
-  background-color: #0b0c0e; /* Màu nền tối sâu theo ảnh figma */
+  background-color: var(--surface); border-top: 1px solid var(--border);
   padding: 60px 40px 40px 40px;
-  margin-top: 100px;
+  margin-top: 64px; padding: 48px 32px 36px;
 }
 
 /* Hiệu ứng cắt lượn sóng bất đối xứng phía trên đỉnh footer */
-.footer-wave-top {
+.footer-brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.footer-brand-logo {
+  width: 28px;
+  height: 28px;
+}
+
+.footer-copyright {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.main-content.has-player {
+  padding-bottom: 112px;
+}
+
+.sidebar-mobile-toggle {
+  display: none;
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  z-index: 1200;
+  width: 42px;
+  height: 42px;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.sidebar-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  z-index: 990;
+}
+
+@media (max-width: 900px) {
+  .sidebar-mobile-toggle {
+    display: inline-flex;
+  }
+
+  .sidebar-backdrop {
+    display: block;
+  }
+
+  .sidebar {
+    position: fixed;
+    left: -270px;
+    width: 260px;
+    height: 100vh;
+    transition: left 0.22s ease;
+    z-index: 1100;
+  }
+
+  .sidebar.active {
+    left: 0;
+  }
+
+  .main-content {
+    margin-left: 0 !important;
+    width: 100% !important;
+    padding: 20px 16px 32px !important;
+  }
+
+  .header-bar {
+    padding-left: 52px;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .search-bar {
+    max-width: 100%;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .footer-container {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+  }
+
+  .brand-col {
+    grid-column: 1 / -1;
+    align-items: flex-start;
+    text-align: left;
+  }
+}
+
+.footer-wave-top-unused {
   position: absolute;
   top: -40px;
   left: 0;
@@ -814,13 +911,13 @@ button.sidebar-nav-item {
 }
 
 .footer-brand-title {
-  font-size: 38px;
+  font-size: 28px; font-weight: 800; letter-spacing: 0.04em; color: var(--text); margin-bottom: 8px;
   font-weight: 800;
   letter-spacing: 1px;
   /* Chữ KSQUARE góc phải màu Gradient / Hồng pha tím như hình */
-  background: linear-gradient(90deg, #ee10b0 0%, #6366f1 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
+  background: none; color: var(--text);
+  /* solid logo text */
+  /* no transparent text fill */
   margin-bottom: 24px;
 }
 
@@ -844,12 +941,12 @@ button.sidebar-nav-item {
 /* ===== Responsive Design ===== */
 @media (max-width: 1200px) {
   .sidebar {
-    width: 240px !important;
+    width: 240px;
   }
 
   .main-content {
     /* 1. Ép sát lề menu Sidebar */
-    margin-left: 240px !important; 
+    margin-left: 240px;
     
     /* 2. Xóa bỏ hoàn toàn cơ chế tự căn giữa tự động gây ra khoảng trống */
     margin-right: 0 !important; 
@@ -858,8 +955,8 @@ button.sidebar-nav-item {
     
     /* 3. Khóa độ rộng tự co giãn linh hoạt theo lề màn hình */
     max-width: unset !important; 
-    width: calc(100% - 240px) !important;
-    padding: 30px 40px !important;
+    width: calc(100% - 240px);
+    padding: 30px 40px;
   }
 }
 
@@ -887,7 +984,7 @@ button.sidebar-nav-item {
   }
 
   .hero-section {
-    height: 400px;
+    height: auto; min-height: 320px;
   }
 
   .hero-content {
@@ -900,7 +997,7 @@ button.sidebar-nav-item {
   }
 
   .music-grid {
-    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   }
 
   .footer-container {
@@ -911,7 +1008,7 @@ button.sidebar-nav-item {
 
 .login-btn-border-wrapper {
   display: inline-block;
-  background-color: var(--primary-pink);
+  background-color: var(--accent); color: #ffffff !important; font-weight: 700;
   padding: 2px;             
   border-radius: 100px;     
 }
@@ -1135,7 +1232,7 @@ button.sidebar-nav-item {
   background-color: rgba(0, 0, 0, 0.5) !important; /* Màu hồng pink mờ */
   color: var(--primary-pink, #ee10b0) !important;
   border: 1px solid rgba(238, 16, 176, 0.3) !important;
-  box-shadow: 0 0 10px rgba(238, 16, 176, 0.2) !important; /* Hiệu ứng hơi phát sáng nhẹ */
+  box-shadow: none !important;
 }
 
 /* 7. Định dạng bổ sung cho badge chữ AUDIO/VIDEO đi kèm cho đồng điệu */
@@ -1150,4 +1247,80 @@ button.sidebar-nav-item {
   text-transform: uppercase !important;
   letter-spacing: 0.5px !important;
   line-height: 1 !important;
+}
+
+
+@media (max-width: 900px) {
+  .sidebar {
+    position: fixed;
+    left: -270px;
+    width: 260px;
+    height: 100vh;
+    z-index: 1100;
+    transition: left 0.22s ease;
+  }
+
+  .sidebar.active {
+    left: 0;
+  }
+
+  .main-content {
+    margin-left: 0 !important;
+    width: 100% !important;
+    padding: 20px 16px 32px !important;
+  }
+
+  .main-content.has-player {
+    padding-bottom: 132px !important;
+  }
+
+  .header-bar {
+    padding-left: 52px;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .search-bar {
+    flex: 1 1 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .account-actions {
+    width: 100%;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+
+  .auth-buttons {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .auth-buttons .btn {
+    padding: 8px 16px !important;
+    height: 38px;
+    font-size: 13px !important;
+  }
+
+  .hero-section {
+    height: auto;
+    min-height: 320px;
+  }
+
+  .hero-content {
+    padding: 28px 20px;
+    max-width: 100%;
+  }
+
+  .hero-buttons {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .user-card-body {
+    min-width: 0;
+    padding: 6px 12px 6px 8px;
+    gap: 10px;
+  }
 }

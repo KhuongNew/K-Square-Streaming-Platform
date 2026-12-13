@@ -25,10 +25,10 @@
   font-size: 32px;
   font-weight: 800;
   margin-bottom: 28px;
-  background: linear-gradient(90deg, var(--primary-pink, #ee10b0) 0%, #fff 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  color: var(--text, #ffffff);
+  /* solid title */
+  /* solid title */
+  /* solid title */
 }
 
 /* Header khu vực bên trong trang chi tiết nghệ sĩ */
@@ -81,7 +81,7 @@
 
 .art-card:hover {
   transform: translateY(-6px);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+  box-shadow: var(--shadow-sm);
   border-color: rgba(238, 16, 176, 0.25); /* 0.25% primary-pink border */
 }
 

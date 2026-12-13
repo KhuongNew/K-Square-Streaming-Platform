@@ -3,102 +3,13 @@ import { useNavigate } from 'react-router-dom';
 import { listPublicAlbums, normalizeAlbum } from '../services/catalogApi';
 import '../assets/css/album.css';
 
-// ─────────────────────────────────────────────
-// ⚙️  ĐẶT true → dùng mock, false → gọi API thật
-// ─────────────────────────────────────────────
 const USE_MOCK = false;
 
-// ─────────────────────────────────────────────
-// MOCK DATA
-// ─────────────────────────────────────────────
 const MOCK_ALBUMS = [
-  {
-    id: 1,
-    title: 'Starboy',
-    artists: ['The Weeknd'],
-    cover: 'https://picsum.photos/300/300?random=1',
-    type: 'ALBUM',
-    releaseDate: '2016-11-25',
-    trackCount: 18,
-    totalDuration: 3600,
-    description: 'Starboy is the third studio album by Canadian singer The Weeknd.',
-    tracks: [
-      { id: 101, title: 'Starboy (feat. Daft Punk)', artist: 'The Weeknd', duration: 230, isPremium: false },
-      { id: 102, title: 'Party Monster', artist: 'The Weeknd', duration: 249, isPremium: true },
-      { id: 103, title: 'False Alarm', artist: 'The Weeknd', duration: 220, isPremium: false },
-      { id: 104, title: 'Reminder', artist: 'The Weeknd', duration: 218, isPremium: true },
-      { id: 105, title: 'Rockin\'', artist: 'The Weeknd', duration: 232, isPremium: false },
-      { id: 106, title: 'Secrets', artist: 'The Weeknd', duration: 265, isPremium: true },
-    ],
-  },
-  {
-    id: 2,
-    title: 'After Hours',
-    artists: ['The Weeknd'],
-    cover: 'https://picsum.photos/300/300?random=2',
-    type: 'ALBUM',
-    releaseDate: '2020-03-20',
-    trackCount: 14,
-    totalDuration: 3480,
-    description: 'After Hours is the fourth studio album by The Weeknd.',
-    tracks: [
-      { id: 201, title: 'Alone Again', artist: 'The Weeknd', duration: 236, isPremium: false },
-      { id: 202, title: 'Too Late', artist: 'The Weeknd', duration: 264, isPremium: true },
-    ],
-  },
-  {
-    id: 3,
-    title: 'Dawn FM',
-    artists: ['The Weeknd'],
-    cover: 'https://picsum.photos/300/300?random=3',
-    type: 'ALBUM',
-    releaseDate: '2022-01-07',
-    trackCount: 16,
-    totalDuration: 3360,
-    description: 'Dawn FM is the fifth studio album by The Weeknd.',
-    tracks: [],
-  },
-  {
-    id: 4,
-    title: 'Thriller',
-    artists: ['Michael Jackson'],
-    cover: 'https://picsum.photos/300/300?random=4',
-    type: 'ALBUM',
-    releaseDate: '1982-11-30',
-    trackCount: 9,
-    totalDuration: 2700,
-    description: 'Thriller is the sixth studio album by Michael Jackson.',
-    tracks: [],
-  },
-  {
-    id: 5,
-    title: '1989',
-    artists: ['Taylor Swift'],
-    cover: 'https://picsum.photos/300/300?random=5',
-    type: 'ALBUM',
-    releaseDate: '2014-10-27',
-    trackCount: 13,
-    totalDuration: 3180,
-    description: '1989 is the fifth studio album by Taylor Swift.',
-    tracks: [],
-  },
-  {
-    id: 6,
-    title: 'Midnights',
-    artists: ['Taylor Swift'],
-    cover: 'https://picsum.photos/300/300?random=6',
-    type: 'ALBUM',
-    releaseDate: '2022-10-21',
-    trackCount: 13,
-    totalDuration: 2700,
-    description: 'Midnights is the tenth studio album by Taylor Swift.',
-    tracks: [],
-  },
+  { id: 1, title: 'Starboy', artists: ['The Weeknd'], cover: 'https://picsum.photos/300/300?random=1', type: 'ALBUM', releaseDate: '2016-11-25', trackCount: 18, totalDuration: 3600, description: 'Starboy is the third studio album by Canadian singer The Weeknd.', tracks: [] },
+  { id: 2, title: 'After Hours', artists: ['The Weeknd'], cover: 'https://picsum.photos/300/300?random=2', type: 'ALBUM', releaseDate: '2020-03-20', trackCount: 14, totalDuration: 3480, description: 'After Hours is the fourth studio album by The Weeknd.', tracks: [] }
 ];
 
-// ─────────────────────────────────────────────
-// MOCK FETCH
-// ─────────────────────────────────────────────
 function useAlbumList() {
   const [albums, setAlbums] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -126,9 +37,6 @@ function useAlbumList() {
   return { albums, loading, error, refetch: load };
 }
 
-// ─────────────────────────────────────────────
-// ALBUM CARD
-// ─────────────────────────────────────────────
 function AlbumCard({ album }) {
   const navigate = useNavigate();
 
@@ -172,17 +80,18 @@ function AlbumCard({ album }) {
           </span>
         </div>
 
-        <h3 className="alb-card__title">{album.title}</h3>
-        <p className="alb-card__artists">{album.artists.join(', ')}</p>
+        <h3 className="alb-card__title" title={album.title}>{album.title}</h3>
+        <p className="alb-card__artists" title={album.artists.join(', ')}>{album.artists.join(', ')}</p>
 
         <div className="alb-card__stats">
-          <span>{album.trackCount} songs</span>
+          <span>{album.trackCount} bài hát</span>
           <span>•</span>
           <span>{formatDuration(album.totalDuration || 0)}</span>
         </div>
 
         <div className="alb-card__actions">
           <button
+            type="button"
             className="alb-btn alb-btn--pink"
             onClick={(event) => {
               event.stopPropagation();
@@ -198,9 +107,6 @@ function AlbumCard({ album }) {
   );
 }
 
-// ─────────────────────────────────────────────
-// SKELETON
-// ─────────────────────────────────────────────
 const SkeletonCard = () => (
   <div className="alb-skeleton">
     <div className="alb-skeleton__cover" />
@@ -210,30 +116,21 @@ const SkeletonCard = () => (
   </div>
 );
 
-// ─────────────────────────────────────────────
-// ERROR STATE
-// ─────────────────────────────────────────────
 const ErrorBlock = ({ message, onRetry }) => (
   <div className="alb-state alb-state--error">
-    <span className="alb-state__icon">⚠</span>
+    <img src="/info.svg" alt="" className="alb-state__icon-img" />
     <p className="alb-state__text">Lỗi tải dữ liệu: {message}</p>
-    <button className="alb-btn alb-btn--pink" onClick={onRetry}>Thử lại</button>
+    <button type="button" className="alb-btn alb-btn--pink" onClick={onRetry}>Thử lại</button>
   </div>
 );
 
-// ─────────────────────────────────────────────
-// EMPTY STATE
-// ─────────────────────────────────────────────
 const EmptyBlock = () => (
   <div className="alb-state alb-state--empty">
-    <span className="alb-state__icon">💿</span>
+    <img src="/album.svg" alt="" className="alb-state__icon-img" />
     <p className="alb-state__text">Không có album.</p>
   </div>
 );
 
-// ─────────────────────────────────────────────
-// MAIN PAGE
-// ─────────────────────────────────────────────
 export default function AlbumList() {
   const { albums, loading, error, refetch } = useAlbumList();
 

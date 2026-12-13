@@ -7,10 +7,11 @@ import {
   listRecommendations,
   listTrendingMedia
 } from '../services/mediaApi';
-import { getFavoriteIds } from '../services/userLibraryApi';
+import { addMediaToDefaultPlaylist, getFavoriteIds } from '../services/userLibraryApi';
 import { listPublicArtists, normalizeArtist, normalizeMediaItem } from '../services/catalogApi';
 import useAuthStore from '../store/authStore';
 import usePlayerStore from '../store/usePlayerStore';
+import { useToast } from '../components/ToastProvider';
 import MediaCard from '../components/MediaCard';
 import SongTable from '../components/SongTable';
 import '../assets/css/home.css';
@@ -178,7 +179,7 @@ function HeroSection({ onDiscoverClick }) {
   );
 }
 
-function MusicGrid({ title, songs, showViewAll = true }) {
+function MusicGrid({ title, songs, showViewAll = true, viewAllTo = '/discover' }) {
   if (!songs.length) return null;
 
   const words = title.split(' ');
@@ -202,39 +203,38 @@ function MusicGrid({ title, songs, showViewAll = true }) {
       </div>
       {showViewAll && (
         <div className="view-all-container">
-          <Link className="btn-view-all" to="/media">Xem tất cả</Link>
+          <Link className="btn-view-all" to={viewAllTo}>Xem tất cả</Link>
         </div>
       )}
     </section>
   );
 }
 
-// ─────────────────────────────────────────────
-// TRENDING SECTION - SỬ DỤNG SONGTABLE
-// ─────────────────────────────────────────────
 function TrendingSection({ trendingRef, songs, favoritedIds = [] }) {
   if (!songs.length) return null;
 
   const navigate = useNavigate();
+  const { notify } = useToast();
   const user = useAuthStore((state) => state.user);
-  const { currentSong, isPlaying, playSong, setPlaying } = usePlayerStore();
+  const { currentSong, isPlaying } = usePlayerStore();
 
   const handleViewDetail = (song) => {
     const targetItem = song.rawItem || song;
     if (targetItem?.id) navigate(`/media/${targetItem.id}`);
   };
 
-  const handleAddToPlaylist = (song) => {
+  const handleAddToPlaylist = async (song) => {
     if (!user) {
       navigate('/login');
       return;
     }
-    
     const targetItem = song.rawItem || song;
-    if (currentSong?.id === targetItem.id) {
-      setPlaying(!isPlaying);
-    } else {
-      playSong(targetItem, songs.map((item) => item.rawItem || item));
+    if (!targetItem?.id) return;
+    try {
+      await addMediaToDefaultPlaylist(targetItem.id);
+      notify(`Đã thêm "${targetItem.title}" vào playlist.`, 'success');
+    } catch (error) {
+      notify(error?.message || 'Không thêm được vào playlist', 'error');
     }
   };
 
@@ -258,7 +258,7 @@ function TrendingSection({ trendingRef, songs, favoritedIds = [] }) {
       />
 
       <div className="view-all-container">
-        <Link className="btn-view-all" to="/media">Xem tất cả</Link>
+        <Link className="btn-view-all" to="/home/media/trending">Xem tất cả</Link>
       </div>
     </section>
   );
@@ -289,7 +289,7 @@ function ArtistsSection({ artists }) {
         ))}
       </div>
       <div className="view-all-container">
-        <Link className="btn-view-all" to="/search">Xem tất cả</Link>
+        <Link className="btn-view-all" to="/artists">Xem tất cả</Link>
       </div>
     </section>
   );
@@ -317,7 +317,7 @@ function VideosSection({ videos }) {
         ))}
       </div>
       <div className="view-all-container">
-        <Link className="btn-view-all" to="/search">Xem tất cả</Link>
+        <Link className="btn-view-all" to="/home/media/videos">Xem tất cả</Link>
       </div>
     </section>
   );
@@ -344,7 +344,7 @@ function AlbumsSection({ albums }) {
         ))}
       </div>
       <div className="view-all-container">
-        <Link className="btn-view-all" to="/search">Xem tất cả</Link>
+        <Link className="btn-view-all" to="/albums">Xem tất cả</Link>
       </div>
     </section>
   );
@@ -355,7 +355,7 @@ function CTASection() {
   const user = useAuthStore((state) => state.user);
 
   const handleStartNow = () => {
-    navigate(user ? '/media' : '/register');
+    navigate(user ? '/discover' : '/register');
   };
 
   return (
@@ -436,7 +436,7 @@ function Home() {
         trendingSongs: MOCK_HOME_DATA.trendingSongs.map(mapTrendingSong),
         artists: MOCK_HOME_DATA.artists,
         videos: MOCK_HOME_DATA.videos.map(mapSong),
-        albums: MOCK_HOME_DATA.albums
+        albums: uniqueAlbums(MOCK_HOME_DATA.albums)
       });
       setUseMockData(true);
     } finally {
@@ -485,12 +485,12 @@ function Home() {
       {!loading && hasContent && (
         <>
           {useMockData && (
-            <div className="empty-state" style={{ background: 'rgba(255, 193, 7, 0.1)', border: '1px solid #ffc107', color: '#ffc107' }}>
-              <p>⚠️ Đang hiển thị dữ liệu mẫu (Mock Data) - Backend không khả dụng. <button className="btn-view-all" onClick={loadHomeData}>Thử lại</button></p>
+            <div className="empty-state home-mock-banner">
+              <p>Đang hiển thị dữ liệu mẫu do chưa kết nối được máy chủ. <button type="button" className="btn-view-all" onClick={loadHomeData}>Thử lại</button></p>
             </div>
           )}
-          <MusicGrid title="Gợi Ý Cho Bạn" songs={homeData.topSongs} />
-          <MusicGrid title="Bài Hát Mới Nhất" songs={homeData.newReleases} />
+          <MusicGrid title="Gợi Ý Cho Bạn" songs={homeData.topSongs} viewAllTo="/home/media/weekly-top" />
+          <MusicGrid title="Bài Hát Mới Nhất" songs={homeData.newReleases} viewAllTo="/home/media/new-releases" />
           <TrendingSection trendingRef={trendingSectionRef} songs={homeData.trendingSongs} favoritedIds={favoritedIds} />
           <ArtistsSection artists={homeData.artists} />
           <VideosSection videos={homeData.videos} />

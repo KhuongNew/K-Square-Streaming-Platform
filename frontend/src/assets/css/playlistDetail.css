@@ -3,14 +3,14 @@
    ============================================ */
 
 :root {
-  --primary-pink: #ff006e;
-  --primary-dark: #0a0e27;
-  --secondary-dark: #131829;
+  --primary-pink: var(--accent, #ee10b0);
+  --primary-dark: var(--bg, #141418);
+  --secondary-dark: var(--surface, #1d1d23);
   --text-primary: #ffffff;
-  --text-secondary: #b0b0b0;
-  --border-color: #2a2d3a;
-  --hover-bg: #1a1d2e;
-  --skeleton-bg: #1a1d2e;
+  --text-secondary: var(--text-muted, #9ca3af);
+  --border-color: var(--border, #2f2f3a);
+  --hover-bg: var(--surface-2, #26262f);
+  --skeleton-bg: var(--surface-2, #26262f);
 }
 
 .pd-page {
@@ -51,7 +51,7 @@
   height: 280px;
   border-radius: 12px;
   object-fit: cover;
-  box-shadow: 0 20px 60px rgba(255, 0, 110, 0.2);
+  box-shadow: var(--shadow-sm);
   flex-shrink: 0;
 }
 
@@ -144,7 +144,7 @@
 .pd-btn--pink:hover {
   background: #ff1a7f;
   transform: translateY(-2px);
-  box-shadow: 0 8px 16px rgba(255, 0, 110, 0.3);
+  box-shadow: none;
 }
 
 .pd-btn--outline {

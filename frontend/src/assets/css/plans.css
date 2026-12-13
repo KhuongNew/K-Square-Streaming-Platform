@@ -15,7 +15,7 @@
 .plans-page {
   background-color: var(--dark-bg);
   color: var(--text-white);
-  font-family: 'Vazirmatn', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: var(--font-sans);
   min-height: 100vh;
   padding: 60px 30px;
 }
@@ -52,13 +52,13 @@
 
 .popular-badge.super-deal-badge {
   background-color: var(--primary-cyan); /* Hoặc dùng mã màu cam/vàng tùy thích: #ff9800 */
-  box-shadow: 0 0 10px rgba(14, 158, 239, 0.5);
+  box-shadow: none;
 }
 
 /* Tùy chọn: Thêm hiệu ứng viền gradient riêng biệt cho gói năm nếu cần */
 .plan-card-wrapper.premium-year .premium-card {
   border: 2px solid var(--primary-cyan);
-  background: linear-gradient(135deg, rgba(14, 158, 239, 0.05) 0%, rgba(238, 16, 176, 0.05) 100%);
+  background: var(--surface, #1d1d23);
 }
 
 .plan-card-wrapper.premium-year .plan-action-btn.premium-btn {
@@ -67,7 +67,7 @@
 
 .plan-card-wrapper.premium-year .plan-action-btn.premium-btn:hover:not(:disabled) {
   background-color: rgba(14, 158, 239, 0.9);
-  box-shadow: 0 8px 16px rgba(14, 158, 239, 0.3);
+  box-shadow: none;
 }
 
 .plan-card-wrapper.premium-year .feature-icon {
@@ -119,11 +119,11 @@
 
 .plan-card.premium-card {
   border: 2px solid var(--primary-pink);
-  background: linear-gradient(135deg, rgba(238, 16, 176, 0.05) 0%, rgba(14, 158, 239, 0.05) 100%);
+  background: var(--surface, #1d1d23);
 }
 
 .plan-card:hover {
-  transform: translateY(-8px);
+  transform: translateY(-3px);
 }
 
 /* ===== Plan Card Header ===== */
@@ -355,7 +355,7 @@
   align-items: center;
   justify-content: center;
   z-index: 1000;
-  backdrop-filter: blur(4px);
+  /* solid overlay */
 }
 
 .payment-modal {

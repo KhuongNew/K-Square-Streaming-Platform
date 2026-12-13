@@ -70,16 +70,21 @@ function Subscription() {
   ]);
 
   useEffect(() => {
-    if (!authUser) return;
+    if (!authUser || loading || error) return;
+    const hasPremiumRole = Array.isArray(authUser.roles)
+      && authUser.roles.includes('PREMIUM');
     const isPremium = Boolean(
-      subscription
-      && subscription.status === 'ACTIVE'
-      && String(subscription.plan_code || '').toUpperCase().startsWith('PREMIUM')
+      hasPremiumRole
+      || (
+        subscription
+        && subscription.status === 'ACTIVE'
+        && String(subscription.plan_code || '').toUpperCase().startsWith('PREMIUM')
+      )
     );
     if (authUser.isPremium !== isPremium) {
       setAuthUser({ ...authUser, isPremium });
     }
-  }, [authUser, setAuthUser, subscription]);
+  }, [authUser, error, loading, setAuthUser, subscription]);
 
   return (
     <div className="page subscription-page">

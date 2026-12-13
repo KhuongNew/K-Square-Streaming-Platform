@@ -33,26 +33,13 @@ function AdminSidebar() {
   return (
     <>
       {/* Mobile Menu Toggle Button */}
-      <button 
+      <button
+        type="button"
         className="admin-mobile-toggle"
         onClick={() => setMobileOpen(!mobileOpen)}
-        style={{
-          position: 'fixed',
-          top: '16px',
-          left: '16px',
-          zIndex: '1500',
-          display: 'none',
-          background: 'var(--primary-pink)',
-          border: 'none',
-          color: 'white',
-          width: '40px',
-          height: '40px',
-          borderRadius: '6px',
-          cursor: 'pointer',
-          fontSize: '20px',
-        }}
+        aria-label="Mở menu quản trị"
       >
-        ☰
+        <img src="/admin/admin-manage-track.svg" alt="" width="18" height="18" />
       </button>
 
       {/* Sidebar */}
@@ -60,9 +47,9 @@ function AdminSidebar() {
         {/* Logo */}
         <Link to="/admin" className="admin-logo" onClick={handleNavClick}>
           <div className="admin-logo-img">
-            <img src="/logo.svg" alt="KQUARE Logo" />
+            <img src="/logo.svg" alt="KSQUARE Logo" />
           </div>
-          <div className="admin-logo-text">KQUARE</div>
+          <div className="admin-logo-text">KSQUARE</div>
         </Link>
 
         {/* Navigation Sections */}
@@ -122,7 +109,7 @@ function AdminSidebar() {
                 className={`admin-nav-link ${isActive('/admin/ai-lyrics') ? 'active' : ''}`}
                 onClick={handleNavClick}
               >
-                <span className="admin-nav-icon">✨</span>
+                <span className="admin-nav-icon"><img src="/admin/admin-ai-lyric.svg" alt="" style={{ width: '18px', height: '18px' }} /></span>
                 <span>AI Lyrics Jobs</span>
               </Link>
             </div>
@@ -130,15 +117,8 @@ function AdminSidebar() {
         </nav>
 
         {/* Footer */}
-        <div style={{
-          marginTop: 'auto',
-          paddingTop: '24px',
-          borderTop: '1px solid var(--border-color)',
-          fontSize: '11px',
-          color: 'var(--text-muted)',
-          textAlign: 'center',
-        }}>
-          © 2025 KQUARE. All rights reserved.
+        <div className="admin-sidebar-footer">
+          © {new Date().getFullYear()} KSQUARE. All rights reserved.
         </div>
       </aside>
     </>

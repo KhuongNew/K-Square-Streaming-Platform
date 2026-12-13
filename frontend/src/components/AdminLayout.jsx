@@ -79,14 +79,6 @@ function AdminLayout() {
           <Outlet />
         </div>
       </main>
-
-      <style>{`
-        @media (max-width: 768px) {
-          .admin-mobile-toggle { display: flex !important; }
-          .admin-sidebar { box-shadow: 0 0 20px rgba(0,0,0,0.7); }
-          .admin-sidebar.mobile-open { left: 0 !important; }
-        }
-      `}</style>
     </div>
   );
 }

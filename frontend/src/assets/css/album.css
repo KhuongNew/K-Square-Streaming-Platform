@@ -29,10 +29,10 @@
   font-size: 32px;
   font-weight: 800;
   margin-bottom: 28px;
-  background: linear-gradient(90deg, var(--primary-pink, #ee10b0) 0%, #fff 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  color: var(--text, #ffffff);
+  /* solid title */
+  /* solid title */
+  /* solid title */
 }
 
 /* ─── Album Grid ───────────────────────────────────────────── */
@@ -44,7 +44,7 @@
 
 /* ─── Album Card ───────────────────────────────────────────── */
 .alb-card {
-  background: linear-gradient(135deg, #1e1e1e 0%, #2a2a2a 100%);
+  background: var(--surface, #1d1d23); border: 1px solid var(--border, #2f2f3a);
   border-radius: var(--border-radius, 10px);
   overflow: hidden;
   cursor: pointer;
@@ -55,9 +55,9 @@
   height: 100%;
 }
 .alb-card:hover {
-  transform: translateY(-8px);
+  transform: translateY(-2px); border-color: var(--accent-border, rgba(238, 16, 176, 0.35)); box-shadow: var(--shadow-sm);
   border-color: rgba(238, 16, 176, 0.3);
-  box-shadow: 0 12px 32px rgba(238, 16, 176, 0.15);
+  /* flat shadow handled above */
 }
 
 .alb-card__cover-wrapper {

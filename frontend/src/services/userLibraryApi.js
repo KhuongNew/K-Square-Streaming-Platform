@@ -76,7 +76,7 @@ export async function addMediaToDefaultPlaylist(mediaId) {
   if (!playlist) {
     playlist = await createPlaylist({
       name: 'My Playlist',
-      description: 'Created from KQUARE web player',
+      description: 'Created from KSQUARE web player',
       visibility: 'PRIVATE'
     });
   }

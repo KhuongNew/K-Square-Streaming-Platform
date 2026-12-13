@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import useAuthStore from '../store/authStore';
 import usePlayerStore from '../store/usePlayerStore';
+import { useToast } from '../components/ToastProvider';
 import SongTable from '../components/SongTable';
 import {
   getPublicAlbum,
@@ -16,14 +17,8 @@ import {
 } from '../services/userLibraryApi';
 import '../assets/css/album.css';
 
-// ─────────────────────────────────────────────
-// ⚙️  ĐẶT true → dùng mock, false → gọi API thật
-// ─────────────────────────────────────────────
 const USE_MOCK = false;
 
-// ─────────────────────────────────────────────
-// MOCK DATA (từ AlbumList)
-// ─────────────────────────────────────────────
 const MOCK_ALBUMS = {
   1: {
     id: 1,
@@ -76,9 +71,6 @@ const MOCK_ALBUMS = {
   },
 };
 
-// ─────────────────────────────────────────────
-// MOCK FETCH
-// ─────────────────────────────────────────────
 function useAlbumDetail(albumId) {
   const [album, setAlbum] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -98,14 +90,12 @@ function useAlbumDetail(albumId) {
           getPublicAlbum(albumId),
           getPublicAlbumTracks(albumId).catch(() => [])
         ]);
-        const album = normalizeAlbum(albumData);
-
-        // Fetch tracks nếu chưa có
-        album.tracks = (Array.isArray(trackData) ? trackData : []).map((track, index) => ({
+        const normalizedAlbum = normalizeAlbum(albumData);
+        normalizedAlbum.tracks = (Array.isArray(trackData) ? trackData : []).map((track, index) => ({
           ...normalizeMediaItem(track),
           trackNumber: track.trackNumber || track.track_number || index + 1
         }));
-        setAlbum(album);
+        setAlbum(normalizedAlbum);
       }
     } catch (e) {
       setError(e.message);
@@ -118,9 +108,6 @@ function useAlbumDetail(albumId) {
   return { album, loading, error, refetch: load };
 }
 
-// ─────────────────────────────────────────────
-// SKELETON
-// ─────────────────────────────────────────────
 const SkeletonHeader = () => (
   <div className="ad-skeleton-header">
     <div className="ad-skeleton-cover" />
@@ -132,148 +119,20 @@ const SkeletonHeader = () => (
   </div>
 );
 
-// ─────────────────────────────────────────────
-// ERROR & EMPTY
-// ─────────────────────────────────────────────
 const ErrorBlock = ({ message, onRetry }) => (
   <div className="ad-state ad-state--error">
-    <span className="ad-state__icon">⚠</span>
+    <img src="/info.svg" alt="" className="ad-state__icon-img" />
     <p className="ad-state__text">Lỗi tải dữ liệu: {message}</p>
-    <button className="ad-btn ad-btn--pink" onClick={onRetry}>Thử lại</button>
+    <button type="button" className="ad-btn ad-btn--pink" onClick={onRetry}>Thử lại</button>
   </div>
 );
 
-// ─────────────────────────────────────────────
-// TRACK ROW
-// ─────────────────────────────────────────────
-function TrackRow({ track, album, index }) {
-  const navigate = useNavigate();
-  const user = useAuthStore(s => s.user);
-  const { currentSong, isPlaying, playSong, setPlaying } = usePlayerStore();
-  const [isFav, setIsFav] = useState(false);
-
-  const isCurrentTrack = currentSong?.id === track.id;
-
-  const handlePlayClick = (e) => {
-    e.stopPropagation();
-    const hasPremiumAccess = user?.isPremium || user?.role === 'ADMIN';
-    if (track.isPremium && !hasPremiumAccess) {
-      navigate('/plans');
-      return;
-    }
-    if (isCurrentTrack) {
-      setPlaying(!isPlaying);
-    } else {
-      playSong({ ...track, albumId: album.id }, album.tracks.map((item) => ({ ...item, albumId: album.id })));
-    }
-  };
-
-  const handleFav = async (e) => {
-    e.stopPropagation();
-    if (!user) {
-      navigate('/login');
-      return;
-    }
-    const next = !isFav;
-    setIsFav(next);
-    try {
-      if (next) await favoriteMedia(track.id);
-      else await unfavoriteMedia(track.id);
-    } catch (error) {
-      setIsFav(!next);
-      alert(error.message || 'Không cập nhật được yêu thích');
-    }
-  };
-
-  const handleAddPlaylist = async (e) => {
-    e.stopPropagation();
-    if (!user) {
-      navigate('/login');
-      return;
-    }
-    try {
-      await addMediaToDefaultPlaylist(track.id);
-      alert(`Đã thêm "${track.title}" vào playlist.`);
-    } catch (error) {
-      alert(error.message || 'Không thêm được vào playlist');
-    }
-  };
-
-  const handleViewArtist = (e) => {
-    e.stopPropagation();
-    const artistId = track.artists?.[0]?.id || track.artist_id || track.artistId;
-    if (artistId) navigate(`/artists/${artistId}`);
-    else navigate(`/search?q=${encodeURIComponent(track.artist || '')}`);
-  };
-
-  const formatDuration = (seconds) => {
-    const m = Math.floor(seconds / 60);
-    const s = seconds % 60;
-    return `${m}:${s < 10 ? '0' : ''}${s}`;
-  };
-
-  return (
-    <tr className={`ad-track-row ${isCurrentTrack ? 'ad-track-row--playing' : ''}`}>
-      <td className="ad-track-num">
-        <span>{track.trackNumber || index + 1}</span>
-      </td>
-      <td className="ad-track-title-cell">
-        <button
-          className="ad-play-mini-btn"
-          onClick={handlePlayClick}
-          title="Phát"
-        >
-          <img
-            src={isCurrentTrack && isPlaying ? '/Pause.svg' : '/Play.svg'}
-            alt="Play"
-          />
-        </button>
-        <div className="ad-track-info">
-          <span className="ad-track-title">{track.title}</span>
-          <span className="ad-track-artist">{track.artist}</span>
-        </div>
-      </td>
-      <td className="ad-track-duration">{formatDuration(track.duration)}</td>
-      <td className="ad-track-access">
-        <span className={`ad-badge ad-badge--${track.isPremium ? 'premium' : 'free'}`}>
-          {track.isPremium ? 'Premium' : 'Free'}
-        </span>
-      </td>
-      <td className="ad-track-actions">
-        <button
-          className="ad-icon-btn"
-          onClick={handleFav}
-          title={isFav ? 'Bỏ yêu thích' : 'Yêu thích'}
-        >
-          <img src={isFav ? '/hearted.svg' : '/heart.svg'} alt="Fav" />
-        </button>
-        <button
-          className="ad-icon-btn"
-          onClick={handleAddPlaylist}
-          title="Thêm vào Playlist"
-        >
-          <img src="/AddtoPlaylist.svg" alt="Playlist" />
-        </button>
-        <button
-          className="ad-icon-btn"
-          onClick={handleViewArtist}
-          title="Xem nghệ sĩ"
-        >
-          <img src="/arrow-right.svg" alt="View" style={{ width: '14px' }} />
-        </button>
-      </td>
-    </tr>
-  );
-}
-
-// ─────────────────────────────────────────────
-// MAIN PAGE
-// ─────────────────────────────────────────────
 export default function AlbumDetail() {
   const { albumId } = useParams();
   const navigate = useNavigate();
+  const { notify } = useToast();
   const user = useAuthStore(s => s.user);
-  const { playSong, currentSong, isPlaying } = usePlayerStore();
+  const { playSong, currentSong, isPlaying, shuffle, toggleShuffle } = usePlayerStore();
   const { album, loading, error, refetch } = useAlbumDetail(albumId);
 
   const handlePlayAll = (e) => {
@@ -288,12 +147,40 @@ export default function AlbumDetail() {
     playSong({ ...track, albumId: album.id }, album.tracks.map((item) => ({ ...item, albumId: album.id })));
   };
 
-  const handleAddToPlaylist = (track) => {
-    alert(`Thêm "${track.title}" vào danh sách phát`);
+  const handleShufflePlay = (e) => {
+    e.stopPropagation();
+    if (!album?.tracks?.length) return;
+    const hasPremiumAccess = user?.isPremium || user?.role === 'ADMIN';
+    const playableTracks = album.tracks.filter((track) => !track.isPremium || hasPremiumAccess);
+    if (!playableTracks.length) {
+      navigate('/plans');
+      return;
+    }
+    if (!shuffle) {
+      toggleShuffle();
+    }
+    const randomTrack = playableTracks[Math.floor(Math.random() * playableTracks.length)];
+    playSong(
+      { ...randomTrack, albumId: album.id },
+      album.tracks.map((item) => ({ ...item, albumId: album.id }))
+    );
   };
 
-  const handleViewArtist = (track) => {
-    navigate(`/artists/${encodeURIComponent(track.artist)}`);
+  const handleAddToPlaylist = async (track) => {
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+    try {
+      await addMediaToDefaultPlaylist(track.id);
+      notify(`Đã thêm "${track.title}" vào playlist.`, 'success');
+    } catch (err) {
+      notify(err.message || 'Không thêm được vào playlist', 'error');
+    }
+  };
+
+  const handleViewDetail = (track) => {
+    navigate(`/media/${track.id}`);
   };
 
   const formatDate = (dateStr) => {
@@ -330,7 +217,7 @@ export default function AlbumDetail() {
     return (
       <div className="ad-detail-page">
         <div className="ad-state ad-state--empty">
-          <span className="ad-state__icon">💿</span>
+          <img src="/album.svg" alt="" className="ad-state__icon-img" />
           <p className="ad-state__text">Album không tìm thấy.</p>
         </div>
       </div>
@@ -339,7 +226,6 @@ export default function AlbumDetail() {
 
   return (
     <div className="ad-detail-page">
-      {/* ── HEADER ── */}
       <div className="ad-header" style={{
         backgroundImage: `url('${album.cover}')`,
         backgroundSize: 'cover',
@@ -366,7 +252,7 @@ export default function AlbumDetail() {
             <p className="ad-header__description">{album.description}</p>
 
             <div className="ad-header__stats">
-              <span className="ad-header__stat-item">{album.trackCount} songs</span>
+              <span className="ad-header__stat-item">{album.trackCount} bài hát</span>
               <span className="ad-header__stat-sep">•</span>
               <span className="ad-header__stat-item">{formatDuration(album.totalDuration)}</span>
               <span className="ad-header__stat-sep">•</span>
@@ -375,22 +261,26 @@ export default function AlbumDetail() {
 
             <div className="ad-header__actions">
               <button
+                type="button"
                 className="ad-btn ad-btn--pink ad-btn--large"
                 onClick={handlePlayAll}
               >
-                ▶ Phát tất cả
+                <img src="/Play.svg" alt="" className="btn-inline-icon" />
+                Phát tất cả
               </button>
               <button
+                type="button"
                 className="ad-btn ad-btn--outline ad-btn--large"
+                onClick={handleShufflePlay}
               >
-                ⚙ Shuffle
+                <img src="/Shuffle.svg" alt="" className="btn-inline-icon" />
+                Trộn bài
               </button>
             </div>
           </div>
         </div>
       </div>
 
-      {/* ── TRACK LIST ── */}
       {album.tracks && album.tracks.length > 0 && (
         <div className="ad-track-list-section">
           <div className="ad-track-list-header">
@@ -402,7 +292,7 @@ export default function AlbumDetail() {
             currentTrackId={currentSong?.id}
             isPlaying={isPlaying}
             onAddPlaylist={handleAddToPlaylist}
-            onViewDetail={handleViewArtist}
+            onViewDetail={handleViewDetail}
             tableClassName="st"
             showArtistColumn={true}
           />

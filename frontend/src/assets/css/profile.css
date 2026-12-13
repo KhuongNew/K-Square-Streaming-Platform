@@ -7,7 +7,7 @@
   padding: 40px;
   border-radius: 16px;
   color: #ffffff;
-  font-family: 'Inter', sans-serif;
+  font-family: var(--font-sans);
   gap: 40px;
   max-width: 1200px;
   margin: 40px auto;
@@ -28,9 +28,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: padding-box, linear-gradient(135deg, #ff007f, #7f00ff) border-box;
+  background: var(--surface-2); border: 2px solid var(--accent);
   border: 4px solid transparent;
-  box-shadow: 0 0 20px rgba(255, 0, 127, 0.4);
+  box-shadow: none;
 }
 
 .avatar-image {
@@ -83,8 +83,8 @@
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 20px;
   padding: 30px 40px;
-  min-width: 500px;
-  backdrop-filter: blur(10px);
+  min-width: 0; width: 100%; background: var(--surface); border: 1px solid var(--border);
+  /* solid card */
 }
 
 .plan-details-wrapper {
@@ -102,20 +102,20 @@
   justify-content: center;
   background: rgba(255, 0, 127, 0.1);
   border: 1px solid rgba(255, 0, 127, 0.2);
-  box-shadow: inset 0 0 15px rgba(255, 0, 127, 0.2);
+  box-shadow: none;
 }
 
 /* Định dạng riêng vòng icon tùy thuộc loại tài khoản */
 .plan-icon-container.admin {
   background: rgba(0, 242, 254, 0.1);
   border: 1px solid rgba(0, 242, 254, 0.2);
-  box-shadow: inset 0 0 15px rgba(0, 242, 254, 0.2);
+  box-shadow: none;
 }
 
 .plan-icon-container.free {
   background: rgba(156, 163, 175, 0.1);
   border: 1px solid rgba(156, 163, 175, 0.2);
-  box-shadow: inset 0 0 15px rgba(156, 163, 175, 0.2);
+  box-shadow: none;
 }
 
 .plan-icon {
@@ -175,7 +175,7 @@
 }
 
 .btn-manage-plan {
-  background: linear-gradient(90deg, #ff007f, #7f00ff);
+  background: var(--accent);
   border: none;
   color: white;
   padding: 10px 24px;
@@ -184,12 +184,12 @@
   font-weight: 600;
   cursor: pointer;
   transition: all 0.3s ease;
-  box-shadow: 0 4px 15px rgba(255, 0, 127, 0.3);
+  box-shadow: none;
 }
 
 .btn-manage-plan:hover {
   transform: translateY(-2px);
-  box-shadow: 0 6px 20px rgba(255, 0, 127, 0.5);
+  box-shadow: none; opacity: 0.92;
 }
 
 .renew-info {
@@ -264,7 +264,7 @@
   color: #ffffff;
   padding: 100px;
   font-size: 18px;
-  font-family: 'Inter', sans-serif;
+  font-family: var(--font-sans);
 }
 
 .avatar-section {

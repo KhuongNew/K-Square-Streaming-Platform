@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { useToast } from '../../components/ToastProvider';
 import AdminDatePicker from '../../components/admin/AdminDatePicker';
 import AdminSearchableSelect from '../../components/admin/AdminSearchableSelect';
 import '../../assets/css/admin.css';
@@ -22,6 +23,7 @@ const ALBUM_TYPES = ['SINGLE', 'EP', 'ALBUM', 'COMPILATION'];
 function AdminAlbumForm() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { notify } = useToast();
   const isEdit = !!id;
 
   const [formData, setFormData] = useState({
@@ -57,7 +59,7 @@ function AdminAlbumForm() {
           primaryArtist: album.primary_artist_id ? String(album.primary_artist_id) : album.artists?.[0]?.id ? String(album.artists[0].id) : '',
         });
       } catch (err) {
-        alert(err.message || 'Load album failed');
+        notify(err.message || 'Load album failed', 'error');
       } finally {
         setLoading(false);
       }
@@ -75,7 +77,7 @@ function AdminAlbumForm() {
 
   const handleSave = async () => {
     if (!formData.title.trim()) {
-      alert('Please enter album title');
+      notify('Please enter album title', 'info');
       return;
     }
     
@@ -97,10 +99,10 @@ function AdminAlbumForm() {
       if (coverFile && albumId) {
         await uploadAlbumCover(albumId, coverFile);
       }
-      alert(`Album ${isEdit ? 'updated' : 'created'} successfully!`);
+      notify(`Album ${isEdit ? 'updated' : 'created'} successfully!`, 'success');
       navigate('/admin/albums');
     } catch (err) {
-      alert(err.message || `Album ${isEdit ? 'update' : 'create'} failed`);
+      notify(err.message || `Album ${isEdit ? 'update' : 'create'} failed`, 'error');
     } finally {
       setSaving(false);
     }

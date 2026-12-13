@@ -3,7 +3,10 @@ import axios from 'axios';
 
 import useAuthStore from '../store/authStore';
 
-const API_BASE_URL = '/';
+const RAW_API_BASE_URL = String(import.meta.env.VITE_API_BASE_URL || '').trim();
+const API_BASE_URL = RAW_API_BASE_URL && RAW_API_BASE_URL !== '/'
+  ? RAW_API_BASE_URL.replace(/\/+$/, '')
+  : '/';
 
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
@@ -21,7 +24,11 @@ export function resolveApiUrl(path) {
     return path;
   }
 
-  return path.startsWith('/') ? path : `/${path}`;
+  const normalized = path.startsWith('/') ? path : `/${path}`;
+  if (API_BASE_URL !== '/' && normalized.startsWith('/api/')) {
+    return `${API_BASE_URL}${normalized}`;
+  }
+  return normalized;
 }
 
 export function cacheBustedApiUrl(path, version) {

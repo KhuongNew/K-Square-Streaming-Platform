@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useToast } from '../../components/ToastProvider';
 import '../../assets/css/admin.css';
 import { deleteAdminArtist, listAdminArtists, unwrapItems, updateAdminArtist } from '../../services/adminApi';
 import { resolveApiUrl } from '../../services/apiClient';
@@ -10,6 +11,7 @@ import { resolveApiUrl } from '../../services/apiClient';
  */
 function AdminArtistList() {
   const navigate = useNavigate();
+  const { notify } = useToast();
   const [artists, setArtists] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -72,7 +74,7 @@ function AdminArtistList() {
         await deleteAdminArtist(id);
         setArtists(artists.filter(a => a.id !== id));
       } catch (err) {
-        alert(err.message || 'Delete artist failed');
+        notify(err.message || 'Delete artist failed', 'error');
       }
     }
   };
@@ -82,7 +84,7 @@ function AdminArtistList() {
       await updateAdminArtist(id, { status: newStatus });
       setArtists(artists.map(a => a.id === id ? { ...a, status: newStatus } : a));
     } catch (err) {
-      alert(err.message || 'Update artist status failed');
+      notify(err.message || 'Update artist status failed', 'error');
     }
   };
 
@@ -222,7 +224,7 @@ function AdminArtistList() {
                           onClick={() => handleStatusChange(artist.id, 'ACTIVE')}
                           style={{ padding: '4px 12px', fontSize: '12px' }}
                         >
-                          ✓
+                          Active
                         </button>
                         <button
                           type="button"
@@ -230,7 +232,7 @@ function AdminArtistList() {
                           onClick={() => handleStatusChange(artist.id, 'INACTIVE')}
                           style={{ padding: '4px 12px', fontSize: '12px' }}
                         >
-                          ✕
+                          Inactive
                         </button>
                       </div>
                     </td>
@@ -304,7 +306,7 @@ function AdminArtistList() {
         </>
       ) : (
         <div className="admin-empty-state">
-          <div className="admin-empty-icon">🎤</div>
+          <div className="admin-empty-icon"><img src="/admin/admin-artist.svg" alt="" width="36" height="36" /></div>
           <h3 className="admin-empty-title">No Artists Found</h3>
           <p className="admin-empty-description">
             {searchTerm ? 'No artists match your search.' : 'Start by creating your first artist.'}

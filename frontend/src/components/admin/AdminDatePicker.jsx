@@ -25,7 +25,7 @@ export default function AdminDatePicker({ label, name, value, onChange }) {
           onChange={onChange}
         />
         <button type="button" className="admin-date-button" onClick={openPicker} aria-label={`Open ${label} calendar`}>
-          📅
+          <img src="/admin/admin-clock.svg" alt="" width="16" height="16" />
         </button>
       </div>
     </div>
