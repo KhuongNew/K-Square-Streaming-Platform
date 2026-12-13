@@ -170,7 +170,7 @@ async function albumTracks(id, publicOnly = true) {
 async function createArtist(values) {
   const [result] = await pool.execute(
     `INSERT INTO artists (name,slug,biography,image_url,cover_url,status) VALUES (?,?,?,?,?,?)`,
-    [values.name, values.slug, values.bio, values.avatarUrl, values.coverUrl, values.status]
+    [values.name, values.slug, values.bio ?? null, values.avatarUrl ?? null, values.coverUrl ?? null, values.status]
   );
   return findArtist(result.insertId, false);
 }
@@ -224,7 +224,7 @@ async function createAlbum(values) {
     const [result] = await connection.execute(
       `INSERT INTO albums (title,slug,description,cover_url,release_date,album_type,status,primary_artist_id)
        VALUES (?,?,?,?,?,?,?,?)`,
-      [values.title,values.slug,values.description,values.coverUrl,values.releaseDate,values.albumType,values.status,values.artistIds[0]||null]
+      [values.title,values.slug,values.description ?? null,values.coverUrl ?? null,values.releaseDate ?? null,values.albumType,values.status,values.artistIds[0]||null]
     );
     for (let i=0;i<values.artistIds.length;i+=1) await connection.execute(
       `INSERT INTO album_artists (album_id,artist_id,role,position) VALUES (?,?,'PRIMARY',?)`,

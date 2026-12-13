@@ -51,12 +51,14 @@ services:
       SMTP_PASS: ${SMTP_PASS:-}
       SMTP_FROM_NAME: ${SMTP_FROM_NAME:-K-Square}
       SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-}
+      PUBLIC_FRONTEND_URL: ${PUBLIC_FRONTEND_URL:-http://localhost:5173}
       PASSWORD_RESET_PEPPER: ${PASSWORD_RESET_PEPPER:-}
       PASSWORD_RESET_OTP_TTL_SECONDS: ${PASSWORD_RESET_OTP_TTL_SECONDS:-600}
       PASSWORD_RESET_TOKEN_TTL_SECONDS: ${PASSWORD_RESET_TOKEN_TTL_SECONDS:-600}
       PASSWORD_RESET_RESEND_COOLDOWN_SECONDS: ${PASSWORD_RESET_RESEND_COOLDOWN_SECONDS:-60}
       PASSWORD_RESET_MAX_ATTEMPTS: ${PASSWORD_RESET_MAX_ATTEMPTS:-5}
       EMAIL_VERIFICATION_PEPPER: ${EMAIL_VERIFICATION_PEPPER:-dev_email_verification_pepper}
+      EMAIL_VERIFICATION_TOKEN_TTL_SECONDS: ${EMAIL_VERIFICATION_TOKEN_TTL_SECONDS:-600}
       EMAIL_VERIFICATION_OTP_TTL_SECONDS: ${EMAIL_VERIFICATION_OTP_TTL_SECONDS:-600}
       EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS: ${EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS:-60}
       EMAIL_VERIFICATION_MAX_ATTEMPTS: ${EMAIL_VERIFICATION_MAX_ATTEMPTS:-5}
@@ -118,7 +120,7 @@ services:
       ENTITLEMENT_CHECK_TIMEOUT_MS: 3000
       AI_MEDIA_SERVICE_URL: ${AI_MEDIA_SERVICE_URL:-http://ai-media-service:8000}
       AI_MEDIA_TIMEOUT_MS: 10000
-      AI_MEDIA_INTEGRATION_ENABLED: ${AI_MEDIA_INTEGRATION_ENABLED:-false}
+      AI_MEDIA_INTEGRATION_ENABLED: ${AI_MEDIA_INTEGRATION_ENABLED:-true}
       AI_MEDIA_INTERNAL_SECRET: ${AI_MEDIA_INTERNAL_SECRET:-ksquare_ai_internal_dev}
       SEARCH_SERVICE_URL: http://search-service:4004
       SEARCH_SYNC_ENABLED: "true"
@@ -152,7 +154,7 @@ services:
       - media_core_uploads:/app/storage/uploads
 
   minio:
-    image: minio/minio:latest
+    image: pgsty/minio:latest
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
@@ -171,7 +173,7 @@ services:
       - minio_data:/data
 
   minio-init:
-    image: minio/mc:latest
+    image: pgsty/mc:latest
     restart: "no"
     depends_on:
       minio:
@@ -393,8 +395,6 @@ services:
   ai-media-service:
     build:
       context: ./ai-media-service
-    profiles:
-      - ai
     restart: unless-stopped
     environment:
       REDIS_URL: redis://redis:6379/0
@@ -408,6 +408,7 @@ services:
       AI_MEDIA_MODELS_DIR: /app/cache/models
       AI_MEDIA_DATABASE_PATH: /app/cache/local_transcripts.db
       LYRICS_DB_PATH: /app/cache/local_transcripts.db
+      AI_ASYNC_BACKEND: ${AI_ASYNC_BACKEND:-inprocess}
       ENABLE_REAL_WHISPER: "false"
       AI_DEVICE: cpu
       WHISPER_MODEL: medium
@@ -416,7 +417,13 @@ services:
       ENABLE_DEMUCS: "false"
       DEMUCS_MODEL: htdemucs
       DEMUCS_DEVICE: cpu
-      ENABLE_LYRICS_ASYNC: "true"
+      REMOTE_AI_ENABLED: ${REMOTE_AI_ENABLED:-true}
+      REMOTE_AI_SESSION_URL: ${REMOTE_AI_SESSION_URL:-}
+      REMOTE_AI_SESSION_KEY: ${REMOTE_AI_SESSION_KEY:-}
+      REMOTE_AI_WHISPER_MODEL: ${REMOTE_AI_WHISPER_MODEL:-medium}
+      REMOTE_AI_ENABLE_DEMUCS: ${REMOTE_AI_ENABLE_DEMUCS:-false}
+      REMOTE_AI_ALLOW_LOOPBACK: ${REMOTE_AI_ALLOW_LOOPBACK:-false}
+      ENABLE_LYRICS_ASYNC: ${ENABLE_LYRICS_ASYNC:-true}
       AI_WORKER_CONCURRENCY: 1
       AI_JOB_SOFT_TIME_LIMIT: 3300
       AI_JOB_HARD_TIME_LIMIT: 3600
@@ -428,9 +435,6 @@ services:
       AI_MEDIA_INTERNAL_SECRET: ${AI_MEDIA_INTERNAL_SECRET:-ksquare_ai_internal_dev}
     ports:
       - "8000:8000"
-    depends_on:
-      redis:
-        condition: service_healthy
     healthcheck:
       test:
         - CMD

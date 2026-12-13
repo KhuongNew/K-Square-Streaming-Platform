@@ -250,3 +250,18 @@ test('password recovery routes use the public auth proxy and strict limiter', ()
     assert.equal(isStrictAuthRoute({ originalUrl: path }), true);
   }
 });
+
+test('AI remote-session management routes require ADMIN protection', () => {
+  for (const [method, path] of [
+    ['get', '/api/media/admin/ai/remote-session'],
+    ['put', '/api/media/admin/ai/remote-session'],
+    ['post', '/api/media/admin/ai/remote-session/test'],
+    ['delete', '/api/media/admin/ai/remote-session']
+  ]) {
+    const layer = router.stack.find(
+      (candidate) => candidate.route?.path === path && candidate.route.methods[method]
+    );
+    assert.ok(layer, `${method.toUpperCase()} ${path} should be registered`);
+    assert.equal(layer.route.stack.length, 2);
+  }
+});

@@ -52,6 +52,13 @@ function createServiceProxy({ target, serviceName, pathRewrite }) {
     timeout: proxyTimeoutMs,
     pathRewrite,
     on: {
+      proxyRes(proxyRes) {
+        delete proxyRes.headers['access-control-allow-origin'];
+        delete proxyRes.headers['access-control-allow-credentials'];
+        delete proxyRes.headers['access-control-allow-methods'];
+        delete proxyRes.headers['access-control-allow-headers'];
+        delete proxyRes.headers['access-control-expose-headers'];
+      },
       proxyReq(proxyReq, req) {
         const trustedHeaders = req.headers['x-gateway-auth'] === 'true'
           ? {
@@ -195,6 +202,10 @@ router.post('/api/media/admin/albums/:albumId/tracks', ...requireAdmin);
 router.delete('/api/media/admin/albums/:albumId/tracks/:mediaId', ...requireAdmin);
 router.patch('/api/media/admin/albums/:albumId/tracks/reorder', ...requireAdmin);
 router.post('/api/media/admin/catalog/reindex', ...requireAdmin);
+router.get('/api/media/admin/ai/remote-session', ...requireAdmin);
+router.put('/api/media/admin/ai/remote-session', ...requireAdmin);
+router.post('/api/media/admin/ai/remote-session/test', ...requireAdmin);
+router.delete('/api/media/admin/ai/remote-session', ...requireAdmin);
 router.get('/api/media/admin/:mediaId/lyrics/versions', ...requireAdmin);
 router.post('/api/media/admin/:mediaId/lyrics/versions', ...requireAdmin);
 router.get('/api/media/admin/:mediaId/lyrics/versions/:versionId', ...requireAdmin);
