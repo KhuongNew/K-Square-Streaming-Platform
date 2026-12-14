@@ -7,3 +7,9 @@ websockets
 celery
 redis
 tqdm==4.67.3
+numpy==1.26.4
+scipy==1.14.1
+scikit-learn==1.5.2
+joblib==1.4.2
+librosa==0.10.2.post1
+soundfile==0.12.1

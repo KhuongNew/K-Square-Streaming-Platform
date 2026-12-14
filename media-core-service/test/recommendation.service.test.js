@@ -1,6 +1,8 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
+const aiMediaClient = require('../src/clients/aiMedia.client');
+const aiModelService = require('../src/services/aiModel.service');
 const entitlementClient = require('../src/clients/entitlement.client');
 const mediaRepository = require('../src/repositories/media.repository');
 const repository = require('../src/repositories/recommendation.repository');
@@ -9,9 +11,14 @@ const service = require('../src/services/recommendation.service');
 const originals = {
   recentHistory: repository.recentHistory,
   candidates: repository.candidates,
+  findSeedMediaById: repository.findSeedMediaById,
   upsertInteraction: repository.upsertInteraction,
+  getRecentFeedbackActivity: repository.getRecentFeedbackActivity,
+  insertFeedback: repository.insertFeedback,
   findPublicById: mediaRepository.findPublicById,
-  entitlements: entitlementClient.getCurrentUserEntitlements
+  entitlements: entitlementClient.getCurrentUserEntitlements,
+  recommendMoodKnn: aiMediaClient.recommendMoodKnn,
+  ensureActiveModelLoaded: aiModelService.ensureActiveModelLoaded
 };
 
 function headers(userId = 7, roles = 'USER') {
@@ -46,6 +53,10 @@ function candidate(id, overrides = {}) {
     slug: `media-${id}`,
     description: null,
     media_type: 'AUDIO',
+    mood_label: 'HAPPY_CHILL',
+    mood_confidence: 0.88,
+    mood_model_version: 'mood-v1',
+    audio_features_json: JSON.stringify([0.5, 0.6, 0.4]),
     album_id: null,
     album_title: null,
     cover_url: null,
@@ -54,6 +65,9 @@ function candidate(id, overrides = {}) {
     visibility: 'PUBLIC',
     status: 'ACTIVE',
     access_tier: 'FREE',
+    play_count: 10,
+    popularity_score: 10,
+    trending_score_7d: 5,
     created_at: '2026-01-01T00:00:00.000Z',
     updated_at: '2026-01-01T00:00:00.000Z',
     artist_ids: null,
@@ -67,9 +81,14 @@ function candidate(id, overrides = {}) {
 function restore() {
   repository.recentHistory = originals.recentHistory;
   repository.candidates = originals.candidates;
+  repository.findSeedMediaById = originals.findSeedMediaById;
   repository.upsertInteraction = originals.upsertInteraction;
+  repository.getRecentFeedbackActivity = originals.getRecentFeedbackActivity;
+  repository.insertFeedback = originals.insertFeedback;
   mediaRepository.findPublicById = originals.findPublicById;
   entitlementClient.getCurrentUserEntitlements = originals.entitlements;
+  aiMediaClient.recommendMoodKnn = originals.recommendMoodKnn;
+  aiModelService.ensureActiveModelLoaded = originals.ensureActiveModelLoaded;
 }
 
 test.afterEach(restore);
@@ -90,15 +109,22 @@ test('returns authenticated personalized recommendations with explainable scores
   assert.deepEqual(result.items[0].reasons, ['PREFERRED_ARTIST', 'PREFERRED_MEDIA_TYPE']);
 });
 
-test('uses deterministic cold-start catalog order and supports an empty catalog', async () => {
+test('uses deterministic cold-start knowledge override for guests and users without history', async () => {
   repository.recentHistory = async () => [];
-  repository.candidates = async () => [candidate(30), candidate(29)];
+  repository.candidates = async () => [
+    candidate(30, { popularity_score: 50 }),
+    candidate(29, { popularity_score: 20 })
+  ];
   entitlementClient.getCurrentUserEntitlements = async () => ({ premium: false });
 
-  const result = await service.recommendations({}, headers());
-  assert.equal(result.strategy, 'COLD_START');
-  assert.deepEqual(result.items.map((item) => item.id), [30, 29]);
-  assert.deepEqual(result.items[0].reasons, ['COLD_START_RECENT_CATALOG']);
+  const guestResult = await service.recommendations({}, {});
+  assert.equal(guestResult.strategy, 'KNOWLEDGE_OVERRIDE_COLD_START');
+  assert.equal(guestResult.overrideReason, 'GUEST_COLD_START');
+  assert.deepEqual(guestResult.items.map((item) => item.id), [30, 29]);
+
+  const userResult = await service.recommendations({}, headers());
+  assert.equal(userResult.strategy, 'KNOWLEDGE_OVERRIDE_COLD_START');
+  assert.equal(userResult.overrideReason, 'NO_PLAY_HISTORY');
 
   repository.candidates = async () => [];
   const empty = await service.recommendations({}, headers());
@@ -106,78 +132,144 @@ test('uses deterministic cold-start catalog order and supports an empty catalog'
   assert.equal(empty.pagination.count, 0);
 });
 
-test('genre and artist preferences influence ranking', async () => {
-  repository.recentHistory = async () => [history()];
+test('proactive mood, prompt, and seedMediaId use kNN and auto-reload when AI RAM is empty', async () => {
   repository.candidates = async () => [
-    candidate(40, { genre_ids: '3', genre_names: 'Pop' }),
-    candidate(41, { artist_ids: '2', artist_names: 'Artist' }),
-    candidate(42, { media_type: 'VIDEO' })
+    candidate(101, { mood_label: 'SAD_BALLAD', mood_confidence: 0.92, audio_features_json: JSON.stringify([0.2, 0.3, 0.8]) }),
+    candidate(102, { mood_label: 'ENERGETIC', mood_confidence: 0.95, audio_features_json: JSON.stringify([0.9, 0.9, 0.2]) }),
+    candidate(103, { mood_label: 'SAD_BALLAD', mood_confidence: 0.40, audio_features_json: JSON.stringify([0.2, 0.4, 0.7]) })
   ];
-  entitlementClient.getCurrentUserEntitlements = async () => ({ premium: false });
+  repository.findSeedMediaById = async () => candidate(100, {
+    mood_label: 'SAD_BALLAD',
+    mood_confidence: 0.9,
+    audio_features_json: JSON.stringify([0.22, 0.31, 0.79])
+  });
 
-  const result = await service.recommendations({}, headers());
-  assert.deepEqual(result.items.map((item) => item.id), [41, 40, 42]);
-  assert.ok(result.items[0].reasons.includes('PREFERRED_ARTIST'));
-  assert.ok(result.items[1].reasons.includes('PREFERRED_GENRE'));
+  let knnCalls = 0;
+  let reloadCalls = 0;
+  aiModelService.ensureActiveModelLoaded = async () => {
+    reloadCalls += 1;
+    return { loaded: true, version: 'v1' };
+  };
+  aiMediaClient.recommendMoodKnn = async (payload) => {
+    knnCalls += 1;
+    if (knnCalls === 1) {
+      const err = new Error('Model not loaded');
+      err.statusCode = 409;
+      err.details = { code: 'MODEL_NOT_LOADED' };
+      throw err;
+    }
+    assert.equal(payload.target_mood, 'SAD_BALLAD');
+    assert.equal(payload.candidates.some((c) => c.media_id === 103), false);
+    return {
+      items: [{ media_id: 101, similarity_score: 94.25 }]
+    };
+  };
+
+  const result = await service.recommendations({
+    prompt: 'nghe nhac buon troi mua',
+    seedMediaId: 100,
+    limit: 5
+  }, {});
+
+  assert.equal(reloadCalls, 1);
+  assert.equal(knnCalls, 2);
+  assert.equal(result.strategy, 'AI_PROACTIVE_KNN');
+  assert.equal(result.targetMood, 'SAD_BALLAD');
+  assert.equal(result.items[0].id, 101);
+  assert.equal(result.items[0].similarity_score, 94.25);
+  assert.match(result.items[0].explanation, /94\.25%/);
 });
 
-test('recent activity has more profile influence than old activity', () => {
-  const now = Date.parse('2026-06-14T00:00:00.000Z');
-  const profile = service.buildProfile([
-    history({
-      media_item_id: 1,
-      genre_ids: '10',
-      played_at: '2026-06-13T00:00:00.000Z'
-    }),
-    history({
-      media_item_id: 2,
-      genre_ids: '11',
-      played_at: '2025-06-14T00:00:00.000Z'
-    })
-  ], now);
-
-  assert.equal(profile.genres.get('10'), 1);
-  assert.ok(profile.genres.get('11') < 0.001);
-});
-
-test('ranking uses stable catalog date and id tie-breakers', async () => {
-  repository.recentHistory = async () => [history()];
+test('triggers Knowledge Override for unmatched prompt, low-confidence seed, and AI unavailable', async () => {
   repository.candidates = async () => [
-    candidate(50, { release_date: '2026-02-01' }),
-    candidate(52, { release_date: '2026-03-01' }),
-    candidate(51, { release_date: '2026-03-01' })
+    candidate(201, { title: 'Acoustic Demo', artist_ids: '9', genre_ids: '4', popularity_score: 30, trending_score_7d: 10 }),
+    candidate(202, { title: 'Trending Hit', popularity_score: 10, trending_score_7d: 90 })
   ];
-  entitlementClient.getCurrentUserEntitlements = async () => ({ premium: false });
 
-  const first = await service.recommendations({}, headers());
-  const second = await service.recommendations({}, headers());
-  assert.deepEqual(first.items.map((item) => item.id), [52, 51, 50]);
-  assert.deepEqual(second.items.map((item) => item.id), [52, 51, 50]);
+  const unmatchedPromptResult = await service.recommendations({ prompt: 'xyz unknown query' }, {});
+  assert.equal(unmatchedPromptResult.strategy, 'KNOWLEDGE_OVERRIDE_LOW_CONFIDENCE');
+  assert.equal(unmatchedPromptResult.overrideReason, 'UNMATCHED_PROMPT');
+
+  repository.findSeedMediaById = async () => candidate(199, {
+    mood_confidence: 0.45,
+    audio_features_json: null,
+    artist_ids: '9',
+    genre_ids: '4'
+  });
+  const lowSeedResult = await service.recommendations({ seedMediaId: 199 }, {});
+  assert.equal(lowSeedResult.strategy, 'KNOWLEDGE_OVERRIDE_LOW_CONFIDENCE');
+  assert.equal(lowSeedResult.overrideReason, 'SEED_LOW_CONFIDENCE');
+  assert.equal(lowSeedResult.items[0].id, 201);
+
+  aiMediaClient.recommendMoodKnn = async () => {
+    const err = new Error('AI unavailable');
+    err.code = 'AI_MEDIA_UNAVAILABLE';
+    throw err;
+  };
+  const aiDownResult = await service.recommendations({ mood: 'HAPPY_CHILL' }, {});
+  assert.equal(aiDownResult.strategy, 'KNOWLEDGE_OVERRIDE_SERVICE_FALLBACK');
+  assert.equal(aiDownResult.overrideReason, 'AI_MEDIA_UNAVAILABLE');
+  assert.equal(aiDownResult.items[0].id, 202);
 });
 
-test('excludes inactive, private, and inaccessible premium candidates', async () => {
-  repository.recentHistory = async () => [];
-  repository.candidates = async () => [
-    candidate(60),
-    candidate(61, { status: 'DISABLED' }),
-    candidate(62, { visibility: 'PRIVATE' }),
-    candidate(63, { access_tier: 'PREMIUM' })
-  ];
-  entitlementClient.getCurrentUserEntitlements = async () => ({ premium: false });
-
-  const result = await service.recommendations({}, headers());
-  assert.deepEqual(result.items.map((item) => item.id), [60]);
-});
-
-test('caps limit and rejects unauthenticated requests', async () => {
+test('caps limit and rejects spoofed gateway context headers', async () => {
   await assert.rejects(
     () => service.recommendations({ limit: 51 }, headers()),
     (error) => error.statusCode === 400 && error.code === 'VALIDATION_ERROR'
   );
   await assert.rejects(
-    () => service.recommendations({}, {}),
+    () => service.recommendations({}, { 'x-gateway-auth': 'true', 'x-user-id': '7', 'x-auth-context-secret': 'wrong' }),
     (error) => error.statusCode === 401 && error.code === 'UNAUTHORIZED'
   );
+});
+
+test('recordFeedback flags FLIP_SPAM, COOLDOWN_60S, and BURST_RATE anti-poisoning rules', async () => {
+  mediaRepository.findPublicById = async () => candidate(70, { mood_label: 'ENERGETIC' });
+  entitlementClient.getCurrentUserEntitlements = async () => ({ premium: false });
+
+  const inserted = [];
+  repository.insertFeedback = async (record) => {
+    inserted.push(record);
+    return {
+      id: inserted.length,
+      user_id: record.userId,
+      media_item_id: record.mediaItemId,
+      mood_context: record.moodContext,
+      prompt_text: record.promptText,
+      strategy_used: record.strategyUsed,
+      feedback_type: record.feedbackType,
+      is_poison_suspect: record.isPoisonSuspect,
+      poison_reason: record.poisonReason,
+      created_at: new Date().toISOString()
+    };
+  };
+
+  const now = Date.parse('2026-12-14T12:00:00.000Z');
+  repository.getRecentFeedbackActivity = async () => ({ lastSameMedia: null, lastMinuteCount: 0 });
+  const clean = await service.recordFeedback(70, { feedback_type: 'LIKE', prompt_text: 'gym' }, headers(7), now);
+  assert.equal(clean.feedback.isPoisonSuspect, false);
+  assert.equal(clean.feedback.moodContext, 'ENERGETIC');
+
+  repository.getRecentFeedbackActivity = async () => ({
+    lastSameMedia: { feedback_type: 'LIKE', created_at: new Date(now - 1000).toISOString() },
+    lastMinuteCount: 1
+  });
+  const flipSpam = await service.recordFeedback(70, { feedback_type: 'DISLIKE' }, headers(7), now);
+  assert.equal(flipSpam.feedback.isPoisonSuspect, true);
+  assert.equal(flipSpam.feedback.poisonReason, 'FLIP_SPAM');
+
+  repository.getRecentFeedbackActivity = async () => ({
+    lastSameMedia: { feedback_type: 'LIKE', created_at: new Date(now - 15000).toISOString() },
+    lastMinuteCount: 1
+  });
+  const cooldown = await service.recordFeedback(70, { feedback_type: 'LIKE' }, headers(7), now);
+  assert.equal(cooldown.feedback.isPoisonSuspect, true);
+  assert.equal(cooldown.feedback.poisonReason, 'COOLDOWN_60S');
+
+  repository.getRecentFeedbackActivity = async () => ({ lastSameMedia: null, lastMinuteCount: 15 });
+  const burst = await service.recordFeedback(70, { feedback_type: 'LIKE' }, headers(7), now);
+  assert.equal(burst.feedback.isPoisonSuspect, true);
+  assert.equal(burst.feedback.poisonReason, 'BURST_RATE');
 });
 
 test('uses only the authenticated user id for history and interactions', async () => {

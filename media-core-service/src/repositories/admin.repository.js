@@ -1,7 +1,8 @@
 const pool = require('../config/db');
 
 const mediaColumns = `
-  m.id, m.title, m.slug, m.description, m.media_type, m.album_id,
+  m.id, m.title, m.slug, m.description, m.media_type, m.mood_label,
+  m.mood_confidence, m.mood_model_version, m.mood_analyzed_at, m.album_id,
   m.cover_url, m.duration_seconds, m.release_date, m.visibility, m.status,
   m.access_tier, m.created_by_user_id, m.play_count, m.created_at, m.updated_at
 `;
@@ -30,6 +31,7 @@ async function listMedia(filters) {
     status: 'm.status',
     visibility: 'm.visibility',
     mediaType: 'm.media_type',
+    moodLabel: 'm.mood_label',
     accessTier: 'm.access_tier'
   })) {
     if (filters[field]) {

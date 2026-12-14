@@ -161,3 +161,58 @@ test('createLyricsJob forwards artist and remote-session calls include internal 
   assert.equal(seen[3].url, 'http://ai-media.test/api/ai-media/remote-session/test');
   assert.equal(seen[4].method, 'DELETE');
 });
+
+test('smart mood internal AI endpoints forward secret, JSON payloads, and multipart .sav upload', async (t) => {
+  const originalFetch = global.fetch;
+  const originalEnabled = process.env.AI_MEDIA_INTEGRATION_ENABLED;
+  const originalUrl = process.env.AI_MEDIA_SERVICE_URL;
+  const originalSecret = process.env.AI_MEDIA_INTERNAL_SECRET;
+
+  process.env.AI_MEDIA_INTEGRATION_ENABLED = 'true';
+  process.env.AI_MEDIA_SERVICE_URL = 'http://ai-media.test';
+  process.env.AI_MEDIA_INTERNAL_SECRET = 'mood-secret';
+
+  const calls = [];
+  global.fetch = async (url, options = {}) => {
+    calls.push({ url, method: options.method || 'GET', headers: options.headers || {}, body: options.body });
+    return new Response(JSON.stringify({ ok: true, loaded: true, items: [] }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' }
+    });
+  };
+
+  t.after(() => {
+    global.fetch = originalFetch;
+    if (originalEnabled === undefined) delete process.env.AI_MEDIA_INTEGRATION_ENABLED;
+    else process.env.AI_MEDIA_INTEGRATION_ENABLED = originalEnabled;
+    if (originalUrl === undefined) delete process.env.AI_MEDIA_SERVICE_URL;
+    else process.env.AI_MEDIA_SERVICE_URL = originalUrl;
+    if (originalSecret === undefined) delete process.env.AI_MEDIA_INTERNAL_SECRET;
+    else process.env.AI_MEDIA_INTERNAL_SECRET = originalSecret;
+  });
+
+  await aiMediaClient.loadMoodModel({
+    modelBuffer: Buffer.from('sav-binary'),
+    fileName: 'mood-v1.sav',
+    version: 'v1.0',
+    expectedSha256: 'abc123',
+    featureSchemaJson: ['tempo', 'rms']
+  });
+  await aiMediaClient.getActiveMoodModel();
+  await aiMediaClient.predictMoodFromFile({ mediaFileId: 55 });
+  await aiMediaClient.recommendMoodKnn({ target_mood: 'SAD_BALLAD', candidates: [] });
+  await aiMediaClient.cleanupMoodMaintenance();
+
+  assert.equal(calls[0].url, 'http://ai-media.test/internal/ai/models/load');
+  assert.equal(calls[0].headers['x-ai-media-secret'], 'mood-secret');
+  assert.ok(calls[0].body instanceof FormData);
+  assert.equal(calls[0].body.get('version'), 'v1.0');
+  assert.equal(calls[0].body.get('expected_sha256'), 'abc123');
+  assert.equal(calls[1].url, 'http://ai-media.test/internal/ai/models/active');
+  assert.equal(calls[2].url, 'http://ai-media.test/internal/ai/mood/predict-from-file');
+  assert.equal(JSON.parse(calls[2].body).media_file_id, 55);
+  assert.equal(calls[3].url, 'http://ai-media.test/internal/ai/mood/recommend-knn');
+  assert.equal(calls[4].url, 'http://ai-media.test/internal/ai/maintenance/cleanup');
+  assert.equal(aiMediaClient.isModelNotLoadedError({ statusCode: 409 }), true);
+  assert.equal(aiMediaClient.isModelNotLoadedError({ statusCode: 502, details: { code: 'MODEL_NOT_LOADED' } }), true);
+});

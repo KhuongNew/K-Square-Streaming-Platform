@@ -1,0 +1,255 @@
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+
+const aiMediaClient = require('../src/clients/aiMedia.client');
+const aiModelRepository = require('../src/repositories/aiModel.repository');
+const mediaRepository = require('../src/repositories/media.repository');
+const mediaFileRepository = require('../src/repositories/mediaFile.repository');
+const aiModelService = require('../src/services/aiModel.service');
+const mediaFileService = require('../src/services/mediaFile.service');
+const searchSyncService = require('../src/services/searchSync.service');
+const storageFactory = require('../src/storage/storageProvider.factory');
+
+const originals = {
+  createModel: aiModelRepository.createModel,
+  findById: aiModelRepository.findById,
+  findActiveModel: aiModelRepository.findActiveModel,
+  activateModelTransaction: aiModelRepository.activateModelTransaction,
+  getSegmentStats: aiModelRepository.getSegmentStats,
+  listCleanFeedbackForExport: aiModelRepository.listCleanFeedbackForExport,
+  optimizeSmartTables: aiModelRepository.optimizeSmartTables,
+  loadMoodModel: aiMediaClient.loadMoodModel,
+  predictMoodFromFile: aiMediaClient.predictMoodFromFile,
+  cleanupMoodMaintenance: aiMediaClient.cleanupMoodMaintenance,
+  mediaFindById: mediaRepository.findById,
+  mediaUpdateMoodAnalysis: mediaRepository.updateMoodAnalysis,
+  hasDefaultFileType: mediaFileRepository.hasDefaultFileType,
+  fileCreate: mediaFileRepository.create,
+  getStorageProvider: storageFactory.getStorageProvider,
+  syncMedia: searchSyncService.syncMedia
+};
+
+test.afterEach(() => {
+  aiModelRepository.createModel = originals.createModel;
+  aiModelRepository.findById = originals.findById;
+  aiModelRepository.findActiveModel = originals.findActiveModel;
+  aiModelRepository.activateModelTransaction = originals.activateModelTransaction;
+  aiModelRepository.getSegmentStats = originals.getSegmentStats;
+  aiModelRepository.listCleanFeedbackForExport = originals.listCleanFeedbackForExport;
+  aiModelRepository.optimizeSmartTables = originals.optimizeSmartTables;
+  aiMediaClient.loadMoodModel = originals.loadMoodModel;
+  aiMediaClient.predictMoodFromFile = originals.predictMoodFromFile;
+  aiMediaClient.cleanupMoodMaintenance = originals.cleanupMoodMaintenance;
+  mediaRepository.findById = originals.mediaFindById;
+  mediaRepository.updateMoodAnalysis = originals.mediaUpdateMoodAnalysis;
+  mediaFileRepository.hasDefaultFileType = originals.hasDefaultFileType;
+  mediaFileRepository.create = originals.fileCreate;
+  storageFactory.getStorageProvider = originals.getStorageProvider;
+  searchSyncService.syncMedia = originals.syncMedia;
+});
+
+test('uploadModel hashes .sav to SHA-256, stores LONGBLOB inactive, and cleans temp upload', async () => {
+  const tempPath = path.join(os.tmpdir(), `ksquare-test-${Date.now()}.sav`);
+  const payloadBytes = Buffer.from('mock-sklearn-pipeline-bytes');
+  await fs.promises.writeFile(tempPath, payloadBytes);
+  const expectedHash = crypto.createHash('sha256').update(payloadBytes).digest('hex');
+
+  let savedRecord;
+  aiModelRepository.createModel = async (record) => {
+    savedRecord = record;
+    return {
+      id: 1,
+      version: record.version,
+      file_name: record.fileName,
+      algorithm_name: record.algorithmName,
+      sklearn_version: record.sklearnVersion,
+      accuracy: record.accuracy,
+      f1_macro: record.f1Macro,
+      feature_schema_json: JSON.stringify(record.featureSchema),
+      confusion_matrix_json: null,
+      model_sha256: record.modelSha256,
+      file_size_bytes: record.fileSizeBytes,
+      is_active: 0,
+      notes: record.notes,
+      created_by: record.createdBy,
+      created_at: new Date().toISOString(),
+      activated_at: null
+    };
+  };
+
+  const result = await aiModelService.uploadModel(
+    {
+      version: 'mood-svm-v1',
+      algorithm_name: 'SVM_RBF',
+      accuracy: '0.885',
+      f1_macro: '0.871',
+      feature_schema_json: '["tempo","rms"]'
+    },
+    {
+      originalname: 'mood-svm-v1.sav',
+      size: payloadBytes.length,
+      path: tempPath
+    },
+    { 'x-user-id': '42' }
+  );
+
+  assert.equal(savedRecord.modelSha256, expectedHash);
+  assert.equal(savedRecord.createdBy, 42);
+  assert.equal(result.model.is_active, false);
+  assert.equal(result.model.model_sha256, expectedHash);
+  assert.equal(fs.existsSync(tempPath), false);
+});
+
+test('activateModel pushes LONGBLOB to AI RAM before flipping is_active in DB', async () => {
+  const blob = Buffer.from('sav-v2');
+  const sha = crypto.createHash('sha256').update(blob).digest('hex');
+  let txActivated = false;
+
+  aiModelRepository.findById = async () => ({
+    id: 2,
+    version: 'mood-v2',
+    file_name: 'mood-v2.sav',
+    algorithm_name: 'SVM_RBF',
+    sklearn_version: '1.5.2',
+    accuracy: 0.9,
+    feature_schema_json: '["tempo"]',
+    model_sha256: sha,
+    file_size_bytes: blob.length,
+    model_blob: blob,
+    is_active: 0
+  });
+  aiMediaClient.loadMoodModel = async () => {
+    assert.equal(txActivated, false);
+    throw Object.assign(new Error('AI down'), { statusCode: 502, code: 'AI_MEDIA_UNAVAILABLE' });
+  };
+  aiModelRepository.activateModelTransaction = async () => {
+    txActivated = true;
+  };
+
+  await assert.rejects(() => aiModelService.activateModel(2), (err) => err.code === 'AI_MEDIA_UNAVAILABLE');
+  assert.equal(txActivated, false);
+
+  aiMediaClient.loadMoodModel = async ({ expectedSha256 }) => {
+    assert.equal(expectedSha256, sha);
+    return { loaded: true, version: 'mood-v2' };
+  };
+  aiModelRepository.activateModelTransaction = async (id) => {
+    txActivated = true;
+    return {
+      id,
+      version: 'mood-v2',
+      file_name: 'mood-v2.sav',
+      algorithm_name: 'SVM_RBF',
+      sklearn_version: '1.5.2',
+      accuracy: 0.9,
+      feature_schema_json: '["tempo"]',
+      model_sha256: sha,
+      file_size_bytes: blob.length,
+      is_active: 1,
+      activated_at: new Date().toISOString()
+    };
+  };
+
+  const activated = await aiModelService.activateModel(2);
+  assert.equal(txActivated, true);
+  assert.equal(activated.model.is_active, true);
+  assert.equal(activated.runtime.loaded, true);
+});
+
+test('exportCleanFeedback neutralizes CSV formulas and preserves only clean rows', async () => {
+  aiModelRepository.listCleanFeedbackForExport = async () => [{
+    feedback_id: 10,
+    user_id: 3,
+    media_item_id: 99,
+    media_title: '=CMD("calc")',
+    mood_context: 'FOCUS_ACOUSTIC',
+    predicted_mood_label: 'FOCUS_ACOUSTIC',
+    mood_confidence: 0.89,
+    prompt_text: 'hoc bai',
+    strategy_used: 'AI_PROACTIVE_KNN',
+    feedback_type: 'LIKE',
+    audio_features_json: JSON.stringify([0.1, 0.2]),
+    created_at: new Date('2026-12-14T10:00:00.000Z')
+  }];
+
+  const result = await aiModelService.exportCleanFeedback({ format: 'csv' });
+  assert.equal(result.count, 1);
+  assert.match(result.csv, /"'=CMD\(""calc""\)"/);
+  assert.match(result.csv, /FOCUS_ACOUSTIC/);
+});
+
+test('audio upload triggers best-effort mood analysis without failing upload when AI is offline', async () => {
+  const tempMp3 = path.join(os.tmpdir(), `ksquare-audio-${Date.now()}.mp3`);
+  await fs.promises.writeFile(tempMp3, Buffer.from([0x49, 0x44, 0x33, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]));
+
+  mediaRepository.findById = async () => ({
+    id: 15,
+    title: 'Test Track',
+    media_type: 'AUDIO',
+    status: 'ACTIVE',
+    visibility: 'PUBLIC'
+  });
+  mediaFileRepository.hasDefaultFileType = async () => false;
+  mediaFileRepository.create = async (row) => ({
+    id: 501,
+    media_item_id: row.mediaId,
+    file_type: row.fileType,
+    quality: row.quality,
+    mime_type: row.mimeType,
+    storage_type: row.storageType,
+    storage_driver: row.storageDriver,
+    file_size: row.fileSize,
+    checksum: row.checksum,
+    original_name: row.originalName,
+    is_default: true,
+    status: 'ACTIVE'
+  });
+  storageFactory.getStorageProvider = () => ({
+    driver: 'local',
+    storageType: 'LOCAL',
+    storageUrl: (key) => `/storage/${key}`,
+    putObject: async () => {},
+    deleteObject: async () => {}
+  });
+  aiMediaClient.predictMoodFromFile = async () => {
+    throw Object.assign(new Error('AI disabled'), { statusCode: 503, code: 'AI_MEDIA_INTEGRATION_DISABLED' });
+  };
+  searchSyncService.syncMedia = async () => {};
+
+  const uploaded = await mediaFileService.uploadMediaFile(
+    15,
+    { fileType: 'AUDIO' },
+    {
+      path: tempMp3,
+      size: 10,
+      mimetype: 'audio/mpeg',
+      originalname: 'test.mp3'
+    }
+  );
+
+  assert.equal(uploaded.id, 501);
+  assert.equal(uploaded.mood_analysis.status, 'SKIPPED');
+  assert.equal(uploaded.mood_analysis.reason, 'AI_MEDIA_INTEGRATION_DISABLED');
+  await fs.promises.unlink(tempMp3).catch(() => {});
+});
+
+test('getSegmentStats and runMaintenance return segment breakdowns and cleanup summary', async () => {
+  aiModelRepository.getSegmentStats = async () => ({
+    segments: [{ mood_label: 'ENERGETIC', likes: 12, dislikes: 2, like_rate: 0.8571 }],
+    uncategorized_audio_count: 1
+  });
+  aiModelRepository.optimizeSmartTables = async () => ['media_items', 'recommendation_feedback', 'ai_model_versions'];
+  aiMediaClient.cleanupMoodMaintenance = async () => ({ removed_files: 3 });
+
+  const stats = await aiModelService.getSegmentStats();
+  assert.equal(stats.segments[0].mood_label, 'ENERGETIC');
+
+  const maint = await aiModelService.runMaintenance();
+  assert.deepEqual(maint.analyzed_tables, ['media_items', 'recommendation_feedback', 'ai_model_versions']);
+  assert.equal(maint.ai_service_cleanup.status, 'COMPLETED');
+  assert.equal(maint.ai_service_cleanup.removed_files, 3);
+});

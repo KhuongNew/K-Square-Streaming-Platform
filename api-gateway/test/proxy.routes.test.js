@@ -58,10 +58,23 @@ test('profile and avatar routes require authentication before auth proxying', ()
   }
 });
 
-test('recommendation and interaction routes require authentication before proxying', () => {
+test('recommendations uses optional authentication while interactions and feedback require authentication', () => {
+  const recLayer = router.stack.find(
+    (candidate) => candidate.route?.path === '/api/media/recommendations'
+      && candidate.route.methods.get
+  );
+  assert.ok(recLayer);
+  assert.equal(recLayer.route.stack.length, 1);
+
+  let recContinued = false;
+  recLayer.route.stack[0].handle({ headers: {} }, {}, () => {
+    recContinued = true;
+  });
+  assert.equal(recContinued, true);
+
   for (const [method, path] of [
-    ['get', '/api/media/recommendations'],
-    ['post', '/api/media/:id/interactions']
+    ['post', '/api/media/:id/interactions'],
+    ['post', '/api/media/:id/recommendation-feedback']
   ]) {
     const layer = router.stack.find((candidate) => candidate.route?.path === path);
     assert.ok(layer);

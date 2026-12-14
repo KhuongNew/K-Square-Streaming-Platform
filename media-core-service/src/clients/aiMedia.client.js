@@ -214,6 +214,75 @@ async function clearRemoteSessionConfig() {
   });
 }
 
+function isModelNotLoadedError(error) {
+  if (!error) return false;
+  if (error.statusCode === 409) return true;
+  const detailText = typeof error.details === 'object' && error.details !== null
+    ? JSON.stringify(error.details)
+    : String(error.details || '');
+  return detailText.includes('MODEL_NOT_LOADED') || String(error.message || '').includes('MODEL_NOT_LOADED');
+}
+
+async function loadMoodModel({
+  modelBuffer,
+  fileName,
+  version,
+  expectedSha256,
+  featureSchemaJson
+}) {
+  const form = new FormData();
+  const blob = new Blob([modelBuffer], { type: 'application/octet-stream' });
+  form.append('model_file', blob, fileName || `${version}.sav`);
+  form.append('version', String(version));
+  form.append('expected_sha256', String(expectedSha256));
+  form.append(
+    'feature_schema_json',
+    typeof featureSchemaJson === 'string'
+      ? featureSchemaJson
+      : JSON.stringify(featureSchemaJson)
+  );
+
+  return request('/internal/ai/models/load', {
+    method: 'POST',
+    headers: internalAiHeaders(),
+    body: form
+  });
+}
+
+async function getActiveMoodModel() {
+  return request('/internal/ai/models/active', {
+    headers: internalAiHeaders()
+  });
+}
+
+async function predictMoodFromFile({ mediaFileId }) {
+  return request('/internal/ai/mood/predict-from-file', {
+    method: 'POST',
+    headers: internalAiHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ media_file_id: Number(mediaFileId) })
+  });
+}
+
+async function recommendMoodKnn(payload) {
+  return request('/internal/ai/mood/recommend-knn', {
+    method: 'POST',
+    headers: internalAiHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload || {})
+  });
+}
+
+async function cleanupMoodMaintenance(payload = {}) {
+  return request('/internal/ai/maintenance/cleanup', {
+    method: 'POST',
+    headers: internalAiHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({
+      clean_temp_files: true,
+      rotate_logs: true,
+      ...payload
+    })
+  });
+}
+
 module.exports = {
   createLyricsJob,
   getLyricsJobStatus,
@@ -223,5 +292,11 @@ module.exports = {
   getRemoteSessionStatus,
   updateRemoteSessionConfig,
   testRemoteSessionConnection,
-  clearRemoteSessionConfig
+  clearRemoteSessionConfig,
+  loadMoodModel,
+  getActiveMoodModel,
+  predictMoodFromFile,
+  recommendMoodKnn,
+  cleanupMoodMaintenance,
+  isModelNotLoadedError
 };

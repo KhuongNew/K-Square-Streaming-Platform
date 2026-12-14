@@ -19,6 +19,7 @@ const { buildObjectKey, sanitizeOriginalName } = require('../storage/objectKey')
 const { putAndPersist } = require('../storage/persistedUpload');
 const { inspectMediaFile } = require('../utils/mediaFileInspection');
 const playbackService = require('./playback.service');
+const aiModelService = require('./aiModel.service');
 const {
   validateMediaId,
   validateFileId,
@@ -181,6 +182,21 @@ async function uploadMediaFile(id, payload, file) {
       const updatedMedia = await mediaRepository.findById(mediaId);
       if (updatedMedia) {
         await searchSyncService.syncMedia(updatedMedia);
+      }
+    }
+
+    if (fileType === 'AUDIO' && mediaItem.media_type === 'AUDIO') {
+      const moodAnalysis = await aiModelService.analyzeMediaFileMood(
+        mediaId,
+        created.id,
+        { bestEffort: true }
+      );
+      apiFile.mood_analysis = moodAnalysis;
+      if (moodAnalysis?.status === 'COMPLETED') {
+        const updatedMedia = await mediaRepository.findById(mediaId);
+        if (updatedMedia) {
+          await searchSyncService.syncMedia(updatedMedia);
+        }
       }
     }
 

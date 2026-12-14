@@ -69,6 +69,11 @@ CREATE TABLE IF NOT EXISTS media_items (
   slug VARCHAR(180) NOT NULL,
   description TEXT NULL,
   media_type ENUM('AUDIO', 'VIDEO', 'PODCAST') NOT NULL,
+  mood_label ENUM('ENERGETIC', 'HAPPY_CHILL', 'SAD_BALLAD', 'FOCUS_ACOUSTIC') NULL,
+  mood_confidence DECIMAL(5,4) NULL,
+  mood_model_version VARCHAR(64) NULL,
+  audio_features_json JSON NULL,
+  mood_analyzed_at DATETIME NULL,
   album_id BIGINT UNSIGNED NULL,
   cover_url VARCHAR(2048) NULL,
   duration_seconds DECIMAL(12,3) NULL,
@@ -84,6 +89,7 @@ CREATE TABLE IF NOT EXISTS media_items (
   PRIMARY KEY (id),
   UNIQUE KEY uq_media_items_slug (slug),
   KEY idx_media_items_public_list (status, visibility, media_type, created_at),
+  KEY idx_media_items_mood_label (mood_label, status, visibility),
   KEY idx_media_items_title (title),
   KEY idx_media_items_album (album_id),
   KEY idx_media_items_creator (created_by_user_id),
@@ -398,4 +404,47 @@ CREATE TABLE IF NOT EXISTS lyrics_lines (
     FOREIGN KEY (lyrics_version_id) REFERENCES lyrics_versions (id)
     ON DELETE CASCADE,
   CONSTRAINT chk_lyrics_lines_time_order CHECK (end_ms > start_ms)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS recommendation_feedback (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id BIGINT UNSIGNED NOT NULL COMMENT 'Logical auth-service user ID; no cross-database foreign key',
+  media_item_id BIGINT UNSIGNED NOT NULL,
+  mood_context ENUM('ENERGETIC', 'HAPPY_CHILL', 'SAD_BALLAD', 'FOCUS_ACOUSTIC') NULL,
+  prompt_text VARCHAR(255) NULL,
+  strategy_used VARCHAR(64) NOT NULL DEFAULT 'AI_PROACTIVE_KNN',
+  feedback_type ENUM('LIKE', 'DISLIKE') NOT NULL,
+  is_poison_suspect TINYINT(1) NOT NULL DEFAULT 0,
+  poison_reason VARCHAR(64) NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_rec_feedback_user_media_time (user_id, media_item_id, created_at),
+  KEY idx_rec_feedback_user_time (user_id, created_at),
+  KEY idx_rec_feedback_segment (mood_context, feedback_type, is_poison_suspect),
+  CONSTRAINT fk_rec_feedback_media
+    FOREIGN KEY (media_item_id) REFERENCES media_items (id)
+    ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS ai_model_versions (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  version VARCHAR(64) NOT NULL,
+  file_name VARCHAR(255) NOT NULL,
+  algorithm_name VARCHAR(64) NOT NULL,
+  sklearn_version VARCHAR(32) NOT NULL DEFAULT '1.5.2',
+  accuracy DECIMAL(5,4) NOT NULL,
+  f1_macro DECIMAL(5,4) NULL,
+  feature_schema_json JSON NOT NULL,
+  confusion_matrix_json JSON NULL,
+  model_sha256 CHAR(64) NOT NULL,
+  file_size_bytes BIGINT UNSIGNED NOT NULL,
+  model_blob LONGBLOB NOT NULL,
+  is_active TINYINT(1) NOT NULL DEFAULT 0,
+  notes TEXT NULL,
+  created_by BIGINT UNSIGNED NULL COMMENT 'Logical auth-service admin ID; no cross-database foreign key',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  activated_at TIMESTAMP NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_ai_models_version (version),
+  KEY idx_ai_models_active (is_active, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -1,7 +1,8 @@
 const pool = require('../config/db');
 
 const mediaColumns = `
-  id, title, slug, description, media_type, album_id, cover_url,
+  id, title, slug, description, media_type, mood_label, mood_confidence,
+  mood_model_version, mood_analyzed_at, album_id, cover_url,
   duration_seconds, release_date, visibility, status, access_tier,
   created_by_user_id, play_count, last_played_at, created_at, updated_at
 `;
@@ -156,6 +157,33 @@ async function incrementPlayCount(id) {
   );
 }
 
+async function updateMoodAnalysis(id, analysis) {
+  const serializedFeatures = analysis.audioFeaturesJson === undefined || analysis.audioFeaturesJson === null
+    ? null
+    : typeof analysis.audioFeaturesJson === 'string'
+      ? analysis.audioFeaturesJson
+      : JSON.stringify(analysis.audioFeaturesJson);
+
+  await pool.execute(
+    `UPDATE media_items
+     SET mood_label = ?,
+         mood_confidence = ?,
+         mood_model_version = ?,
+         audio_features_json = ?,
+         mood_analyzed_at = COALESCE(?, UTC_TIMESTAMP())
+     WHERE id = ?`,
+    [
+      analysis.moodLabel,
+      analysis.moodConfidence,
+      analysis.moodModelVersion,
+      serializedFeatures,
+      analysis.moodAnalyzedAt || null,
+      id
+    ]
+  );
+  return findById(id);
+}
+
 module.exports = {
   list,
   findById,
@@ -164,5 +192,6 @@ module.exports = {
   create,
   update,
   softDelete,
-  incrementPlayCount
+  incrementPlayCount,
+  updateMoodAnalysis
 };

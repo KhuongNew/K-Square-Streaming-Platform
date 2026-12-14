@@ -42,30 +42,50 @@ async function candidates({ limit, premiumAllowed, excludeMediaIds = [] }) {
 
   const [rows] = await pool.execute(
     `SELECT
-       m.id, m.title, m.slug, m.description, m.media_type, m.album_id,
-       m.cover_url, m.duration_seconds, m.release_date, m.visibility,
-       m.status, m.access_tier, m.created_at, m.updated_at,
+       m.id, m.title, m.slug, m.description, m.media_type,
+       m.mood_label, m.mood_confidence, m.mood_model_version, m.audio_features_json,
+       m.album_id, m.cover_url, m.duration_seconds, m.release_date, m.visibility,
+       m.status, m.access_tier, m.play_count, m.created_at, m.updated_at,
+       COALESCE(mpm.popularity_score, 0) AS popularity_score,
+       COALESCE(mpm.trending_score_7d, 0) AS trending_score_7d,
        al.title AS album_title,
        GROUP_CONCAT(DISTINCT ar.id ORDER BY ar.id) AS artist_ids,
        GROUP_CONCAT(DISTINCT ar.name ORDER BY ar.id SEPARATOR '||') AS artist_names,
        GROUP_CONCAT(DISTINCT g.id ORDER BY g.id) AS genre_ids,
        GROUP_CONCAT(DISTINCT g.name ORDER BY g.id SEPARATOR '||') AS genre_names
      FROM media_items m
+     LEFT JOIN media_popularity_metrics mpm ON mpm.media_item_id = m.id
      LEFT JOIN albums al ON al.id = m.album_id
      LEFT JOIN media_artists ma ON ma.media_item_id = m.id
      LEFT JOIN artists ar ON ar.id = ma.artist_id
      LEFT JOIN media_genres mg ON mg.media_item_id = m.id
      LEFT JOIN genres g ON g.id = mg.genre_id
      WHERE ${conditions.join(' AND ')}
-     GROUP BY m.id, m.title, m.slug, m.description, m.media_type, m.album_id,
-              m.cover_url, m.duration_seconds, m.release_date, m.visibility,
-              m.status, m.access_tier, m.created_at, m.updated_at, al.title
+     GROUP BY m.id
      ORDER BY COALESCE(m.release_date, DATE(m.created_at)) DESC,
               m.created_at DESC, m.id DESC
      LIMIT ${limit}`,
     parameters
   );
   return rows;
+}
+
+async function findSeedMediaById(mediaId) {
+  const [rows] = await pool.execute(
+    `SELECT
+       m.id, m.title, m.slug, m.media_type, m.mood_label, m.mood_confidence,
+       m.mood_model_version, m.audio_features_json, m.visibility, m.status, m.access_tier,
+       GROUP_CONCAT(DISTINCT ma.artist_id ORDER BY ma.artist_id) AS artist_ids,
+       GROUP_CONCAT(DISTINCT mg.genre_id ORDER BY mg.genre_id) AS genre_ids
+     FROM media_items m
+     LEFT JOIN media_artists ma ON ma.media_item_id = m.id
+     LEFT JOIN media_genres mg ON mg.media_item_id = m.id
+     WHERE m.id = ? AND m.status = 'ACTIVE' AND m.visibility = 'PUBLIC'
+     GROUP BY m.id
+     LIMIT 1`,
+    [mediaId]
+  );
+  return rows[0] || null;
 }
 
 async function upsertInteraction(userId, mediaId, interaction) {
@@ -103,10 +123,65 @@ async function upsertInteraction(userId, mediaId, interaction) {
   return rows[0];
 }
 
+async function getRecentFeedbackActivity(userId, mediaId) {
+  const [sameMediaRows] = await pool.execute(
+    `SELECT feedback_type, created_at
+     FROM recommendation_feedback
+     WHERE user_id = ? AND media_item_id = ?
+     ORDER BY created_at DESC, id DESC
+     LIMIT 1`,
+    [userId, mediaId]
+  );
+
+  const [burstRows] = await pool.execute(
+    `SELECT COUNT(*) AS count_last_minute
+     FROM recommendation_feedback
+     WHERE user_id = ? AND created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 60 SECOND)`,
+    [userId]
+  );
+
+  return {
+    lastSameMedia: sameMediaRows[0] || null,
+    lastMinuteCount: Number(burstRows[0]?.count_last_minute || 0)
+  };
+}
+
+async function insertFeedback(record) {
+  const [result] = await pool.execute(
+    `INSERT INTO recommendation_feedback (
+       user_id, media_item_id, mood_context, prompt_text,
+       strategy_used, feedback_type, is_poison_suspect, poison_reason
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      record.userId,
+      record.mediaItemId,
+      record.moodContext,
+      record.promptText,
+      record.strategyUsed,
+      record.feedbackType,
+      record.isPoisonSuspect ? 1 : 0,
+      record.poisonReason
+    ]
+  );
+
+  const [rows] = await pool.execute(
+    `SELECT id, user_id, media_item_id, mood_context, prompt_text,
+            strategy_used, feedback_type, is_poison_suspect, poison_reason, created_at
+     FROM recommendation_feedback
+     WHERE id = ?
+     LIMIT 1`,
+    [result.insertId]
+  );
+  return rows[0];
+}
+
 module.exports = {
   recentHistory,
   candidates,
+  findSeedMediaById,
   upsertInteraction,
+  getRecentFeedbackActivity,
+  insertFeedback,
   constants: {
     HISTORY_LIMIT,
     MAX_EXCLUDED_MEDIA

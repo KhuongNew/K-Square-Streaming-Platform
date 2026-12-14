@@ -22,7 +22,21 @@ async function recordInteraction(req, res, next) {
   }
 }
 
+async function recordFeedback(req, res, next) {
+  try {
+    const result = await recommendationService.recordFeedback(
+      req.params.id,
+      req.body,
+      req.headers
+    );
+    res.status(201).json({ data: result });
+  } catch (error) {
+    next(error);
+  }
+}
+
 module.exports = {
   list,
-  recordInteraction
+  recordInteraction,
+  recordFeedback
 };

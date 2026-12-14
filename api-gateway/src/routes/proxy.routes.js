@@ -171,8 +171,9 @@ const mediaCoreProxy = createServiceProxy({
   pathRewrite: (path) => restoreApiPrefix('/api/media', path)
 });
 
-router.get('/api/media/recommendations', requireAuth);
+router.get('/api/media/recommendations', optionalAuth);
 router.post('/api/media/:id/interactions', requireAuth);
+router.post('/api/media/:id/recommendation-feedback', requireAuth);
 router.get('/api/media/favorites/ids', requireAuth);
 router.get('/api/media/favorites', requireAuth);
 router.post('/api/media/:mediaId/favorite', requireAuth);

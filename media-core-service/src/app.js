@@ -13,6 +13,7 @@ const artistAlbumRoutes = require('./routes/artistAlbum.routes');
 const mediaAiRoutes = require('./routes/mediaAi.routes');
 const mediaFileRoutes = require('./routes/mediaFile.routes');
 const adminRoutes = require('./routes/admin.routes');
+const adminAiModelsRoutes = require('./routes/adminAiModels.routes');
 const internalAiRoutes = require('./routes/internalAi.routes');
 const { errorHandler, notFoundHandler } = require('./middlewares/error.middleware');
 const { storageDriver } = require('./config/storage');
@@ -43,6 +44,7 @@ app.use('/api/media', artistAlbumRoutes);
 app.use('/api/media', mediaRoutes);
 app.use('/api/media', mediaAiRoutes);
 app.use('/api/media', mediaFileRoutes);
+app.use('/api/admin', adminAiModelsRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/internal', internalAiRoutes);
 

@@ -115,12 +115,11 @@ playlist.
 
 ## Recommendations
 
-Authenticated USER routes:
-
-| Method | Route | Main request fields |
-| --- | --- | --- |
-| `GET` | `/api/media/recommendations` | query `limit`, default 20, maximum 50 |
-| `POST` | `/api/media/:id/interactions` | `eventType`, `sessionId`, optional progress/duration |
+| Auth | Method | Route | Main request fields |
+| --- | --- | --- | --- |
+| Optional auth | `GET` | `/api/media/recommendations` | `limit` (default 20, max 50), `mood` (`ENERGETIC\|HAPPY_CHILL\|SAD_BALLAD\|FOCUS_ACOUSTIC`), `seedMediaId`, `prompt` |
+| USER | `POST` | `/api/media/:id/interactions` | `eventType`, `sessionId`, optional progress/duration |
+| USER | `POST` | `/api/media/:id/recommendation-feedback` | `feedback_type` (`LIKE\|DISLIKE`), optional `mood_context`, `prompt_text`, `strategy_used` |
 
 Interaction event types are `MEDIA_OPENED`, `PLAYBACK_STARTED`,
 `PLAYBACK_PROGRESS`, and `PLAYBACK_COMPLETED`. The authenticated user comes
@@ -128,22 +127,43 @@ only from the verified JWT context forwarded by the gateway. A repeated
 request with the same user, media, and session updates the existing history
 row. The media item must also satisfy the current playback entitlement rules.
 
+When proactive query params (`mood`, `seedMediaId`, `prompt`) are passed, Media Core
+delegates Euclidean kNN ranking to `ai-media-service` (`POST /internal/ai/mood/recommend-knn`,
+with automatic 1-time `.sav` `LONGBLOB` reload on `409 MODEL_NOT_LOADED`) and returns
+`strategy: "AI_PROACTIVE_KNN"` with `mood_label`, `mood_confidence`, `similarity_score`,
+and `explanation`. Otherwise authenticated users with play history receive
+`strategy: "PERSONALIZED"`. Guests, cold-start users, unmatched prompts/low-confidence
+seeds (`< 0.60`), or AI service unavailability fall back to Knowledge Override
+strategies (`KNOWLEDGE_OVERRIDE_COLD_START`, `KNOWLEDGE_OVERRIDE_LOW_CONFIDENCE`,
+`KNOWLEDGE_OVERRIDE_SERVICE_FALLBACK`).
+
+`POST /api/media/:id/recommendation-feedback` records `(context -> action -> outcome)`
+telemetry in `recommendation_feedback` and marks `is_poison_suspect = 1` on
+`FLIP_SPAM` (`< 2s`), `COOLDOWN_60S` (`< 60s`), or `BURST_RATE` (`>= 15/min`).
+
 Recommendation response:
 
 ```json
 {
   "data": {
-    "strategy": "PERSONALIZED",
+    "strategy": "AI_PROACTIVE_KNN",
+    "targetMood": "SAD_BALLAD",
+    "overrideReason": null,
     "items": [
       {
         "id": 42,
         "title": "Example",
         "media_type": "AUDIO",
+        "mood_label": "SAD_BALLAD",
+        "mood_confidence": 0.9125,
+        "mood_model_version": "mood-svm-v1",
         "access_tier": "FREE",
         "artists": [{ "id": 3, "name": "Artist" }],
         "genres": [{ "id": 5, "name": "Pop" }],
-        "recommendationScore": 37,
-        "reasons": ["PREFERRED_ARTIST", "PREFERRED_GENRE"]
+        "recommendationScore": 87.5,
+        "similarity_score": 87.5,
+        "explanation": "Phù hợp tâm trạng SAD_BALLAD (độ tin cậy 91%)",
+        "reasons": ["MOOD_SAD_BALLAD", "KNN_EUCLIDEAN_SIMILARITY"]
       }
     ],
     "pagination": {
@@ -153,13 +173,6 @@ Recommendation response:
   }
 }
 ```
-
-The deterministic heuristic uses bounded recent play history, recency decay,
-progress/completion, capped repeat consumption, and artist/genre/media-type
-matches. With no history it returns `strategy: "COLD_START"` using active
-catalog recency. Only ACTIVE/PUBLIC and entitlement-eligible media are
-returned. This contract does not claim machine learning, fuzzy matching,
-collaborative filtering, or popularity/trending ranking.
 
 ## Popularity And Trending
 
@@ -225,6 +238,30 @@ best-effort basis.
 Media Core independently validates trusted gateway context for write/admin
 routes. Calling port `4002` directly without matching context returns `401`;
 a trusted non-ADMIN context returns `403`.
+
+## Admin AI Mood Models
+
+All routes below require `ADMIN`:
+
+```txt
+GET  /api/admin/ai-models
+POST /api/admin/ai-models/upload          (multipart: model_file .sav <= 25MB, version, algorithm_name, accuracy, feature_schema_json)
+POST /api/admin/ai-models/:id/activate    (pushes LONGBLOB to ai-media-service RAM, then marks is_active = 1)
+GET  /api/admin/ai-models/segment-stats   (LIKE/DISLIKE & catalog counts by 4 mood segments)
+GET  /api/admin/ai-models/feedback-export (?format=csv|json, filters is_poison_suspect = 0)
+POST /api/admin/ai-models/maintenance     (cleans orphan temp files, calls AI cleanup, runs ANALYZE TABLE)
+POST /api/admin/media/:id/analyze-mood    (re-runs mood inference on primary AUDIO file)
+```
+
+Internal AI Mood endpoints on `ai-media-service` (`x-ai-media-secret` required, not proxied publicly):
+
+```txt
+POST /internal/ai/models/load             (multipart/form-data: model_file, version, expected_sha256, feature_schema_json)
+GET  /internal/ai/models/active
+POST /internal/ai/mood/predict-from-file  ({ media_file_id })
+POST /internal/ai/mood/recommend-knn      ({ target_mood, seed_features, prompt, limit, candidates })
+POST /internal/ai/maintenance/cleanup     ({ clean_temp_files, rotate_logs })
+```
 
 ## AI Lyrics
 
