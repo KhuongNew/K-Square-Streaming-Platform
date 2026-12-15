@@ -1,3 +1,5 @@
+const { MOOD_LABELS } = require('../constants/smartMood.constants');
+
 const MEDIA_TYPES = ['AUDIO', 'VIDEO', 'PODCAST'];
 const VISIBILITIES = ['PUBLIC', 'PRIVATE', 'UNLISTED'];
 const STATUSES = ['DRAFT', 'PROCESSING', 'ACTIVE', 'DISABLED', 'DELETED'];
@@ -134,6 +136,9 @@ function validateMediaList(query) {
       : null,
     mediaType: query.mediaType
       ? enumValue(query.mediaType, 'mediaType', MEDIA_TYPES)
+      : null,
+    moodLabel: query.moodLabel
+      ? enumValue(query.moodLabel, 'moodLabel', MOOD_LABELS)
       : null,
     accessTier: query.accessTier
       ? enumValue(query.accessTier, 'accessTier', ACCESS_TIERS)

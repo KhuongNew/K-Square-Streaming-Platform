@@ -6,6 +6,7 @@ const path = require('node:path');
 const test = require('node:test');
 
 const aiMediaClient = require('../src/clients/aiMedia.client');
+const adminValidator = require('../src/validators/admin.validator');
 const aiModelRepository = require('../src/repositories/aiModel.repository');
 const mediaRepository = require('../src/repositories/media.repository');
 const mediaFileRepository = require('../src/repositories/mediaFile.repository');
@@ -252,4 +253,13 @@ test('getSegmentStats and runMaintenance return segment breakdowns and cleanup s
   assert.deepEqual(maint.analyzed_tables, ['media_items', 'recommendation_feedback', 'ai_model_versions']);
   assert.equal(maint.ai_service_cleanup.status, 'COMPLETED');
   assert.equal(maint.ai_service_cleanup.removed_files, 3);
+});
+
+test('validateMediaList normalizes valid moodLabel and rejects invalid moodLabel with 400 VALIDATION_ERROR', () => {
+  assert.equal(adminValidator.validateMediaList({ moodLabel: 'sad_ballad' }).moodLabel, 'SAD_BALLAD');
+  assert.equal(adminValidator.validateMediaList({}).moodLabel, null);
+  assert.throws(
+    () => adminValidator.validateMediaList({ moodLabel: 'INVALID_MOOD' }),
+    (err) => err.statusCode === 400 && err.code === 'VALIDATION_ERROR'
+  );
 });
