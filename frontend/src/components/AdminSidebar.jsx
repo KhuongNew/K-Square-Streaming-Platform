@@ -114,6 +114,21 @@ function AdminSidebar() {
               </Link>
             </div>
           </div>
+
+          {/* Smart Mood Section — Quản trị mô hình .sav, thống kê 4 phân khúc, Bảo trì */}
+          <div className="admin-nav-section">
+            <div className="admin-nav-section-label">Smart Mood</div>
+            <div className="admin-nav-list">
+              <Link
+                to="/admin/ai-models"
+                className={`admin-nav-link ${isActive('/admin/ai-models') ? 'active' : ''}`}
+                onClick={handleNavClick}
+              >
+                <span className="admin-nav-icon"><img src="/admin/admin-ai-model.svg" alt="" style={{ width: '18px', height: '18px' }} /></span>
+                <span>AI Models</span>
+              </Link>
+            </div>
+          </div>
         </nav>
 
         {/* Footer */}

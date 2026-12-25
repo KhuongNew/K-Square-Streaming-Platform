@@ -40,6 +40,7 @@ import AdminAlbumList  from './pages/admin/AdminAlbumList';
 import AdminAlbumForm  from './pages/admin/AdminAlbumForm';
 import AdminAlbumTracks from './pages/admin/AdminAlbumTracks';
 import AdminAILyrics   from './pages/admin/AdminAILyrics';
+import AdminAIModels   from './pages/admin/AdminAIModels';
 
 /**
  * ScrollToTop
@@ -119,6 +120,9 @@ function App() {
           {/* Tools */}
           <Route path="upload"            element={<Navigate to="/admin/media/new" replace />} />
           <Route path="ai-lyrics"         element={<AdminAILyrics />} />
+
+          {/* Smart Mood — quản trị .sav LONGBLOB, thống kê 4 phân khúc, Bảo trì */}
+          <Route path="ai-models"         element={<AdminAIModels />} />
         </Route>
 
         {/* ════════════════════════════════════════

@@ -233,6 +233,11 @@
   justify-content: center;
 }
 
+/* Icon SVG nguồn màu đen -> đảo sang trắng để đọc được trên nền sidebar tối */
+.admin-nav-icon img {
+  filter: brightness(0) invert(1);
+}
+
 .admin-main {
   margin-left: 240px;
   flex: 1;
@@ -1152,5 +1157,18 @@
 
   .admin-header {
     padding-left: 64px;
+  }
+
+  /* Chặn tràn ngang trên mobile: cho phép cột nội dung co lại & header tự xuống dòng */
+  .admin-main,
+  .admin-content {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .admin-header-right {
+    flex-wrap: wrap;
+    width: 100%;
+    gap: 10px;
   }
 }
