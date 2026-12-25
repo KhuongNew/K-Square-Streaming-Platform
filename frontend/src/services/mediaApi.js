@@ -35,13 +35,56 @@ export async function listTrendingMedia(filters = {}) {
   return response.data.data;
 }
 
+/**
+ * Lấy danh sách gợi ý.
+ *
+ * - Không truyền mood/seedMediaId/prompt  -> gợi ý cá nhân hóa hoặc Ghi đè tri thức
+ *   Cold Start (cả khách vãng lai nhờ optionalAuth ở api-gateway).
+ * - Có mood / prompt / seedMediaId        -> kNN Euclidean (AI_PROACTIVE_KNN) hoặc
+ *   rơi về một trong các kịch bản Knowledge Override.
+ *
+ * Trả về nguyên `data` của backend để UI hiển thị được tính "thông minh":
+ *   { strategy, targetMood, overrideReason, items: [...], pagination }
+ * Mỗi item có thêm: mood_label, mood_confidence, similarity_score, explanation.
+ *
+ * Lưu ý tương thích ngược: các nơi cũ chỉ đọc `.items` (Home.jsx) vẫn chạy bình thường.
+ */
 export async function listRecommendations(filters = {}) {
+  const prompt = String(filters.prompt || '').trim().slice(0, 255);
   const response = await apiClient.get('/api/media/recommendations', {
     params: {
-      limit: filters.limit || 10
+      limit: filters.limit || 10,
+      mood: filters.mood || undefined,
+      seedMediaId: filters.seedMediaId || undefined,
+      prompt: prompt || undefined
     }
   });
   return response.data.data;
+}
+
+/** Nút "Tìm bài tương đồng": xếp hạng kNN Euclidean quanh bài gốc (seedMediaId). */
+export async function listSimilarMedia(seedMediaId, filters = {}) {
+  return listRecommendations({
+    seedMediaId,
+    limit: filters.limit || 10
+  });
+}
+
+/**
+ * Phép đo từ xa (Telemetry): ghi nhận bộ ba (Ngữ cảnh -> Hành động -> Kết quả)
+ * khi người nghe bấm 👍 Hợp gu (LIKE) / 👎 Không hợp gu (DISLIKE).
+ *
+ * Yêu cầu đăng nhập (requireAuth). Backend tự gắn cờ is_poison_suspect nếu spam
+ * (cooldown 60s/bài, > 15 phản hồi/phút, đảo chiều < 2s) — UI không cần xử lý.
+ */
+export async function submitRecommendationFeedback(mediaId, payload = {}) {
+  const response = await apiClient.post(`/api/media/${mediaId}/recommendation-feedback`, {
+    feedback_type: payload.feedbackType,
+    mood_context: payload.moodContext || undefined,
+    prompt_text: payload.promptText ? String(payload.promptText).trim().slice(0, 255) : undefined,
+    strategy_used: payload.strategyUsed || undefined
+  });
+  return response.data.data.feedback;
 }
 
 export async function recordMediaInteraction(id, payload) {
