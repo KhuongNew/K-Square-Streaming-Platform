@@ -31,7 +31,8 @@ from pydantic import BaseModel
 import redis.asyncio as aioredis
 
 from ai_lyric_system.ai_worker.celery_app import celery_app
-from ai_lyric_system.ai_worker.errors import AIJobError
+from ai_lyric_system.ai_worker.errors import AIJobError, TransientAIJobError
+from ai_lyric_system.ai_worker.input_acquisition import MediaInputAcquirer
 from ai_lyric_system.ai_worker.tasks import process_audio_task
 from ai_lyric_system.api_server.lyrics_jobs import (
     InMemoryLyricsJobStore,
@@ -100,6 +101,7 @@ from ai_lyric_system.remote_session import (
     RemoteSessionError,
     RemoteSessionWhisperTimelineProvider,
 )
+from ai_lyric_system.smart_mood import SmartMoodError, SmartMoodRuntime
 from ai_lyric_system.storage.output_storage import OutputStorage
 
 
@@ -115,6 +117,7 @@ external_alignment_service = ExternalLyricsAlignmentService()
 whisper_runtime_selection_service = WhisperRuntimeSelectionService()
 ai_only_transcription_service = AIOnlyTranscriptionService()
 remote_session_store = RemoteSessionConfigStore(load_settings())
+smart_mood_runtime = SmartMoodRuntime()
 _inprocess_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="ksquare-ai-lyrics")
 
 app.add_middleware(
@@ -2284,3 +2287,153 @@ async def stream_transcript(task_id: str, websocket: WebSocket) -> None:
                     await redis_client.close()
             except Exception:
                 logger.debug("Bo qua loi dong Redis client cho task %s", task_id, exc_info=True)
+
+
+# ---------------------------------------------------------------------------
+# Smart Mood Internal AI Endpoints (x-ai-media-secret)
+# ---------------------------------------------------------------------------
+
+
+class MoodPredictFromFilePayload(BaseModel):
+    media_file_id: int
+
+
+class MoodKnnCandidate(BaseModel):
+    media_id: int
+    mood_label: str | None = None
+    mood_confidence: float | None = None
+    audio_features: list[float] | dict[str, float] | None = None
+
+
+class MoodRecommendKnnPayload(BaseModel):
+    target_mood: str | None = None
+    seed_features: list[float] | dict[str, float] | None = None
+    prompt: str | None = None
+    limit: int = 20
+    candidates: list[MoodKnnCandidate] = []
+
+
+class MaintenanceCleanupPayload(BaseModel):
+    clean_temp_files: bool = True
+    rotate_logs: bool = True
+
+
+def _raise_smart_mood_http(exc: SmartMoodError) -> None:
+    raise HTTPException(
+        status_code=exc.status_code,
+        detail={"code": exc.code, "message": exc.message},
+    ) from exc
+
+
+@app.post(
+    "/internal/ai/models/load",
+    dependencies=[Depends(require_internal_ai_secret)],
+)
+async def internal_load_mood_model(
+    model_file: UploadFile = File(...),
+    version: str = Form(...),
+    expected_sha256: str = Form(...),
+    feature_schema_json: str | None = Form(default=None),
+) -> dict[str, Any]:
+    raw_bytes = await model_file.read()
+    try:
+        return smart_mood_runtime.load_model_bytes(
+            raw_bytes,
+            version=version,
+            expected_sha256=expected_sha256,
+            feature_schema_json=feature_schema_json,
+        )
+    except SmartMoodError as exc:
+        _raise_smart_mood_http(exc)
+
+
+@app.get(
+    "/internal/ai/models/active",
+    dependencies=[Depends(require_internal_ai_secret)],
+)
+async def internal_get_active_mood_model() -> dict[str, Any]:
+    return smart_mood_runtime.get_active_status()
+
+
+@app.post(
+    "/internal/ai/mood/predict-from-file",
+    dependencies=[Depends(require_internal_ai_secret)],
+)
+async def internal_predict_mood_from_file(
+    payload: MoodPredictFromFilePayload,
+) -> dict[str, Any]:
+    if not smart_mood_runtime.get_active_status()["loaded"]:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "MODEL_NOT_LOADED",
+                "message": "No active Smart Mood model is loaded in RAM",
+            },
+        )
+
+    settings = load_settings()
+    acquirer = MediaInputAcquirer(settings=settings)
+    acquired = None
+    try:
+        acquired = acquirer.acquire(
+            {"input_source": {"type": "media_core", "file_id": payload.media_file_id}}
+        )
+        return smart_mood_runtime.predict_from_audio_path(acquired.path)
+    except SmartMoodError as exc:
+        _raise_smart_mood_http(exc)
+    except TransientAIJobError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"code": exc.code, "message": str(exc)},
+        ) from exc
+    except AIJobError as exc:
+        code_status = (
+            status.HTTP_404_NOT_FOUND
+            if exc.code == "INPUT_NOT_FOUND"
+            else status.HTTP_422_UNPROCESSABLE_ENTITY
+        )
+        raise HTTPException(
+            status_code=code_status,
+            detail={"code": exc.code, "message": str(exc)},
+        ) from exc
+    finally:
+        if acquired is not None and acquired.temporary:
+            acquired.path.unlink(missing_ok=True)
+
+
+@app.post(
+    "/internal/ai/mood/recommend-knn",
+    dependencies=[Depends(require_internal_ai_secret)],
+)
+async def internal_recommend_mood_knn(
+    payload: MoodRecommendKnnPayload,
+) -> dict[str, Any]:
+    try:
+        return smart_mood_runtime.recommend_knn(
+            target_mood=payload.target_mood,
+            seed_features=payload.seed_features,
+            prompt=payload.prompt,
+            limit=payload.limit,
+            candidates=[cand.model_dump() for cand in payload.candidates],
+        )
+    except SmartMoodError as exc:
+        _raise_smart_mood_http(exc)
+
+
+@app.post(
+    "/internal/ai/maintenance/cleanup",
+    dependencies=[Depends(require_internal_ai_secret)],
+)
+async def internal_maintenance_cleanup(
+    payload: MaintenanceCleanupPayload | None = None,
+) -> dict[str, Any]:
+    body = payload or MaintenanceCleanupPayload()
+    settings = load_settings()
+    temp_roots = [settings.temp_root, settings.input_dir / "jobs"]
+    log_dir = settings.service_root / "logs"
+    return smart_mood_runtime.run_cleanup(
+        temp_roots=temp_roots,
+        log_dir=log_dir,
+        clean_temp_files=body.clean_temp_files,
+        rotate_logs=body.rotate_logs,
+    )
