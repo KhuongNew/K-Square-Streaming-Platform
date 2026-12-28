@@ -1,0 +1,773 @@
+{
+  "total_pool_tracks": 2702,
+  "clean_dataset_tracks": 1600,
+  "class_quotas": {
+    "ENERGETIC": 500,
+    "SAD_BALLAD": 500,
+    "HAPPY_CHILL": 300,
+    "FOCUS_ACOUSTIC": 300
+  },
+  "source_crosstab": {
+    "DEAM": {
+      "ENERGETIC": 384,
+      "FOCUS_ACOUSTIC": 97,
+      "HAPPY_CHILL": 134,
+      "SAD_BALLAD": 406
+    },
+    "MER4Q": {
+      "ENERGETIC": 116,
+      "FOCUS_ACOUSTIC": 203,
+      "HAPPY_CHILL": 166,
+      "SAD_BALLAD": 94
+    }
+  },
+  "top14_features": [
+    "onset_strength_mean",
+    "onset_strength_std",
+    "rms_mean",
+    "spectral_centroid_mean",
+    "spectral_rolloff_mean",
+    "spectral_flatness_mean",
+    "percussive_rms_mean",
+    "spectral_contrast_2_mean",
+    "spectral_contrast_3_mean",
+    "spectral_contrast_4_mean",
+    "spectral_contrast_5_mean",
+    "spectral_contrast_7_mean",
+    "chroma_stft_mean",
+    "mfcc_1_mean"
+  ],
+  "full53_features": [
+    "tempo",
+    "onset_strength_mean",
+    "onset_strength_std",
+    "rms_mean",
+    "rms_std",
+    "zcr_mean",
+    "zcr_std",
+    "spectral_centroid_mean",
+    "spectral_centroid_std",
+    "spectral_bandwidth_mean",
+    "spectral_bandwidth_std",
+    "spectral_rolloff_mean",
+    "spectral_rolloff_std",
+    "spectral_flatness_mean",
+    "spectral_flatness_std",
+    "harmonic_rms_mean",
+    "percussive_rms_mean",
+    "percussive_harmonic_ratio",
+    "spectral_contrast_1_mean",
+    "spectral_contrast_2_mean",
+    "spectral_contrast_3_mean",
+    "spectral_contrast_4_mean",
+    "spectral_contrast_5_mean",
+    "spectral_contrast_6_mean",
+    "spectral_contrast_7_mean",
+    "chroma_stft_mean",
+    "chroma_stft_std",
+    "mfcc_1_mean",
+    "mfcc_2_mean",
+    "mfcc_3_mean",
+    "mfcc_4_mean",
+    "mfcc_5_mean",
+    "mfcc_6_mean",
+    "mfcc_7_mean",
+    "mfcc_8_mean",
+    "mfcc_9_mean",
+    "mfcc_10_mean",
+    "mfcc_11_mean",
+    "mfcc_12_mean",
+    "mfcc_13_mean",
+    "mfcc_1_std",
+    "mfcc_2_std",
+    "mfcc_3_std",
+    "mfcc_4_std",
+    "mfcc_5_std",
+    "mfcc_6_std",
+    "mfcc_7_std",
+    "mfcc_8_std",
+    "mfcc_9_std",
+    "mfcc_10_std",
+    "mfcc_11_std",
+    "mfcc_12_std",
+    "mfcc_13_std"
+  ],
+  "weka_results": {
+    "top14": {
+      "SMO_RBF": {
+        "correct": 1329,
+        "accuracy_pct": 83.0625,
+        "total": 1600,
+        "kappa": 0.7679,
+        "cv_section": "Correctly Classified Instances        1329               83.0625 %\nIncorrectly Classified Instances       271               16.9375 %\nKappa statistic                          0.7679\nMean absolute error                      0.2658\nRoot mean squared error                  0.336 \nRelative absolute error                 72.3929 %\nRoot relative squared error             78.4182 %\nTotal Number of Instances             1600     \n\n\n=== Detailed Accuracy By Class ===\n\n                 TP Rate  FP Rate  Precision  Recall   F-Measure  MCC      ROC Area  PRC Area  Class\n                 0.920    0.064    0.868      0.920    0.893      0.843    0.957     0.854     ENERGETIC\n                 0.673    0.058    0.729      0.673    0.700      0.635    0.874     0.592     HAPPY_CHILL\n                 0.902    0.072    0.851      0.902    0.876      0.818    0.955     0.838     SAD_BALLAD\n                 0.720    0.036    0.821      0.720    0.767      0.720    0.909     0.690     FOCUS_ACOUSTIC\nWeighted Avg.    0.831    0.060    0.828      0.831    0.828      0.773    0.932     0.769     \n\n\n=== Confusion Matrix ===\n\n   a   b   c   d   <-- classified as\n 460  11   1  28 |   a = ENERGETIC\n  14 202  70  14 |   b = HAPPY_CHILL\n   0  44 451   5 |   c = SAD_BALLAD\n  56  20   8 216 |   d = FOCUS_ACOUSTIC"
+      },
+      "SMO_Poly": {
+        "correct": 1322,
+        "accuracy_pct": 82.625,
+        "total": 1600,
+        "kappa": 0.761,
+        "cv_section": "Correctly Classified Instances        1322               82.625  %\nIncorrectly Classified Instances       278               17.375  %\nKappa statistic                          0.761 \nMean absolute error                      0.2671\nRoot mean squared error                  0.338 \nRelative absolute error                 72.7475 %\nRoot relative squared error             78.8751 %\nTotal Number of Instances             1600     \n\n\n=== Detailed Accuracy By Class ===\n\n                 TP Rate  FP Rate  Precision  Recall   F-Measure  MCC      ROC Area  PRC Area  Class\n                 0.912    0.073    0.851      0.912    0.880      0.824    0.950     0.832     ENERGETIC\n                 0.617    0.052    0.734      0.617    0.670      0.606    0.848     0.556     HAPPY_CHILL\n                 0.940    0.080    0.842      0.940    0.888      0.836    0.954     0.835     SAD_BALLAD\n                 0.703    0.033    0.831      0.703    0.762      0.716    0.899     0.687     FOCUS_ACOUSTIC\nWeighted Avg.    0.826    0.064    0.822      0.826    0.821      0.767    0.923     0.754     \n\n\n=== Confusion Matrix ===\n\n   a   b   c   d   <-- classified as\n 456  14   0  30 |   a = ENERGETIC\n  23 185  79  13 |   b = HAPPY_CHILL\n   1  29 470   0 |   c = SAD_BALLAD\n  56  24   9 211 |   d = FOCUS_ACOUSTIC"
+      },
+      "IBk_kNN7": {
+        "correct": 1284,
+        "accuracy_pct": 80.25,
+        "total": 1600,
+        "kappa": 0.7272,
+        "cv_section": "Correctly Classified Instances        1284               80.25   %\nIncorrectly Classified Instances       316               19.75   %\nKappa statistic                          0.7272\nMean absolute error                      0.1339\nRoot mean squared error                  0.2676\nRelative absolute error                 36.4527 %\nRoot relative squared error             62.4462 %\nTotal Number of Instances             1600     \n\n\n=== Detailed Accuracy By Class ===\n\n                 TP Rate  FP Rate  Precision  Recall   F-Measure  MCC      ROC Area  PRC Area  Class\n                 0.928    0.097    0.813      0.928    0.866      0.804    0.967     0.906     ENERGETIC\n                 0.577    0.054    0.712      0.577    0.637      0.569    0.898     0.711     HAPPY_CHILL\n                 0.920    0.094    0.817      0.920    0.865      0.802    0.967     0.915     SAD_BALLAD\n                 0.623    0.028    0.839      0.623    0.715      0.671    0.921     0.822     FOCUS_ACOUSTIC\nWeighted Avg.    0.803    0.075    0.800      0.803    0.795      0.734    0.946     0.857     \n\n\n=== Confusion Matrix ===\n\n   a   b   c   d   <-- classified as\n 464  13   0  23 |   a = ENERGETIC\n  24 173  91  12 |   b = HAPPY_CHILL\n   0  39 460   1 |   c = SAD_BALLAD\n  83  18  12 187 |   d = FOCUS_ACOUSTIC"
+      },
+      "J48_C45": {
+        "correct": 1198,
+        "accuracy_pct": 74.875,
+        "total": 1600,
+        "kappa": 0.656,
+        "cv_section": "Correctly Classified Instances        1198               74.875  %\nIncorrectly Classified Instances       402               25.125  %\nKappa statistic                          0.656 \nMean absolute error                      0.145 \nRoot mean squared error                  0.3276\nRelative absolute error                 39.488  %\nRoot relative squared error             76.4604 %\nTotal Number of Instances             1600     \n\n\n=== Detailed Accuracy By Class ===\n\n                 TP Rate  FP Rate  Precision  Recall   F-Measure  MCC      ROC Area  PRC Area  Class\n                 0.836    0.098    0.795      0.836    0.815      0.728    0.908     0.769     ENERGETIC\n                 0.537    0.087    0.588      0.537    0.561      0.466    0.772     0.471     HAPPY_CHILL\n                 0.848    0.092    0.808      0.848    0.827      0.746    0.917     0.787     SAD_BALLAD\n                 0.650    0.062    0.709      0.650    0.678      0.609    0.854     0.615     FOCUS_ACOUSTIC\nWeighted Avg.    0.749    0.087    0.744      0.749    0.746      0.662    0.875     0.690     \n\n\n=== Confusion Matrix ===\n\n   a   b   c   d   <-- classified as\n 418  31   0  51 |   a = ENERGETIC\n  31 161  87  21 |   b = HAPPY_CHILL\n   3  65 424   8 |   c = SAD_BALLAD\n  74  17  14 195 |   d = FOCUS_ACOUSTIC"
+      }
+    },
+    "full53": {
+      "SMO_RBF": {
+        "correct": 1393,
+        "accuracy_pct": 87.0625,
+        "total": 1600,
+        "kappa": 0.8222,
+        "cv_section": "Correctly Classified Instances        1393               87.0625 %\nIncorrectly Classified Instances       207               12.9375 %\nKappa statistic                          0.8222\nMean absolute error                      0.2626\nRoot mean squared error                  0.3313\nRelative absolute error                 71.5135 %\nRoot relative squared error             77.3222 %\nTotal Number of Instances             1600     \n\n\n=== Detailed Accuracy By Class ===\n\n                 TP Rate  FP Rate  Precision  Recall   F-Measure  MCC      ROC Area  PRC Area  Class\n                 0.946    0.046    0.903      0.946    0.924      0.889    0.969     0.889     ENERGETIC\n                 0.707    0.034    0.828      0.707    0.763      0.716    0.893     0.670     HAPPY_CHILL\n                 0.948    0.080    0.843      0.948    0.893      0.843    0.954     0.834     SAD_BALLAD\n                 0.780    0.018    0.907      0.780    0.839      0.808    0.926     0.785     FOCUS_ACOUSTIC\nWeighted Avg.    0.871    0.049    0.871      0.871    0.868      0.827    0.942     0.811     \n\n\n=== Confusion Matrix ===\n\n   a   b   c   d   <-- classified as\n 473   6   3  18 |   a = ENERGETIC\n  10 212  73   5 |   b = HAPPY_CHILL\n   0  25 474   1 |   c = SAD_BALLAD\n  41  13  12 234 |   d = FOCUS_ACOUSTIC"
+      },
+      "SMO_Poly": {
+        "correct": 1351,
+        "accuracy_pct": 84.4375,
+        "total": 1600,
+        "kappa": 0.7875,
+        "cv_section": "Correctly Classified Instances        1351               84.4375 %\nIncorrectly Classified Instances       249               15.5625 %\nKappa statistic                          0.7875\nMean absolute error                      0.265 \nRoot mean squared error                  0.3342\nRelative absolute error                 72.166  %\nRoot relative squared error             78.0071 %\nTotal Number of Instances             1600     \n\n\n=== Detailed Accuracy By Class ===\n\n                 TP Rate  FP Rate  Precision  Recall   F-Measure  MCC      ROC Area  PRC Area  Class\n                 0.918    0.058    0.878      0.918    0.897      0.850    0.965     0.880     ENERGETIC\n                 0.727    0.066    0.717      0.727    0.722      0.657    0.878     0.593     HAPPY_CHILL\n                 0.892    0.050    0.890      0.892    0.891      0.842    0.965     0.874     SAD_BALLAD\n                 0.760    0.034    0.838      0.760    0.797      0.755    0.921     0.723     FOCUS_ACOUSTIC\nWeighted Avg.    0.844    0.053    0.844      0.844    0.844      0.793    0.941     0.795     \n\n\n=== Confusion Matrix ===\n\n   a   b   c   d   <-- classified as\n 459  12   0  29 |   a = ENERGETIC\n  19 218  50  13 |   b = HAPPY_CHILL\n   1  51 446   2 |   c = SAD_BALLAD\n  44  23   5 228 |   d = FOCUS_ACOUSTIC"
+      },
+      "IBk_kNN7": {
+        "correct": 1286,
+        "accuracy_pct": 80.375,
+        "total": 1600,
+        "kappa": 0.73,
+        "cv_section": "Correctly Classified Instances        1286               80.375  %\nIncorrectly Classified Instances       314               19.625  %\nKappa statistic                          0.73  \nMean absolute error                      0.1351\nRoot mean squared error                  0.2598\nRelative absolute error                 36.7915 %\nRoot relative squared error             60.6342 %\nTotal Number of Instances             1600     \n\n\n=== Detailed Accuracy By Class ===\n\n                 TP Rate  FP Rate  Precision  Recall   F-Measure  MCC      ROC Area  PRC Area  Class\n                 0.936    0.093    0.821      0.936    0.875      0.816    0.978     0.940     ENERGETIC\n                 0.633    0.069    0.679      0.633    0.655      0.579    0.919     0.739     HAPPY_CHILL\n                 0.878    0.079    0.835      0.878    0.856      0.788    0.971     0.929     SAD_BALLAD\n                 0.630    0.027    0.844      0.630    0.721      0.678    0.941     0.868     FOCUS_ACOUSTIC\nWeighted Avg.    0.804    0.072    0.803      0.804    0.799      0.737    0.958     0.885     \n\n\n=== Confusion Matrix ===\n\n   a   b   c   d   <-- classified as\n 468   7   1  24 |   a = ENERGETIC\n  24 190  76  10 |   b = HAPPY_CHILL\n   1  59 439   1 |   c = SAD_BALLAD\n  77  24  10 189 |   d = FOCUS_ACOUSTIC"
+      },
+      "J48_C45": {
+        "correct": 1157,
+        "accuracy_pct": 72.3125,
+        "total": 1600,
+        "kappa": 0.6222,
+        "cv_section": "Correctly Classified Instances        1157               72.3125 %\nIncorrectly Classified Instances       443               27.6875 %\nKappa statistic                          0.6222\nMean absolute error                      0.1489\nRoot mean squared error                  0.3508\nRelative absolute error                 40.558  %\nRoot relative squared error             81.8618 %\nTotal Number of Instances             1600     \n\n\n=== Detailed Accuracy By Class ===\n\n                 TP Rate  FP Rate  Precision  Recall   F-Measure  MCC      ROC Area  PRC Area  Class\n                 0.796    0.099    0.785      0.796    0.790      0.694    0.880     0.727     ENERGETIC\n                 0.527    0.099    0.551      0.527    0.538      0.435    0.763     0.456     HAPPY_CHILL\n                 0.822    0.092    0.803      0.822    0.812      0.726    0.894     0.761     SAD_BALLAD\n                 0.633    0.080    0.646      0.633    0.640      0.558    0.816     0.523     FOCUS_ACOUSTIC\nWeighted Avg.    0.723    0.093    0.721      0.723    0.722      0.630    0.850     0.648     \n\n\n=== Confusion Matrix ===\n\n   a   b   c   d   <-- classified as\n 398  28   3  71 |   a = ENERGETIC\n  31 158  87  24 |   b = HAPPY_CHILL\n   5  75 411   9 |   c = SAD_BALLAD\n  73  26  11 190 |   d = FOCUS_ACOUSTIC"
+      }
+    }
+  },
+  "sklearn_results": {
+    "top14": [
+      {
+        "algorithm": "SVM (RBF Kernel)",
+        "params": "SVC(C=8.0, kernel='rbf', gamma='scale')",
+        "cv10_acc_mean_pct": 83.25,
+        "cv10_acc_std_pct": 3.06,
+        "cv10_f1_macro": 0.8094,
+        "test80_20_acc_pct": 81.56,
+        "test80_20_precision_macro": 0.8111,
+        "test80_20_recall_macro": 0.7792,
+        "test80_20_f1_macro": 0.7881,
+        "confusion_matrix_80_20": [
+          [
+            92,
+            2,
+            0,
+            6
+          ],
+          [
+            4,
+            36,
+            16,
+            4
+          ],
+          [
+            0,
+            4,
+            93,
+            3
+          ],
+          [
+            18,
+            1,
+            1,
+            40
+          ]
+        ],
+        "per_class_80_20": {
+          "ENERGETIC": {
+            "precision": 0.8070175438596491,
+            "recall": 0.92,
+            "f1-score": 0.8598130841121495,
+            "support": 100.0
+          },
+          "HAPPY_CHILL": {
+            "precision": 0.8372093023255814,
+            "recall": 0.6,
+            "f1-score": 0.6990291262135923,
+            "support": 60.0
+          },
+          "SAD_BALLAD": {
+            "precision": 0.8454545454545455,
+            "recall": 0.93,
+            "f1-score": 0.8857142857142857,
+            "support": 100.0
+          },
+          "FOCUS_ACOUSTIC": {
+            "precision": 0.7547169811320755,
+            "recall": 0.6666666666666666,
+            "f1-score": 0.7079646017699115,
+            "support": 60.0
+          },
+          "accuracy": 0.815625,
+          "macro avg": {
+            "precision": 0.8110995931929628,
+            "recall": 0.7791666666666667,
+            "f1-score": 0.7881302744524847,
+            "support": 320.0
+          },
+          "weighted avg": {
+            "precision": 0.8148837060589964,
+            "recall": 0.815625,
+            "f1-score": 0.8092886270676679,
+            "support": 320.0
+          }
+        }
+      },
+      {
+        "algorithm": "SVM (Polynomial d=3)",
+        "params": "SVC(C=4.0, kernel='poly', degree=3, gamma='scale')",
+        "cv10_acc_mean_pct": 82.25,
+        "cv10_acc_std_pct": 3.53,
+        "cv10_f1_macro": 0.7979,
+        "test80_20_acc_pct": 81.56,
+        "test80_20_precision_macro": 0.8008,
+        "test80_20_recall_macro": 0.7858,
+        "test80_20_f1_macro": 0.7912,
+        "confusion_matrix_80_20": [
+          [
+            92,
+            3,
+            0,
+            5
+          ],
+          [
+            3,
+            41,
+            12,
+            4
+          ],
+          [
+            0,
+            7,
+            89,
+            4
+          ],
+          [
+            17,
+            3,
+            1,
+            39
+          ]
+        ],
+        "per_class_80_20": {
+          "ENERGETIC": {
+            "precision": 0.8214285714285714,
+            "recall": 0.92,
+            "f1-score": 0.8679245283018868,
+            "support": 100.0
+          },
+          "HAPPY_CHILL": {
+            "precision": 0.7592592592592593,
+            "recall": 0.6833333333333333,
+            "f1-score": 0.7192982456140351,
+            "support": 60.0
+          },
+          "SAD_BALLAD": {
+            "precision": 0.8725490196078431,
+            "recall": 0.89,
+            "f1-score": 0.8811881188118812,
+            "support": 100.0
+          },
+          "FOCUS_ACOUSTIC": {
+            "precision": 0.75,
+            "recall": 0.65,
+            "f1-score": 0.6964285714285714,
+            "support": 60.0
+          },
+          "accuracy": 0.815625,
+          "macro avg": {
+            "precision": 0.8008092125739185,
+            "recall": 0.7858333333333334,
+            "f1-score": 0.7912098660390936,
+            "support": 320.0
+          },
+          "weighted avg": {
+            "precision": 0.8123541083099907,
+            "recall": 0.815625,
+            "f1-score": 0.8120464804185413,
+            "support": 320.0
+          }
+        }
+      },
+      {
+        "algorithm": "kNN (Euclidean, K=7)",
+        "params": "KNeighborsClassifier(n_neighbors=7, weights='distance', metric='euclidean')",
+        "cv10_acc_mean_pct": 79.75,
+        "cv10_acc_std_pct": 3.62,
+        "cv10_f1_macro": 0.7662,
+        "test80_20_acc_pct": 80.31,
+        "test80_20_precision_macro": 0.8006,
+        "test80_20_recall_macro": 0.7592,
+        "test80_20_f1_macro": 0.7692,
+        "confusion_matrix_80_20": [
+          [
+            92,
+            2,
+            0,
+            6
+          ],
+          [
+            5,
+            33,
+            19,
+            3
+          ],
+          [
+            0,
+            5,
+            95,
+            0
+          ],
+          [
+            20,
+            2,
+            1,
+            37
+          ]
+        ],
+        "per_class_80_20": {
+          "ENERGETIC": {
+            "precision": 0.7863247863247863,
+            "recall": 0.92,
+            "f1-score": 0.847926267281106,
+            "support": 100.0
+          },
+          "HAPPY_CHILL": {
+            "precision": 0.7857142857142857,
+            "recall": 0.55,
+            "f1-score": 0.6470588235294118,
+            "support": 60.0
+          },
+          "SAD_BALLAD": {
+            "precision": 0.8260869565217391,
+            "recall": 0.95,
+            "f1-score": 0.8837209302325582,
+            "support": 100.0
+          },
+          "FOCUS_ACOUSTIC": {
+            "precision": 0.8043478260869565,
+            "recall": 0.6166666666666667,
+            "f1-score": 0.6981132075471698,
+            "support": 60.0
+          },
+          "accuracy": 0.803125,
+          "macro avg": {
+            "precision": 0.8006184636619419,
+            "recall": 0.7591666666666667,
+            "f1-score": 0.7692048071475615,
+            "support": 320.0
+          },
+          "weighted avg": {
+            "precision": 0.802015315602272,
+            "recall": 0.803125,
+            "f1-score": 0.7933595050498791,
+            "support": 320.0
+          }
+        }
+      },
+      {
+        "algorithm": "Decision Tree (C4.5 / Entropy)",
+        "params": "DecisionTreeClassifier(criterion='entropy', max_depth=10, min_samples_leaf=4)",
+        "cv10_acc_mean_pct": 74.0,
+        "cv10_acc_std_pct": 3.27,
+        "cv10_f1_macro": 0.7123,
+        "test80_20_acc_pct": 77.5,
+        "test80_20_precision_macro": 0.7568,
+        "test80_20_recall_macro": 0.7467,
+        "test80_20_f1_macro": 0.7504,
+        "confusion_matrix_80_20": [
+          [
+            87,
+            2,
+            0,
+            11
+          ],
+          [
+            7,
+            37,
+            14,
+            2
+          ],
+          [
+            0,
+            11,
+            85,
+            4
+          ],
+          [
+            16,
+            3,
+            2,
+            39
+          ]
+        ],
+        "per_class_80_20": {
+          "ENERGETIC": {
+            "precision": 0.7909090909090909,
+            "recall": 0.87,
+            "f1-score": 0.8285714285714286,
+            "support": 100.0
+          },
+          "HAPPY_CHILL": {
+            "precision": 0.6981132075471698,
+            "recall": 0.6166666666666667,
+            "f1-score": 0.6548672566371682,
+            "support": 60.0
+          },
+          "SAD_BALLAD": {
+            "precision": 0.8415841584158416,
+            "recall": 0.85,
+            "f1-score": 0.845771144278607,
+            "support": 100.0
+          },
+          "FOCUS_ACOUSTIC": {
+            "precision": 0.6964285714285714,
+            "recall": 0.65,
+            "f1-score": 0.6724137931034483,
+            "support": 60.0
+          },
+          "accuracy": 0.775,
+          "macro avg": {
+            "precision": 0.7567587570751684,
+            "recall": 0.7466666666666667,
+            "f1-score": 0.7504059056476631,
+            "support": 320.0
+          },
+          "weighted avg": {
+            "precision": 0.7716307239719928,
+            "recall": 0.775,
+            "f1-score": 0.7720972508420018,
+            "support": 320.0
+          }
+        }
+      }
+    ],
+    "full53": [
+      {
+        "algorithm": "SVM (RBF Kernel)",
+        "params": "SVC(C=8.0, kernel='rbf', gamma='scale')",
+        "cv10_acc_mean_pct": 87.69,
+        "cv10_acc_std_pct": 2.59,
+        "cv10_f1_macro": 0.8601,
+        "test80_20_acc_pct": 86.88,
+        "test80_20_precision_macro": 0.8642,
+        "test80_20_recall_macro": 0.8467,
+        "test80_20_f1_macro": 0.8522,
+        "confusion_matrix_80_20": [
+          [
+            98,
+            0,
+            0,
+            2
+          ],
+          [
+            2,
+            48,
+            8,
+            2
+          ],
+          [
+            0,
+            10,
+            89,
+            1
+          ],
+          [
+            12,
+            3,
+            2,
+            43
+          ]
+        ],
+        "per_class_80_20": {
+          "ENERGETIC": {
+            "precision": 0.875,
+            "recall": 0.98,
+            "f1-score": 0.9245283018867925,
+            "support": 100.0
+          },
+          "HAPPY_CHILL": {
+            "precision": 0.7868852459016393,
+            "recall": 0.8,
+            "f1-score": 0.7933884297520661,
+            "support": 60.0
+          },
+          "SAD_BALLAD": {
+            "precision": 0.898989898989899,
+            "recall": 0.89,
+            "f1-score": 0.8944723618090452,
+            "support": 100.0
+          },
+          "FOCUS_ACOUSTIC": {
+            "precision": 0.8958333333333334,
+            "recall": 0.7166666666666667,
+            "f1-score": 0.7962962962962963,
+            "support": 60.0
+          },
+          "accuracy": 0.86875,
+          "macro avg": {
+            "precision": 0.8641771195562179,
+            "recall": 0.8466666666666667,
+            "f1-score": 0.85217134743605,
+            "support": 320.0
+          },
+          "weighted avg": {
+            "precision": 0.8698815770409007,
+            "recall": 0.86875,
+            "f1-score": 0.8665035935390172,
+            "support": 320.0
+          }
+        }
+      },
+      {
+        "algorithm": "SVM (Polynomial d=3)",
+        "params": "SVC(C=4.0, kernel='poly', degree=3, gamma='scale')",
+        "cv10_acc_mean_pct": 84.25,
+        "cv10_acc_std_pct": 2.3,
+        "cv10_f1_macro": 0.8246,
+        "test80_20_acc_pct": 82.5,
+        "test80_20_precision_macro": 0.8092,
+        "test80_20_recall_macro": 0.8,
+        "test80_20_f1_macro": 0.8036,
+        "confusion_matrix_80_20": [
+          [
+            92,
+            2,
+            0,
+            6
+          ],
+          [
+            3,
+            41,
+            11,
+            5
+          ],
+          [
+            0,
+            9,
+            88,
+            3
+          ],
+          [
+            13,
+            2,
+            2,
+            43
+          ]
+        ],
+        "per_class_80_20": {
+          "ENERGETIC": {
+            "precision": 0.8518518518518519,
+            "recall": 0.92,
+            "f1-score": 0.8846153846153846,
+            "support": 100.0
+          },
+          "HAPPY_CHILL": {
+            "precision": 0.7592592592592593,
+            "recall": 0.6833333333333333,
+            "f1-score": 0.7192982456140351,
+            "support": 60.0
+          },
+          "SAD_BALLAD": {
+            "precision": 0.8712871287128713,
+            "recall": 0.88,
+            "f1-score": 0.8756218905472637,
+            "support": 100.0
+          },
+          "FOCUS_ACOUSTIC": {
+            "precision": 0.7543859649122807,
+            "recall": 0.7166666666666667,
+            "f1-score": 0.7350427350427351,
+            "support": 60.0
+          },
+          "accuracy": 0.825,
+          "macro avg": {
+            "precision": 0.8091960511840658,
+            "recall": 0.8,
+            "f1-score": 0.8036445639548546,
+            "support": 320.0
+          },
+          "weighted avg": {
+            "precision": 0.8222894109586397,
+            "recall": 0.825,
+            "f1-score": 0.8227630823614719,
+            "support": 320.0
+          }
+        }
+      },
+      {
+        "algorithm": "kNN (Euclidean, K=7)",
+        "params": "KNeighborsClassifier(n_neighbors=7, weights='distance', metric='euclidean')",
+        "cv10_acc_mean_pct": 81.44,
+        "cv10_acc_std_pct": 3.09,
+        "cv10_f1_macro": 0.7861,
+        "test80_20_acc_pct": 80.94,
+        "test80_20_precision_macro": 0.8145,
+        "test80_20_recall_macro": 0.7775,
+        "test80_20_f1_macro": 0.7869,
+        "confusion_matrix_80_20": [
+          [
+            97,
+            1,
+            0,
+            2
+          ],
+          [
+            11,
+            40,
+            9,
+            0
+          ],
+          [
+            0,
+            14,
+            84,
+            2
+          ],
+          [
+            18,
+            3,
+            1,
+            38
+          ]
+        ],
+        "per_class_80_20": {
+          "ENERGETIC": {
+            "precision": 0.7698412698412699,
+            "recall": 0.97,
+            "f1-score": 0.8584070796460177,
+            "support": 100.0
+          },
+          "HAPPY_CHILL": {
+            "precision": 0.6896551724137931,
+            "recall": 0.6666666666666666,
+            "f1-score": 0.6779661016949152,
+            "support": 60.0
+          },
+          "SAD_BALLAD": {
+            "precision": 0.8936170212765957,
+            "recall": 0.84,
+            "f1-score": 0.865979381443299,
+            "support": 100.0
+          },
+          "FOCUS_ACOUSTIC": {
+            "precision": 0.9047619047619048,
+            "recall": 0.6333333333333333,
+            "f1-score": 0.7450980392156863,
+            "support": 60.0
+          },
+          "accuracy": 0.809375,
+          "macro avg": {
+            "precision": 0.8144688420733909,
+            "recall": 0.7775,
+            "f1-score": 0.7868626504999796,
+            "support": 320.0
+          },
+          "weighted avg": {
+            "precision": 0.8187839179447763,
+            "recall": 0.809375,
+            "f1-score": 0.8056952955111493,
+            "support": 320.0
+          }
+        }
+      },
+      {
+        "algorithm": "Decision Tree (C4.5 / Entropy)",
+        "params": "DecisionTreeClassifier(criterion='entropy', max_depth=10, min_samples_leaf=4)",
+        "cv10_acc_mean_pct": 73.56,
+        "cv10_acc_std_pct": 3.44,
+        "cv10_f1_macro": 0.7038,
+        "test80_20_acc_pct": 70.31,
+        "test80_20_precision_macro": 0.6721,
+        "test80_20_recall_macro": 0.6675,
+        "test80_20_f1_macro": 0.6688,
+        "confusion_matrix_80_20": [
+          [
+            83,
+            5,
+            0,
+            12
+          ],
+          [
+            7,
+            29,
+            19,
+            5
+          ],
+          [
+            1,
+            15,
+            79,
+            5
+          ],
+          [
+            20,
+            6,
+            0,
+            34
+          ]
+        ],
+        "per_class_80_20": {
+          "ENERGETIC": {
+            "precision": 0.7477477477477478,
+            "recall": 0.83,
+            "f1-score": 0.7867298578199052,
+            "support": 100.0
+          },
+          "HAPPY_CHILL": {
+            "precision": 0.5272727272727272,
+            "recall": 0.48333333333333334,
+            "f1-score": 0.5043478260869565,
+            "support": 60.0
+          },
+          "SAD_BALLAD": {
+            "precision": 0.8061224489795918,
+            "recall": 0.79,
+            "f1-score": 0.797979797979798,
+            "support": 100.0
+          },
+          "FOCUS_ACOUSTIC": {
+            "precision": 0.6071428571428571,
+            "recall": 0.5666666666666667,
+            "f1-score": 0.5862068965517241,
+            "support": 60.0
+          },
+          "accuracy": 0.703125,
+          "macro avg": {
+            "precision": 0.672071445285731,
+            "recall": 0.6675,
+            "f1-score": 0.668816094609596,
+            "support": 320.0
+          },
+          "weighted avg": {
+            "precision": 0.6982873585552156,
+            "recall": 0.703125,
+            "f1-score": 0.6997007779321599,
+            "support": 320.0
+          }
+        }
+      }
+    ]
+  },
+  "weka_infogain_raw": "WARNING: core mtj jar files are not available as resources to this classloader (jdk.internal.loader.ClassLoaders$AppClassLoader@11a4022a)\n\n\n=== Attribute Selection on all input data ===\n\nSearch Method:\n\tAttribute ranking.\n\nAttribute Evaluator (supervised, Class (nominal): 54 mood_label):\n\tInformation Gain Ranking Filter\n\nRanked attributes:\n 0.704   14 spectral_flatness_mean\n 0.687    8 spectral_centroid_mean\n 0.671   12 spectral_rolloff_mean\n 0.633   17 percussive_rms_mean\n 0.632    2 onset_strength_mean\n 0.595   28 mfcc_1_mean\n 0.571   26 chroma_stft_mean\n 0.571   20 spectral_contrast_2_mean\n 0.542   18 percussive_harmonic_ratio\n 0.538   21 spectral_contrast_3_mean\n 0.535   10 spectral_bandwidth_mean\n 0.521   29 mfcc_2_mean\n 0.49     6 zcr_mean\n 0.483   22 spectral_contrast_4_mean\n\nSelected attributes: 14,8,12,17,2,28,26,20,18,21,10,29,6,22 : 14\n\n",
+  "weka_cfs_raw": "WARNING: core mtj jar files are not available as resources to this classloader (jdk.internal.loader.ClassLoaders$AppClassLoader@11a4022a)\n\n\n=== Attribute Selection on all input data ===\n\nSearch Method:\n\tBest first.\n\tStart set: no attributes\n\tSearch direction: forward\n\tStale search after 5 node expansions\n\tTotal number of subsets evaluated: 861\n\tMerit of best subset found:    0.519\n\nAttribute Subset Evaluator (supervised, Class (nominal): 54 mood_label):\n\tCFS Subset Evaluator\n\tIncluding locally predictive attributes\n\nSelected attributes: 2,4,6,10,12,14,17,18,20,21,23,26,28,29,35,37 : 16\n                     onset_strength_mean\n                     rms_mean\n                     zcr_mean\n                     spectral_bandwidth_mean\n                     spectral_rolloff_mean\n                     spectral_flatness_mean\n                     percussive_rms_mean\n                     percussive_harmonic_ratio\n                     spectral_contrast_2_mean\n                     spectral_contrast_3_mean\n                     spectral_contrast_5_mean\n                     chroma_stft_mean\n                     mfcc_1_mean\n                     mfcc_2_mean\n                     mfcc_8_mean\n                     mfcc_10_mean\n\n"
+}
