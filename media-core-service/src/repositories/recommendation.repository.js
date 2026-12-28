@@ -47,6 +47,7 @@ async function candidates({ limit, premiumAllowed, excludeMediaIds = [] }) {
        m.album_id, m.cover_url, m.duration_seconds, m.release_date, m.visibility,
        m.status, m.access_tier, m.play_count, m.created_at, m.updated_at,
        COALESCE(mpm.popularity_score, 0) AS popularity_score,
+       COALESCE(mpm.trending_score_24h, 0) AS trending_score_24h,
        COALESCE(mpm.trending_score_7d, 0) AS trending_score_7d,
        al.title AS album_title,
        GROUP_CONCAT(DISTINCT ar.id ORDER BY ar.id) AS artist_ids,

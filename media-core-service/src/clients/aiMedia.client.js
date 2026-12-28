@@ -33,7 +33,36 @@ function getConfig() {
   return { baseUrl, timeoutMs };
 }
 
-async function request(path, options = {}) {
+const SMART_MOOD_UPSTREAM_CODES = new Set([
+  'MODEL_NOT_LOADED',
+  'SHA256_MISMATCH',
+  'MODEL_DESERIALIZATION_FAILED',
+  'INVALID_MODEL_CONTRACT',
+  'INVALID_FEATURE_SCHEMA',
+  'AUDIO_FEATURE_EXTRACTION_FAILED',
+  'MISSING_AUDIO_FEATURE',
+  'EMPTY_MODEL_FILE',
+  'MODEL_TOO_LARGE',
+  'INVALID_VERSION'
+]);
+
+function resolvePositiveTimeoutMs(envName, fallbackMs) {
+  const raw = process.env[envName];
+  if (raw === undefined || raw === null || String(raw).trim() === '') {
+    return fallbackMs;
+  }
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value <= 0) {
+    throw createClientError(
+      500,
+      `${envName} timeout configuration is invalid`,
+      'AI_MEDIA_CONFIG_ERROR'
+    );
+  }
+  return value;
+}
+
+async function request(path, options = {}, { timeoutMsOverride } = {}) {
   if (!isIntegrationEnabled()) {
     throw createClientError(
       503,
@@ -43,8 +72,9 @@ async function request(path, options = {}) {
   }
 
   const { baseUrl, timeoutMs } = getConfig();
+  const effectiveTimeoutMs = timeoutMsOverride ?? timeoutMs;
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  const timeout = setTimeout(() => controller.abort(), effectiveTimeoutMs);
 
   try {
     const response = await fetch(`${baseUrl}${path}`, {
@@ -58,17 +88,25 @@ async function request(path, options = {}) {
 
     if (!response.ok) {
       const details = body && typeof body === 'object' ? body.detail || body : body;
+      const upstreamCode = details && typeof details === 'object'
+        && SMART_MOOD_UPSTREAM_CODES.has(details.code)
+        ? details.code
+        : 'AI_MEDIA_REQUEST_FAILED';
+      const upstreamMessage = upstreamCode !== 'AI_MEDIA_REQUEST_FAILED'
+        && details.message
+        ? details.message
+        : 'AI media service rejected the request';
       throw createClientError(
         response.status >= 500 ? 502 : response.status,
-        'AI media service rejected the request',
-        'AI_MEDIA_REQUEST_FAILED',
+        upstreamMessage,
+        upstreamCode,
         details
       );
     }
 
     return body;
   } catch (error) {
-    if (error.code === 'AI_MEDIA_REQUEST_FAILED') {
+    if (error.code === 'AI_MEDIA_REQUEST_FAILED' || SMART_MOOD_UPSTREAM_CODES.has(error.code)) {
       throw error;
     }
     if (error.name === 'AbortError') {
@@ -216,6 +254,7 @@ async function clearRemoteSessionConfig() {
 
 function isModelNotLoadedError(error) {
   if (!error) return false;
+  if (error.code === 'MODEL_NOT_LOADED') return true;
   if (error.statusCode === 409) return true;
   const detailText = typeof error.details === 'object' && error.details !== null
     ? JSON.stringify(error.details)
@@ -246,6 +285,8 @@ async function loadMoodModel({
     method: 'POST',
     headers: internalAiHeaders(),
     body: form
+  }, {
+    timeoutMsOverride: resolvePositiveTimeoutMs('AI_MOOD_PREDICT_TIMEOUT_MS', 30000)
   });
 }
 
@@ -260,6 +301,8 @@ async function predictMoodFromFile({ mediaFileId }) {
     method: 'POST',
     headers: internalAiHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ media_file_id: Number(mediaFileId) })
+  }, {
+    timeoutMsOverride: resolvePositiveTimeoutMs('AI_MOOD_PREDICT_TIMEOUT_MS', 30000)
   });
 }
 
@@ -268,6 +311,8 @@ async function recommendMoodKnn(payload) {
     method: 'POST',
     headers: internalAiHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(payload || {})
+  }, {
+    timeoutMsOverride: resolvePositiveTimeoutMs('AI_MOOD_KNN_TIMEOUT_MS', 1500)
   });
 }
 

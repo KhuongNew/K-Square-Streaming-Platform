@@ -161,7 +161,7 @@ test('activateModel pushes LONGBLOB to AI RAM before flipping is_active in DB', 
   assert.equal(activated.runtime.loaded, true);
 });
 
-test('exportCleanFeedback neutralizes CSV formulas and preserves only clean rows', async () => {
+test('exportCleanFeedback anonymizes user_id as user_hash, neutralizes CSV formulas, and preserves only clean rows', async () => {
   aiModelRepository.listCleanFeedbackForExport = async () => [{
     feedback_id: 10,
     user_id: 3,
@@ -177,10 +177,56 @@ test('exportCleanFeedback neutralizes CSV formulas and preserves only clean rows
     created_at: new Date('2026-12-14T10:00:00.000Z')
   }];
 
-  const result = await aiModelService.exportCleanFeedback({ format: 'csv' });
-  assert.equal(result.count, 1);
-  assert.match(result.csv, /"'=CMD\(""calc""\)"/);
-  assert.match(result.csv, /FOCUS_ACOUSTIC/);
+  const csvResult = await aiModelService.exportCleanFeedback({ format: 'csv' });
+  assert.equal(csvResult.count, 1);
+  const [headerLine, dataLine] = csvResult.csv.trim().split('\n');
+  assert.match(headerLine, /\buser_hash\b/);
+  assert.doesNotMatch(headerLine, /\buser_id\b/);
+  assert.match(dataLine, /"[0-9a-f]{16}"/);
+  assert.match(csvResult.csv, /"'=CMD\(""calc""\)"/);
+  assert.match(csvResult.csv, /FOCUS_ACOUSTIC/);
+
+  const jsonResult = await aiModelService.exportCleanFeedback({ format: 'json' });
+  assert.equal(jsonResult.count, 1);
+  assert.equal(jsonResult.items[0].user_id, undefined);
+  assert.match(jsonResult.items[0].user_hash, /^[0-9a-f]{16}$/);
+});
+
+test('analyzeMediaFileMood persists prediction and returns mood_analyzed_at and audio_features_count', async () => {
+  const analyzedAt = '2026-12-28T15:00:00.000Z';
+  const vector53 = Array.from({ length: 53 }, (_, idx) => Number((idx / 52).toFixed(4)));
+  let capturedAnalysis;
+
+  aiMediaClient.predictMoodFromFile = async ({ mediaFileId }) => {
+    assert.equal(mediaFileId, 77);
+    return {
+      mood_label: 'energetic',
+      mood_confidence: 0.91234,
+      model_version: 'v1.0.0',
+      audio_features: vector53
+    };
+  };
+  mediaRepository.updateMoodAnalysis = async (mediaId, analysis) => {
+    assert.equal(mediaId, 12);
+    capturedAnalysis = analysis;
+    return {
+      id: mediaId,
+      mood_label: analysis.moodLabel,
+      mood_confidence: analysis.moodConfidence,
+      mood_model_version: analysis.moodModelVersion,
+      mood_analyzed_at: analyzedAt
+    };
+  };
+
+  const result = await aiModelService.analyzeMediaFileMood(12, 77);
+  assert.equal(capturedAnalysis.moodLabel, 'ENERGETIC');
+  assert.equal(capturedAnalysis.moodConfidence, 0.9123);
+  assert.equal(result.status, 'COMPLETED');
+  assert.equal(result.mood_label, 'ENERGETIC');
+  assert.equal(result.mood_confidence, 0.9123);
+  assert.equal(result.mood_model_version, 'v1.0.0');
+  assert.equal(result.mood_analyzed_at, analyzedAt);
+  assert.equal(result.audio_features_count, 53);
 });
 
 test('audio upload triggers best-effort mood analysis without failing upload when AI is offline', async () => {

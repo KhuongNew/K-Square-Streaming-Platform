@@ -248,10 +248,15 @@ GET  /api/admin/ai-models
 POST /api/admin/ai-models/upload          (multipart: model_file .sav <= 25MB, version, algorithm_name, accuracy, feature_schema_json)
 POST /api/admin/ai-models/:id/activate    (pushes LONGBLOB to ai-media-service RAM, then marks is_active = 1)
 GET  /api/admin/ai-models/segment-stats   (LIKE/DISLIKE & catalog counts by 4 mood segments)
-GET  /api/admin/ai-models/feedback-export (?format=csv|json, filters is_poison_suspect = 0)
+GET  /api/admin/ai-models/feedback-export (?format=csv|json, filters is_poison_suspect = 0, anonymizes user_id as one-way user_hash)
 POST /api/admin/ai-models/maintenance     (cleans orphan temp files, calls AI cleanup, runs ANALYZE TABLE)
 POST /api/admin/media/:id/analyze-mood    (re-runs mood inference on primary AUDIO file)
 ```
+
+Smart Mood runtime notes:
+- `GET /api/admin/media/:id` includes `audio_features_json` (53-dim normalized `[0, 1]` vector) alongside mood metadata for `AdminMediaForm`.
+- `POST /internal/ai/mood/recommend-knn` uses a fast fallback timeout (`AI_MOOD_KNN_TIMEOUT_MS`, default `1500` ms) while `.mp3` inference and `.sav` loading use `AI_MOOD_PREDICT_TIMEOUT_MS` (default `30000` ms).
+- `GET /api/admin/ai-models/feedback-export` never returns raw `user_id`; it emits a 16-hex-char HMAC-SHA256 `user_hash` (salted via `FEEDBACK_EXPORT_SALT` / `AUTH_CONTEXT_HEADER_SECRET`).
 
 Internal AI Mood endpoints on `ai-media-service` (`x-ai-media-secret` required, not proxied publicly):
 

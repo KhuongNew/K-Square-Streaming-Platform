@@ -162,7 +162,7 @@ function scoreCandidate(item, profile) {
 
 function popularityValue(item) {
   const popularity = Number(item.popularity_score || 0);
-  const trending = Number(item.trending_score_7d || 0);
+  const trending = Number(item.trending_score_24h || item.trending_score_7d || 0);
   const plays = Number(item.play_count || 0);
   return { popularity, trending, plays };
 }
@@ -282,9 +282,18 @@ async function callKnnWithAutoReload(payload) {
     if (!aiMediaClient.isModelNotLoadedError(error)) {
       throw error;
     }
-    const reloaded = await aiModelService.ensureActiveModelLoaded();
-    if (!reloaded.loaded) {
-      throw error;
+    let reloaded;
+    try {
+      reloaded = await aiModelService.ensureActiveModelLoaded();
+    } catch (reloadError) {
+      throw httpError(
+        503,
+        reloadError.message || 'Failed to auto-reload active AI model',
+        'MODEL_RELOAD_FAILED'
+      );
+    }
+    if (!reloaded?.loaded) {
+      throw httpError(503, 'Active AI model could not be reloaded into RAM', 'MODEL_RELOAD_FAILED');
     }
     return aiMediaClient.recommendMoodKnn(payload);
   }
@@ -412,7 +421,7 @@ async function handleProactiveRecommendations({
     }
 
     if (!mappedItems.length) {
-      throw httpError(502, 'AI service returned empty kNN ranking', 'AI_MEDIA_INVALID_RESPONSE');
+      throw httpError(502, 'AI service returned empty kNN ranking', 'AI_EMPTY_RANKING');
     }
 
     return {
@@ -432,7 +441,7 @@ async function handleProactiveRecommendations({
       overrideReason: error.code || 'AI_MEDIA_UNAVAILABLE',
       items: fallbackItems.map((item) => publicItem(
         item,
-        Number(item.trending_score_7d || item.popularity_score || item.play_count || 0),
+        Number(item.trending_score_24h || item.trending_score_7d || item.popularity_score || item.play_count || 0),
         ['KNOWLEDGE_OVERRIDE_TRENDING_FALLBACK'],
         { explanation: 'Dịch vụ AI đang bận hoặc chưa nạp model; hiển thị danh sách thịnh hành.' }
       )),

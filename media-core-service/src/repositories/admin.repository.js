@@ -148,7 +148,7 @@ async function createMedia(values) {
 
 async function findMedia(id) {
   const [rows] = await pool.execute(
-    `SELECT ${mediaColumns}, a.title AS album_title, a.slug AS album_slug,
+    `SELECT ${mediaColumns}, m.audio_features_json, a.title AS album_title, a.slug AS album_slug,
        (SELECT at.track_number
         FROM album_tracks at
         WHERE at.media_item_id = m.id AND at.album_id = m.album_id
