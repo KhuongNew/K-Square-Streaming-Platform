@@ -18,11 +18,14 @@ ai-media-service/
 ├── smart_mood_ml/
 │   ├── artifacts/
 │   │   ├── ksquare_mood_svm_rbf_v1.sav          # Pipeline(MinMaxScaler[0,1] + SVC RBF C=8.0)
-│   │   └── ksquare_mood_v1_metadata.json        # Metadata, SHA-256, confusion matrix, error stats
+│   │   ├── ksquare_mood_v1_metadata.json        # Metadata, SHA-256, confusion matrix, error stats
+│   │   ├── ksquare_mood_svm_rbf_v2.sav          # Phiên bản v2.0.0 sẵn sàng demo Kích hoạt nóng & Rollback
+│   │   └── ksquare_mood_v2_metadata.json        # Metadata v2.0.0 & đối chiếu v1 vs v2
 │   ├── charts/                                  # Biểu đồ đánh giá thực nghiệm 300 DPI
 │   ├── weka_evidence/                           # Ảnh chụp kiểm chứng Weka 3.8.6 (69.84% -> 87.06%)
 │   ├── feature_extractor.py
 │   ├── feature_schema.json                      # Khóa cứng thứ tự 53 đặc trưng + biên [1%, 99%]
+│   ├── retrain_v2_from_feedback.py              # Script lọc phản hồi sạch (is_poison_suspect=0) & xuất .sav v2
 │   ├── extract_deam_features.py
 │   ├── extract_mer4q_features.py
 │   ├── generate_datasets_and_run_weka.py
@@ -72,7 +75,21 @@ Toàn bộ 5 route đều xác thực qua header `x-ai-media-secret` (`hmac.comp
 
 ---
 
-## 4. Chạy kiểm thử
+## 4. Tái huấn luyện `.sav` v2 từ phản hồi sạch & Chạy kiểm thử
+
+### 4.1. Chạy tái huấn luyện từ tệp xuất `GET /api/admin/ai-models/feedback-export?format=csv`
+Script `smart_mood_ml/retrain_v2_from_feedback.py` tự động loại bỏ cột `user_id` (bảo vệ quyền riêng tư), loại mọi bản ghi `is_poison_suspect = 1`, kết hợp phản hồi sạch (`LIKE` và `DISLIKE` có `mood_context` xác định) với tập gốc 1.600 bài và xuất `ksquare_mood_svm_rbf_v2.sav` + `ksquare_mood_v2_metadata.json`:
+
+```powershell
+python smart_mood_ml/retrain_v2_from_feedback.py --feedback-csv path/to/feedback_export.csv --version v2.0.0
+```
+
+Bản mẫu `v2.0.0` đóng gói sẵn để Người 2 kiểm thử **Upload → Kích hoạt nóng v2 → Rollback v1** trên trang `AdminAIModels`:
+- Tệp: `smart_mood_ml/artifacts/ksquare_mood_svm_rbf_v2.sav` (`307,550 bytes`)
+- SHA-256: `cd97fd1d17c5b6640d226aee441973eb92cec8257211f0a0f7cfbd18a12833e0`
+- Hiệu năng 10-fold CV: `Accuracy = 86.94%`, `F1-macro = 0.8523` (`scikit-learn==1.5.2`)
+
+### 4.2. Chạy kiểm thử
 
 ```powershell
 cd ai-media-service

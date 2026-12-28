@@ -1,0 +1,145 @@
+{
+  "version": "v2.0.0",
+  "file_name": "ksquare_mood_svm_rbf_v2.sav",
+  "algorithm_name": "SVM_RBF_BALANCED",
+  "sklearn_version": "1.5.2",
+  "hyperparameters": {
+    "kernel": "rbf",
+    "C": 10.0,
+    "gamma": "scale",
+    "class_weight": null
+  },
+  "accuracy": 0.8694,
+  "test_80_20_accuracy": 0.8656,
+  "f1_macro": 0.8523,
+  "test_80_20_f1_macro": 0.8489,
+  "model_sha256": "cd97fd1d17c5b6640d226aee441973eb92cec8257211f0a0f7cfbd18a12833e0",
+  "file_size_bytes": 307550,
+  "classes": [
+    "ENERGETIC",
+    "FOCUS_ACOUSTIC",
+    "HAPPY_CHILL",
+    "SAD_BALLAD"
+  ],
+  "training_samples_total": 1600,
+  "base_samples": 1600,
+  "feedback_stats": {
+    "total_rows_read": 0,
+    "dropped_poison_suspect": 0,
+    "dropped_invalid_features": 0,
+    "dropped_ambiguous_dislike": 0,
+    "accepted_like": 0,
+    "accepted_corrective_dislike": 0
+  },
+  "v1_vs_v2_comparison": {
+    "v1_accuracy": 0.8769,
+    "v2_accuracy": 0.8694,
+    "delta_accuracy": -0.0075,
+    "v1_f1_macro": 0.8602,
+    "v2_f1_macro": 0.8523,
+    "delta_f1_macro": -0.0079
+  },
+  "confusion_matrix_json": {
+    "labels": [
+      "ENERGETIC",
+      "HAPPY_CHILL",
+      "SAD_BALLAD",
+      "FOCUS_ACOUSTIC"
+    ],
+    "cv10_oof_1600": [
+      [
+        475,
+        10,
+        1,
+        14
+      ],
+      [
+        18,
+        223,
+        46,
+        13
+      ],
+      [
+        0,
+        38,
+        460,
+        2
+      ],
+      [
+        39,
+        24,
+        4,
+        233
+      ]
+    ],
+    "test_80_20_320": [
+      [
+        99,
+        0,
+        0,
+        1
+      ],
+      [
+        3,
+        47,
+        8,
+        2
+      ],
+      [
+        0,
+        9,
+        88,
+        3
+      ],
+      [
+        13,
+        2,
+        2,
+        43
+      ]
+    ]
+  },
+  "error_distribution_4_segments": [
+    {
+      "mood_label": "ENERGETIC",
+      "total": 500,
+      "correct": 475,
+      "wrong": 25,
+      "error_rate_pct": 5.0,
+      "precision": 0.8929,
+      "recall": 0.95,
+      "f1_score": 0.9205
+    },
+    {
+      "mood_label": "HAPPY_CHILL",
+      "total": 300,
+      "correct": 223,
+      "wrong": 77,
+      "error_rate_pct": 25.67,
+      "precision": 0.7559,
+      "recall": 0.7433,
+      "f1_score": 0.7496
+    },
+    {
+      "mood_label": "SAD_BALLAD",
+      "total": 500,
+      "correct": 460,
+      "wrong": 40,
+      "error_rate_pct": 8.0,
+      "precision": 0.9002,
+      "recall": 0.92,
+      "f1_score": 0.91
+    },
+    {
+      "mood_label": "FOCUS_ACOUSTIC",
+      "total": 300,
+      "correct": 233,
+      "wrong": 67,
+      "error_rate_pct": 22.33,
+      "precision": 0.8893,
+      "recall": 0.7767,
+      "f1_score": 0.8292
+    }
+  ],
+  "created_at": "2026-12-28T14:11:20.851118+00:00"
+}

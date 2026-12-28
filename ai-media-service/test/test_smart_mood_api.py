@@ -209,3 +209,79 @@ def test_maintenance_cleanup_removes_only_stale_temp_files(
     assert data["bytes_freed"] >= len(b"stale-bytes")
     assert not stale_file.exists()
     assert fresh_file.exists()
+
+
+def test_hot_activate_v2_and_rollback_to_v1_in_ram() -> None:
+    sav_v2 = SERVICE_ROOT / "smart_mood_ml" / "artifacts" / "ksquare_mood_svm_rbf_v2.sav"
+    assert sav_v2.exists(), "ksquare_mood_svm_rbf_v2.sav must exist for v2 hot-swap test"
+
+    client = TestClient(main_api.app)
+    headers = {"x-ai-media-secret": TEST_SECRET}
+    schema_txt = SCHEMA_PATH.read_text(encoding="utf-8")
+
+    v1_bytes = SAV_PATH.read_bytes()
+    v1_sha = hashlib.sha256(v1_bytes).hexdigest()
+    v2_bytes = sav_v2.read_bytes()
+    v2_sha = hashlib.sha256(v2_bytes).hexdigest()
+    assert v1_sha != v2_sha
+
+    # 1. Load v1.0.0
+    r1 = client.post(
+        "/internal/ai/models/load",
+        headers=headers,
+        files={"model_file": ("ksquare_mood_svm_rbf_v1.sav", v1_bytes, "application/octet-stream")},
+        data={"version": "v1.0.0", "expected_sha256": v1_sha, "feature_schema_json": schema_txt},
+    )
+    assert r1.status_code == 200
+    assert r1.json()["version"] == "v1.0.0"
+
+    # 2. Hot-activate v2.0.0 (zero restart)
+    r2 = client.post(
+        "/internal/ai/models/load",
+        headers=headers,
+        files={"model_file": ("ksquare_mood_svm_rbf_v2.sav", v2_bytes, "application/octet-stream")},
+        data={"version": "v2.0.0", "expected_sha256": v2_sha, "feature_schema_json": schema_txt},
+    )
+    assert r2.status_code == 200
+    assert r2.json()["version"] == "v2.0.0"
+    assert r2.json()["model_sha256"] == v2_sha
+
+    # 3. Rollback to v1.0.0 (zero restart)
+    r3 = client.post(
+        "/internal/ai/models/load",
+        headers=headers,
+        files={"model_file": ("ksquare_mood_svm_rbf_v1.sav", v1_bytes, "application/octet-stream")},
+        data={"version": "v1.0.0", "expected_sha256": v1_sha, "feature_schema_json": schema_txt},
+    )
+    assert r3.status_code == 200
+    active = client.get("/internal/ai/models/active", headers=headers).json()
+    assert active["loaded"] is True
+    assert active["version"] == "v1.0.0"
+    assert active["model_sha256"] == v1_sha
+
+
+def test_retrain_feedback_sanitizer_strips_user_id_and_poison_rows(tmp_path: Path) -> None:
+    sys.path.insert(0, str(SERVICE_ROOT / "smart_mood_ml"))
+    from retrain_v2_from_feedback import load_clean_feedback, load_feature_schema
+
+    feature_names, _ = load_feature_schema(SCHEMA_PATH)
+    vec_json = json.dumps([0.5] * len(feature_names))
+    csv_path = tmp_path / "feedback_export.csv"
+    csv_path.write_text(
+        "feedback_id,user_id,media_item_id,mood_context,predicted_mood_label,feedback_type,is_poison_suspect,audio_features_json\n"
+        f'1,999,10,ENERGETIC,ENERGETIC,LIKE,0,"{vec_json}"\n'
+        f'2,999,11,HAPPY_CHILL,SAD_BALLAD,DISLIKE,0,"{vec_json}"\n'
+        f'3,999,12,SAD_BALLAD,SAD_BALLAD,DISLIKE,0,"{vec_json}"\n'
+        f'4,888,13,ENERGETIC,ENERGETIC,LIKE,1,"{vec_json}"\n',
+        encoding="utf-8",
+    )
+
+    x_fb, y_fb, w_fb, stats = load_clean_feedback(csv_path, feature_names)
+    assert stats["total_rows_read"] == 4
+    assert stats["dropped_poison_suspect"] == 1
+    assert stats["dropped_ambiguous_dislike"] == 1
+    assert stats["accepted_like"] == 1
+    assert stats["accepted_corrective_dislike"] == 1
+    assert len(x_fb) == 2
+    assert y_fb == ["ENERGETIC", "HAPPY_CHILL"]
+    assert w_fb == [1.5, 1.25]
