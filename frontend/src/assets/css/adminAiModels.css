@@ -401,3 +401,11 @@
 /* Trong form upload: hàng nhiều cột vẫn giữ khoảng cách dọc giữa các nhóm trường */
 .aim-modal .admin-form-row > .admin-form-group { margin-bottom: 20px; }
 .aim-modal .admin-form-row { margin-bottom: 0; }
+
+/* ─── Đánh giá trực tuyến: trước / sau v2 ─── */
+.aim-ba-dot { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; }
+.aim-ba-n { margin-left: 6px; font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+.aim-ba-delta { font-weight: 600; white-space: nowrap; }
+.aim-ba-delta.is-up { color: #34d399; }
+.aim-ba-delta.is-down { color: #f87171; }
+.aim-ba-total td { border-top: 2px solid var(--border-color); }

@@ -922,7 +922,7 @@ function SegmentCard({ segment }) {
   );
 }
 
-function StatsBlock({ stats, error, onRetry, loading }) {
+function StatsBlock({ stats, error, onRetry, loading, activeModel }) {
   const { notify } = useToast();
   const [exporting, setExporting] = useState('');
 
@@ -1015,6 +1015,8 @@ function StatsBlock({ stats, error, onRetry, loading }) {
         </div>
       </section>
 
+      <BeforeAfterBlock segments={segments} activeModel={activeModel} />
+
       <div className="aim-two-col">
         <section className="aim-card" aria-labelledby="aim-export-heading">
           <h2 className="aim-card-title" id="aim-export-heading">Xuất dữ liệu sạch để retrain .sav v2</h2>
@@ -1049,6 +1051,207 @@ function StatsBlock({ stats, error, onRetry, loading }) {
         </section>
       </div>
     </>
+  );
+}
+
+/* ───────────── Đánh giá trực tuyến: so sánh trước / sau khi nạp .sav v2 ───────────── */
+
+const BASELINE_KEY = 'ksquare.aim.onlineBaseline';
+
+function readBaseline() {
+  try {
+    const raw = window.localStorage.getItem(BASELINE_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && Array.isArray(parsed.segments) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeBaseline(value) {
+  try {
+    if (value) window.localStorage.setItem(BASELINE_KEY, JSON.stringify(value));
+    else window.localStorage.removeItem(BASELINE_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Số liệu thống kê của backend là LŨY KẾ. Để đo đúng "trước/sau":
+ *  - Giai đoạn A (trước): lũy kế tại thời điểm Admin bấm "Lưu mốc" (ngay trước khi kích hoạt v2).
+ *  - Giai đoạn B (sau):   lũy kế hiện tại − mốc A (chỉ phản hồi phát sinh sau khi nạp v2).
+ */
+function buildComparison(baseline, segments) {
+  const before = new Map((baseline?.segments || []).map((item) => [item.mood_label, item]));
+  return MOOD_LABELS.map((mood) => {
+    const now = segments.find((item) => item.mood_label === mood) || {};
+    const b = before.get(mood) || {};
+    const aLikes = Number(b.likes || 0);
+    const aDislikes = Number(b.dislikes || 0);
+    const bLikes = Math.max(0, Number(now.likes || 0) - aLikes);
+    const bDislikes = Math.max(0, Number(now.dislikes || 0) - aDislikes);
+    const aTotal = aLikes + aDislikes;
+    const bTotal = bLikes + bDislikes;
+    const aRate = aTotal > 0 ? aLikes / aTotal : null;
+    const bRate = bTotal > 0 ? bLikes / bTotal : null;
+    return {
+      mood,
+      aLikes, aDislikes, aTotal, aRate,
+      bLikes, bDislikes, bTotal, bRate,
+      delta: aRate !== null && bRate !== null ? bRate - aRate : null,
+      enough: aTotal >= MIN_SAMPLES_FOR_INSIGHT && bTotal >= MIN_SAMPLES_FOR_INSIGHT
+    };
+  });
+}
+
+function comparisonToCsv(baseline, activeVersion, rows) {
+  const head = ['mood_label', `truoc_${baseline.version || 'v1'}_like`, 'truoc_dislike', 'truoc_like_rate',
+    `sau_${activeVersion || 'v2'}_like`, 'sau_dislike', 'sau_like_rate', 'chenh_lech_diem_phan_tram', 'du_mau'];
+  const pct = (value) => (value === null ? '' : (value * 100).toFixed(2));
+  const lines = rows.map((r) => [
+    r.mood, r.aLikes, r.aDislikes, pct(r.aRate), r.bLikes, r.bDislikes, pct(r.bRate),
+    r.delta === null ? '' : (r.delta * 100).toFixed(2), r.enough ? 'yes' : 'no'
+  ].join(','));
+  return `\uFEFF${[head.join(','), ...lines].join('\n')}\n`;
+}
+
+function BeforeAfterBlock({ segments, activeModel }) {
+  const { notify } = useToast();
+  const [baseline, setBaseline] = useState(() => readBaseline());
+  const activeVersion = activeModel?.version || '';
+
+  const rows = useMemo(() => (baseline ? buildComparison(baseline, segments) : []), [baseline, segments]);
+  const sameVersion = Boolean(baseline && activeVersion && baseline.version === activeVersion);
+  const totals = useMemo(() => rows.reduce((acc, r) => ({
+    aLikes: acc.aLikes + r.aLikes, aTotal: acc.aTotal + r.aTotal,
+    bLikes: acc.bLikes + r.bLikes, bTotal: acc.bTotal + r.bTotal
+  }), { aLikes: 0, aTotal: 0, bLikes: 0, bTotal: 0 }), [rows]);
+
+  const saveBaseline = () => {
+    const snapshot = {
+      version: activeVersion || 'unknown',
+      savedAt: new Date().toISOString(),
+      segments: segments.map((item) => ({
+        mood_label: item.mood_label,
+        likes: Number(item.likes || 0),
+        dislikes: Number(item.dislikes || 0)
+      }))
+    };
+    if (!writeBaseline(snapshot)) {
+      notify({ type: 'error', title: 'Không lưu được mốc', message: 'Trình duyệt đang chặn lưu trữ cục bộ (chế độ riêng tư?).' });
+      return;
+    }
+    setBaseline(snapshot);
+    notify({ type: 'success', title: 'Đã lưu mốc "trước"', message: `Lũy kế hiện tại của ${snapshot.version} được dùng làm giai đoạn A. Hãy kích hoạt .sav v2 rồi để người nghe tiếp tục 👍/👎.` });
+  };
+
+  const clearBaseline = () => {
+    writeBaseline(null);
+    setBaseline(null);
+  };
+
+  const exportCsv = () => {
+    const blob = new Blob([comparisonToCsv(baseline, activeVersion, rows)], { type: 'text/csv;charset=utf-8' });
+    const now = new Date();
+    const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    triggerDownload(blob, `ksquare-online-before-after-${stamp}.csv`);
+  };
+
+  const overall = (likes, total) => (total > 0 ? formatPercent(likes / total, 1) : '—');
+
+  return (
+    <section className="aim-card" aria-labelledby="aim-ba-heading">
+      <header className="aim-card-header">
+        <div>
+          <h2 className="aim-card-title" id="aim-ba-heading">Đánh giá trực tuyến — trước / sau khi nạp .sav v2</h2>
+          <p className="aim-card-subtitle">
+            Số liệu của hệ thống là <strong>lũy kế</strong>, nên cần lưu một mốc ngay trước khi kích hoạt v2.
+            Giai đoạn sau = lũy kế hiện tại − mốc đã lưu (chỉ tính phản hồi phát sinh sau khi nạp v2).
+          </p>
+        </div>
+        <div className="aim-card-actions">
+          <button type="button" className="admin-btn admin-btn-primary" onClick={saveBaseline} disabled={!activeModel}>
+            {baseline ? 'Lưu lại mốc mới' : 'Lưu mốc "trước v2"'}
+          </button>
+          {baseline && (
+            <>
+              <button type="button" className="admin-btn admin-btn-secondary" onClick={exportCsv}>Xuất CSV so sánh</button>
+              <button type="button" className="admin-btn admin-btn-secondary" onClick={clearBaseline}>Xóa mốc</button>
+            </>
+          )}
+        </div>
+      </header>
+
+      {!baseline ? (
+        <InlineNotice tone="info" title="Chưa có mốc so sánh">
+          Quy trình: (1) khi đang chạy v1, bấm <strong>Lưu mốc "trước v2"</strong> → (2) Upload &amp; Kích hoạt nóng v2 ở tab Phiên bản →
+          (3) để người nghe tiếp tục 👍/👎 → (4) quay lại tab này để xem so sánh.
+        </InlineNotice>
+      ) : (
+        <>
+          <p className="aim-muted">
+            Mốc lưu lúc {new Date(baseline.savedAt).toLocaleString('vi-VN')} · phiên bản tại mốc: <strong>{baseline.version}</strong> ·
+            phiên bản đang active: <strong>{activeVersion || '—'}</strong>
+          </p>
+          {sameVersion && (
+            <InlineNotice tone="warn" title="Phiên bản active chưa đổi">
+              Vẫn đang chạy {activeVersion}, nên giai đoạn "sau" chỉ là phản hồi tiếp theo của chính phiên bản này. Hãy kích hoạt v2 trước khi đọc kết luận.
+            </InlineNotice>
+          )}
+
+          <div className="aim-table-wrapper admin-table-container">
+            <table className="admin-table aim-table">
+              <thead>
+                <tr>
+                  <th>Phân khúc</th>
+                  <th>Trước ({baseline.version})</th>
+                  <th>Sau ({activeVersion || 'v2'})</th>
+                  <th>Chênh lệch</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr key={row.mood}>
+                    <td><span className="aim-ba-dot" style={{ background: MOOD_META[row.mood]?.color }} />{MOOD_META[row.mood]?.label}</td>
+                    <td>
+                      <strong>{row.aRate === null ? '—' : formatPercent(row.aRate, 1)}</strong>
+                      <span className="aim-ba-n"> {row.aLikes}👍 / {row.aDislikes}👎</span>
+                    </td>
+                    <td>
+                      <strong>{row.bRate === null ? '—' : formatPercent(row.bRate, 1)}</strong>
+                      <span className="aim-ba-n"> {row.bLikes}👍 / {row.bDislikes}👎</span>
+                    </td>
+                    <td>
+                      {row.delta === null ? '—' : (
+                        <span className={`aim-ba-delta ${row.delta >= 0 ? 'is-up' : 'is-down'}`}>
+                          {row.delta >= 0 ? '▲ +' : '▼ '}{(row.delta * 100).toFixed(1)} điểm %
+                        </span>
+                      )}
+                      {!row.enough && row.delta !== null && <span className="aim-ba-n"> (mẫu &lt; {MIN_SAMPLES_FOR_INSIGHT})</span>}
+                    </td>
+                  </tr>
+                ))}
+                <tr className="aim-ba-total">
+                  <td><strong>Toàn hệ thống</strong></td>
+                  <td><strong>{overall(totals.aLikes, totals.aTotal)}</strong><span className="aim-ba-n"> {totals.aTotal} phản hồi</span></td>
+                  <td><strong>{overall(totals.bLikes, totals.bTotal)}</strong><span className="aim-ba-n"> {totals.bTotal} phản hồi</span></td>
+                  <td>
+                    {totals.aTotal > 0 && totals.bTotal > 0
+                      ? `${((totals.bLikes / totals.bTotal - totals.aLikes / totals.aTotal) * 100).toFixed(1)} điểm %`
+                      : '—'}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p className="aim-muted">
+            Chỉ tính bản ghi sạch (<code>is_poison_suspect = 0</code>). Phân khúc có dưới {MIN_SAMPLES_FOR_INSIGHT} phản hồi ở một giai đoạn chỉ mang tính tham khảo — không nên kết luận "v2 tốt hơn" từ mẫu quá nhỏ.
+          </p>
+        </>
+      )}
+    </section>
   );
 }
 
@@ -1358,7 +1561,7 @@ function AdminAIModels() {
                 )
             )}
             {activeTab === 'stats' && (
-              <StatsBlock stats={stats} error={statsError} loading={refreshing} onRetry={() => loadAll({ silent: true })} />
+              <StatsBlock stats={stats} error={statsError} loading={refreshing} activeModel={activeModel} onRetry={() => loadAll({ silent: true })} />
             )}
             {activeTab === 'maintenance' && <MaintenanceBlock onGoModels={() => selectTab('models')} />}
           </div>
