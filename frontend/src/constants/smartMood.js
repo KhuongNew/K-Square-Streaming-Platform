@@ -5,9 +5,6 @@
  *  - media-core-service/src/constants/smartMood.constants.js
  *  - Tài liệu 01, Bảng 1.1 (4 mã nhãn tâm trạng, chiến lược giải thích UI)
  *  - Tài liệu 03, Bảng 3.3 (4 mã strategy)
- *
- * KHÔNG tự ý đổi mã nhãn / mã strategy ở đây: các mã này là hợp đồng chung
- * giữa script train (Người 1), DB/API (Người 2) và UI (Người 3).
  */
 
 /** 4 mã nhãn tâm trạng chuẩn (mood_label). */
@@ -169,4 +166,45 @@ export function formatPercent(value, digits = 0) {
 export function isLowConfidence(confidence) {
   const number = Number(confidence);
   return Number.isFinite(number) && number < MOOD_CONFIDENCE_THRESHOLD;
+}
+
+/* ───────────── Nhãn hiển thị cho UI gợi ý ───────────── */
+
+/** Lý do (overrideReason) backend trả về khi kích hoạt Ghi đè tri thức. */
+export const OVERRIDE_REASON_LABELS = Object.freeze({
+  UNMATCHED_PROMPT: 'Hệ thống chưa hiểu rõ câu mô tả của bạn nên hiển thị danh sách phổ biến.',
+  SEED_LOW_CONFIDENCE: 'Bài gốc có độ tin cậy cảm xúc thấp (< 60%) nên chuyển sang gợi ý theo nghệ sĩ/thể loại.',
+  NO_HIGH_CONFIDENCE_CANDIDATES: 'Chưa có đủ bài đạt độ tin cậy ≥ 60% cho tâm trạng này, hiển thị danh sách an toàn.',
+  AI_MEDIA_UNAVAILABLE: 'Dịch vụ AI đang bận hoặc chưa nạp model, hiển thị danh sách thịnh hành.',
+  MODEL_RELOAD_FAILED: 'Chưa nạp lại được model AI đang kích hoạt, hiển thị danh sách thịnh hành.',
+  AI_EMPTY_RANKING: 'AI chưa xếp hạng được bài phù hợp, hiển thị danh sách thịnh hành.',
+  AI_MEDIA_TIMEOUT: 'Dịch vụ AI phản hồi quá chậm, hiển thị danh sách thịnh hành.',
+  NO_PLAY_HISTORY: 'Bạn chưa có lịch sử nghe nên hiển thị danh sách phổ biến.',
+  GUEST_COLD_START: 'Đăng nhập và nghe thêm vài bài để nhận gợi ý cá nhân hóa.'
+});
+
+/** Mã `reasons[]` trên từng bài -> nhãn ngắn tiếng Việt. */
+export const REASON_LABELS = Object.freeze({
+  KNN_EUCLIDEAN_SIMILARITY: 'Tương đồng âm thanh',
+  COLD_START_POPULAR_CATALOG: 'Phổ biến',
+  KNOWLEDGE_OVERRIDE_UNMATCHED_PROMPT: 'Ghi đè: prompt chưa khớp',
+  KNOWLEDGE_OVERRIDE_SAME_ARTIST_GENRE: 'Cùng nghệ sĩ / thể loại',
+  KNOWLEDGE_OVERRIDE_LOW_CONFIDENCE: 'Ghi đè: độ tin cậy thấp',
+  KNOWLEDGE_OVERRIDE_TRENDING_FALLBACK: 'Thịnh hành'
+});
+
+/** Chuyển một mã reason thành nhãn tiếng Việt (MOOD_<LABEL> -> tên mood). */
+export function getReasonLabel(code) {
+  const key = String(code || '').trim();
+  if (REASON_LABELS[key]) return REASON_LABELS[key];
+  if (key.startsWith('MOOD_')) {
+    const meta = getMoodMeta(key.slice(5));
+    if (meta) return `Tâm trạng ${meta.short}`;
+  }
+  return null;
+}
+
+/** Lấy thông điệp giải thích cho overrideReason (rơi về nhãn mặc định). */
+export function getOverrideReasonText(reason) {
+  return OVERRIDE_REASON_LABELS[String(reason || '').trim()] || null;
 }
