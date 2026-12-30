@@ -11,8 +11,12 @@ import {
   listAdminArtists,
   slugify,
   unwrapItems,
-  updateAdminMedia
+  updateAdminMedia,
+  analyzeAdminMediaMood
 } from '../../services/adminApi';
+import MoodBadge from '../../components/smartmood/MoodBadge';
+import { getMoodMeta, formatPercent, isLowConfidence, MOOD_CONFIDENCE_THRESHOLD } from '../../constants/smartMood';
+import '../../assets/css/smartMood.css';
 import { resolveApiUrl } from '../../services/apiClient';
 import { uploadMediaFile } from '../../services/mediaFileApi';
 /**
@@ -108,6 +112,8 @@ function AdminMediaForm() {
   const [mediaFile, setMediaFile] = useState(null);
   const [detectedDuration, setDetectedDuration] = useState(0);
   const [coverPreview, setCoverPreview] = useState('');
+  const [mood, setMood] = useState(null); // { label, confidence, modelVersion }
+  const [analyzing, setAnalyzing] = useState(false);
 
   useEffect(() => {
     async function loadForm() {
@@ -137,6 +143,11 @@ function AdminMediaForm() {
             featuredArtists: [],
             albumId: mediaItem.album_id ? String(mediaItem.album_id) : '',
             trackNumber: mediaItem.track_number ? String(mediaItem.track_number) : '1',
+          });
+          setMood({
+            label: mediaItem.mood_label || null,
+            confidence: mediaItem.mood_confidence ?? null,
+            modelVersion: mediaItem.mood_model_version || null
           });
           setDetectedDuration(Number(mediaItem.duration_seconds || 0));
           setCoverPreview(resolveApiUrl(mediaItem.cover_url) || '');
@@ -202,6 +213,23 @@ function AdminMediaForm() {
     }
   };
 
+  const handleAnalyzeMood = async () => {
+    setAnalyzing(true);
+    try {
+      const result = await analyzeAdminMediaMood(id);
+      setMood({
+        label: result.mood_label || null,
+        confidence: result.mood_confidence ?? null,
+        modelVersion: result.mood_model_version || null
+      });
+      notify('Mood analysis completed', 'success');
+    } catch (err) {
+      notify(err.message || 'Mood analysis failed. Make sure an AI model is active and the media file is uploaded.', 'error');
+    } finally {
+      setAnalyzing(false);
+    }
+  };
+
   const handleMediaFileChange = async (file) => {
     setMediaFile(file || null);
     if (!file) return;
@@ -252,6 +280,40 @@ function AdminMediaForm() {
 
       {/* Form */}
       <div className="admin-form">
+        {isEdit && (
+          <div className="sm-admin-box" style={{ '--mood-color': getMoodMeta(mood?.label)?.color }}>
+            <div className="sm-admin-box__row">
+              <div>
+                <h3 className="admin-form-group-title" style={{ margin: 0 }}>AI Mood Label</h3>
+                <div style={{ marginTop: 8 }}>
+                  {mood?.label
+                    ? <MoodBadge mood={mood.label} confidence={mood.confidence} showConfidence size="md" />
+                    : <span style={{ color: 'var(--text-muted)', fontSize: 13 }}>Not analyzed yet</span>}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="admin-btn admin-btn-secondary"
+                onClick={handleAnalyzeMood}
+                disabled={analyzing}
+              >
+                {analyzing ? 'Analyzing…' : (mood?.label ? 'Re-analyze mood' : 'Analyze mood')}
+              </button>
+            </div>
+            {mood?.label && (
+              <>
+                <div className="sm-admin-bar"><span style={{ width: formatPercent(mood.confidence) }} /></div>
+                <p className="sm-admin-box__meta">
+                  {getMoodMeta(mood.label)?.label} · Confidence {formatPercent(mood.confidence)}
+                  {mood.modelVersion ? ` · Model ${mood.modelVersion}` : ''}
+                  {isLowConfidence(mood.confidence)
+                    ? ` · Below ${formatPercent(MOOD_CONFIDENCE_THRESHOLD)} threshold — this track is excluded from AI recommendations (Knowledge Override applies).`
+                    : ''}
+                </p>
+              </>
+            )}
+          </div>
+        )}
         {/* Basic Information */}
         <div style={{ marginBottom: '24px' }}>
           <h3 className="admin-form-group-title">Basic Information</h3>
