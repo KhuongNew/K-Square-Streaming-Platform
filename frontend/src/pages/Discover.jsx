@@ -9,6 +9,7 @@ import {
   normalizeArtist,
   normalizeMediaItem
 } from '../services/catalogApi';
+import SmartMoodPanel from '../components/smartmood/SmartMoodPanel';
 import '../assets/css/Discover.css';
 
 const PAGE_SIZE = 10;
@@ -357,6 +358,7 @@ export default function Discover() {
 
   return (
     <div className="dc-page">
+      <SmartMoodPanel />
       <GenreSection onGenreClick={handleGenreClick} />
       <ArtistsSection />
 

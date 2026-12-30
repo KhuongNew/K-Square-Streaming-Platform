@@ -11,9 +11,16 @@ import {
   unfavoriteMedia
 } from '../services/userLibraryApi';
 import { formatDuration, labelFromEnum } from '../utils/formatters';
+import MoodBadge from './smartmood/MoodBadge';
+import RecommendationFeedback from './smartmood/RecommendationFeedback';
+import { formatPercent } from '../constants/smartMood';
 import '../assets/css/MediaCard.css';
 
-const MediaCard = ({ media, onPlayOverride, queue = [] }) => {
+/**
+ * `recommendation` (tuỳ chọn): { strategy, moodContext, promptText } — khi truyền vào,
+ * thẻ hiện thêm lý do gợi ý + nút 👍/👎 (Smart Mood).
+ */
+const MediaCard = ({ media, onPlayOverride, queue = [], recommendation = null }) => {
   const navigate = useNavigate();
   const { notify } = useToast();
   const user = useAuthStore((state) => state.user);
@@ -121,6 +128,7 @@ const MediaCard = ({ media, onPlayOverride, queue = [] }) => {
           <span className="badge-type">
             {item.media_type ? labelFromEnum(item.media_type) : (item.type?.toUpperCase() || 'AUDIO')}
           </span>
+          <MoodBadge mood={item.mood_label} confidence={item.mood_confidence} />
         </div>
 
         <button
@@ -153,6 +161,23 @@ const MediaCard = ({ media, onPlayOverride, queue = [] }) => {
           )}
         </div>
       </div>
+
+      {recommendation && (
+        <div className="sm-card-reason">
+          {(item.explanation || Number(item.similarity_score) > 0) && (
+            <p className="sm-card-reason__text" title={item.explanation || ''}>
+              {item.explanation || `Tương đồng ${formatPercent(item.similarity_score)}`}
+            </p>
+          )}
+          <RecommendationFeedback
+            mediaId={item.id}
+            moodContext={recommendation.moodContext || item.mood_label}
+            promptText={recommendation.promptText}
+            strategyUsed={recommendation.strategy}
+            compact
+          />
+        </div>
+      )}
 
       <div className="media-card-actions">
         <button
