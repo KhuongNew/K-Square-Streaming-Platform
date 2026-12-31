@@ -12,7 +12,8 @@ import {
   getMedia,
   getMediaLyrics,
   getMediaTimedLyrics,
-  getMediaSubtitles
+  getMediaSubtitles,
+  listSimilarMedia
 } from '../services/mediaApi';
 import {
   addMediaToDefaultPlaylist,
@@ -29,7 +30,12 @@ import {
   formatLyricTime,
   normalizeLyricLines
 } from '../utils/lyricsSync';
+import MediaCard from '../components/MediaCard';
+import MoodBadge from '../components/smartmood/MoodBadge';
+import RecommendationNotice from '../components/smartmood/RecommendationNotice';
+import { getMoodMeta, formatPercent, isLowConfidence, MOOD_CONFIDENCE_THRESHOLD } from '../constants/smartMood';
 import '../assets/css/MediaDetail.css';
+import '../assets/css/smartMood.css';
 
 const USE_MOCK = false;
 
@@ -67,6 +73,7 @@ const MediaDetail = () => {
   const [isFavorite, setIsFavorite] = useState(false);
   const [favoriteCount, setFavoriteCount] = useState(0);
   const lyricsScrollRef = useRef(null);
+  const [similar, setSimilar] = useState({ status: 'idle', data: null });
 
   const fetchMediaData = async () => {
     setLoading(true);
@@ -126,6 +133,7 @@ const MediaDetail = () => {
   };
 
   useEffect(() => {
+    setSimilar({ status: 'idle', data: null });
     fetchMediaData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mediaId]);
@@ -251,6 +259,17 @@ const MediaDetail = () => {
       setIsFavorite(!next);
       setFavoriteCount((c) => Math.max(0, c + (next ? -1 : 1)));
       notify(err.message || 'Không cập nhật được yêu thích', 'error');
+    }
+  };
+
+  const handleFindSimilar = async () => {
+    setSimilar({ status: 'loading', data: null });
+    try {
+      const data = await listSimilarMedia(media.id, { limit: 8 });
+      setSimilar({ status: 'done', data });
+    } catch (err) {
+      setSimilar({ status: 'idle', data: null });
+      notify(err.message || 'Không tìm được bài tương đồng', 'error');
     }
   };
 
@@ -396,6 +415,37 @@ const MediaDetail = () => {
             </div>
           )}
 
+          <div className="sidebar-card sm-detail-card">
+            <h3>Smart <span className="text-pink">Mood</span></h3>
+            {getMoodMeta(media.mood_label) ? (
+              <>
+                <div className="sm-detail-row">
+                  <MoodBadge mood={media.mood_label} confidence={media.mood_confidence} showConfidence size="md" />
+                </div>
+                <p className="sm-detail-muted">
+                  {getMoodMeta(media.mood_label).label}
+                  {media.mood_model_version ? ` · model ${media.mood_model_version}` : ''}
+                </p>
+                {isLowConfidence(media.mood_confidence) && (
+                  <p className="sm-detail-warn">
+                    Độ tin cậy {formatPercent(media.mood_confidence)} thấp hơn ngưỡng {formatPercent(MOOD_CONFIDENCE_THRESHOLD)}:
+                    nhãn chỉ mang tính tham khảo, bài này sẽ không được dùng cho gợi ý AI.
+                  </p>
+                )}
+                <button type="button" className="btn-outline-rounded sm-similar__btn" onClick={handleFindSimilar} disabled={similar.status === 'loading'}>
+                  {similar.status === 'loading' ? 'Đang tìm…' : 'Tìm bài tương đồng'}
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="sm-detail-muted">Bài hát này chưa được AI phân tích tâm trạng.</p>
+                <button type="button" className="btn-outline-rounded sm-similar__btn" onClick={handleFindSimilar} disabled={similar.status === 'loading'}>
+                  {similar.status === 'loading' ? 'Đang tìm…' : 'Tìm bài tương đồng'}
+                </button>
+              </>
+            )}
+          </div>
+
           {media.album && (
             <div className="sidebar-card">
               <h3>Liên kết <span className="text-pink">Nổi bật</span></h3>
@@ -452,6 +502,34 @@ const MediaDetail = () => {
           )}
         </div>
       </div>
+
+      {similar.status === 'done' && (
+        <section className="sm-similar">
+          <h3 className="section-title">Bài hát <span className="text-pink">Tương đồng</span></h3>
+          <RecommendationNotice
+            strategy={similar.data?.strategy}
+            overrideReason={similar.data?.overrideReason}
+            targetMood={similar.data?.targetMood}
+          />
+          {(similar.data?.items || []).filter((x) => Number(x.id) !== Number(media.id)).length === 0 ? (
+            <p className="sm-detail-muted">Chưa có bài tương đồng.</p>
+          ) : (
+            <div className="music-grid">
+              {similar.data.items.filter((x) => Number(x.id) !== Number(media.id)).map((item) => (
+                <MediaCard
+                  key={item.id}
+                  media={item}
+                  queue={similar.data.items}
+                  recommendation={{
+                    strategy: similar.data.strategy,
+                    moodContext: similar.data.targetMood || item.mood_label
+                  }}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 };

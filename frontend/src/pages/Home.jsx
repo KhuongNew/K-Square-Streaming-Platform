@@ -14,6 +14,7 @@ import usePlayerStore from '../store/usePlayerStore';
 import { useToast } from '../components/ToastProvider';
 import { getCached, setCached } from '../utils/pageCache';
 import MediaCard from '../components/MediaCard';
+import RecommendationNotice from '../components/smartmood/RecommendationNotice';
 import SongTable from '../components/SongTable';
 import '../assets/css/home.css';
 import '../assets/css/song-table.css';
@@ -180,7 +181,7 @@ function HeroSection({ onDiscoverClick }) {
   );
 }
 
-function MusicGrid({ title, songs, showViewAll = true, viewAllTo = '/discover' }) {
+function MusicGrid({ title, songs, showViewAll = true, viewAllTo = '/discover', notice = null, recommendation = null }) {
   if (!songs.length) return null;
 
   const words = title.split(' ');
@@ -193,12 +194,14 @@ function MusicGrid({ title, songs, showViewAll = true, viewAllTo = '/discover' }
           {words.join(' ')} <span className="text-pink">{lastWord}</span>
         </h2>
       </div>
+      {notice && <div className="sm-home-notice">{notice}</div>}
       <div className="music-grid">
         {songs.map((song) => (
           <MediaCard
             key={song.id}
             media={song.rawItem || song}
             queue={songs.map((item) => item.rawItem || item)}
+            recommendation={recommendation}
           />
         ))}
       </div>
@@ -378,6 +381,7 @@ function Home() {
   const cacheKey = `home_data_${user?.id || 'guest'}`;
   const cachedInitial = getCached(cacheKey, 120000);
   const [homeData, setHomeData] = useState(() => cachedInitial || EMPTY_HOME_DATA);
+  const [recMeta, setRecMeta] = useState(null); // { strategy, overrideReason, targetMood } từ /recommendations
   const [loading, setLoading] = useState(() => !cachedInitial);
   const [error, setError] = useState(null);
   const [useMockData, setUseMockData] = useState(false);
@@ -404,7 +408,7 @@ function Home() {
         listTrendingMedia({ limit: 6, mediaType: 'AUDIO', window: '7d' }),
         listMedia({ limit: 5, type: 'AUDIO' }),
         listMedia({ limit: 3, type: 'VIDEO' }),
-        user ? listRecommendations({ limit: 5 }) : Promise.resolve({ items: [] }),
+        listRecommendations({ limit: 5 }), // khách vẫn gọi được (optionalAuth -> Cold Start)
         listPublicArtists({ limit: 6 })
       ]);
 
@@ -415,6 +419,14 @@ function Home() {
       const recommendationItems = recommendationsResult.status === 'fulfilled' ? recommendationsResult.value.items || [] : [];
       const artistItems = artistsResult.status === 'fulfilled' ? artistsResult.value.items || [] : [];
       
+      setRecMeta(recommendationsResult.status === 'fulfilled' && recommendationItems.length
+        ? {
+          strategy: recommendationsResult.value.strategy,
+          overrideReason: recommendationsResult.value.overrideReason,
+          targetMood: recommendationsResult.value.targetMood
+        }
+        : null);
+
       const catalogItems = [...popularItems, ...trendingItems, ...releaseItems, ...videoItems, ...recommendationItems];
 
       const nextHomeData = {
@@ -506,7 +518,13 @@ function Home() {
               <p>Đang hiển thị dữ liệu mẫu do chưa kết nối được máy chủ. <button type="button" className="btn-view-all" onClick={loadHomeData}>Thử lại</button></p>
             </div>
           )}
-          <MusicGrid title="Gợi Ý Cho Bạn" songs={homeData.topSongs} viewAllTo="/home/media/weekly-top" />
+          <MusicGrid
+            title="Gợi Ý Cho Bạn"
+            songs={homeData.topSongs}
+            viewAllTo="/home/media/weekly-top"
+            notice={recMeta && <RecommendationNotice {...recMeta} />}
+            recommendation={recMeta ? { strategy: recMeta.strategy, moodContext: recMeta.targetMood } : null}
+          />
           <MusicGrid title="Bài Hát Mới Nhất" songs={homeData.newReleases} viewAllTo="/home/media/new-releases" />
           <TrendingSection trendingRef={trendingSectionRef} songs={homeData.trendingSongs} favoritedIds={favoritedIds} />
           <ArtistsSection artists={homeData.artists} />

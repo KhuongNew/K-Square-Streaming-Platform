@@ -60,6 +60,13 @@ function sha256Hex(buffer) {
   return crypto.createHash('sha256').update(buffer).digest('hex');
 }
 
+function anonymizeUserId(userId) {
+  const secret = process.env.FEEDBACK_EXPORT_SALT
+    || process.env.AUTH_CONTEXT_HEADER_SECRET
+    || 'ksquare_feedback_anonymize';
+  return crypto.createHmac('sha256', secret).update(String(userId)).digest('hex').slice(0, 16);
+}
+
 function extractAdminUserId(headers = {}) {
   const id = Number(headers['x-user-id']);
   return Number.isSafeInteger(id) && id > 0 ? id : null;
@@ -197,7 +204,11 @@ async function analyzeMediaFileMood(mediaId, mediaFileId, { bestEffort = false }
       media_file_id: Number(mediaFileId),
       mood_label: updatedMedia.mood_label,
       mood_confidence: Number(updatedMedia.mood_confidence),
-      mood_model_version: updatedMedia.mood_model_version
+      mood_model_version: updatedMedia.mood_model_version,
+      mood_analyzed_at: updatedMedia.mood_analyzed_at || null,
+      audio_features_count: Array.isArray(prediction.audio_features)
+        ? prediction.audio_features.length
+        : null
     };
   } catch (error) {
     if (bestEffort) {
@@ -242,7 +253,7 @@ async function exportCleanFeedback(query = {}) {
   const rows = await aiModelRepository.listCleanFeedbackForExport();
   const items = rows.map((row) => ({
     feedback_id: Number(row.feedback_id),
-    user_id: Number(row.user_id),
+    user_hash: anonymizeUserId(row.user_id),
     media_item_id: Number(row.media_item_id),
     media_title: row.media_title,
     mood_context: row.mood_context,
@@ -260,7 +271,7 @@ async function exportCleanFeedback(query = {}) {
   }
 
   const headers = [
-    'feedback_id', 'user_id', 'media_item_id', 'media_title', 'mood_context',
+    'feedback_id', 'user_hash', 'media_item_id', 'media_title', 'mood_context',
     'predicted_mood_label', 'mood_confidence', 'prompt_text', 'strategy_used',
     'feedback_type', 'audio_features_json', 'created_at'
   ];
@@ -268,7 +279,7 @@ async function exportCleanFeedback(query = {}) {
   for (const item of items) {
     lines.push([
       item.feedback_id,
-      item.user_id,
+      item.user_hash,
       item.media_item_id,
       item.media_title,
       item.mood_context,

@@ -19,6 +19,8 @@ function errorHandler(error, req, res, next) {
     'AI_MEDIA_UNAVAILABLE',
     'AI_ARTIFACT_NOT_FOUND',
     'AI_OUTPUT_UNAVAILABLE',
+    'AI_MODEL_BLOB_CORRUPTED',
+    'AI_MODEL_SHA256_MISMATCH',
     'STORAGE_UNAVAILABLE'
   ]);
   let message = statusCode >= 500 && !safeOperationalCodes.has(code)

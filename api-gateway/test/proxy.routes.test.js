@@ -3,6 +3,9 @@ const test = require('node:test');
 
 const router = require('../src/routes/proxy.routes');
 const {
+  enforceBodySize
+} = require('../src/middlewares/bodyLimit.middleware');
+const {
   isStrictAuthRoute
 } = require('../src/middlewares/rateLimit.middleware');
 
@@ -277,4 +280,108 @@ test('AI remote-session management routes require ADMIN protection', () => {
     assert.ok(layer, `${method.toUpperCase()} ${path} should be registered`);
     assert.equal(layer.route.stack.length, 2);
   }
+});
+
+test('/api/admin guard blocks unauthenticated (401) and non-ADMIN (403) callers for Smart Mood routes', () => {
+  const jwt = require('jsonwebtoken');
+  const originalSecret = process.env.JWT_ACCESS_SECRET;
+  process.env.JWT_ACCESS_SECRET = 'test-gateway-secret';
+  const adminMountIndex = router.stack.findIndex(
+    (layer) => !layer.route
+      && String(layer.regexp).includes('\\/api\\/admin')
+  );
+  assert.ok(adminMountIndex >= 0);
+
+  const authGuard = router.stack[adminMountIndex].handle;
+  const roleGuard = router.stack[adminMountIndex + 1].handle;
+  assert.equal(typeof authGuard, 'function');
+  assert.equal(typeof roleGuard, 'function');
+
+  function makeRes() {
+    return {
+      statusCode: 200,
+      body: null,
+      status(value) {
+        this.statusCode = value;
+        return this;
+      },
+      json(value) {
+        this.body = value;
+        return this;
+      }
+    };
+  }
+
+  try {
+    for (const targetUrl of [
+      '/api/admin/ai-models',
+      '/api/admin/ai-models/upload',
+      '/api/admin/ai-models/1/activate',
+      '/api/admin/ai-models/segment-stats',
+      '/api/admin/ai-models/feedback-export?format=csv',
+      '/api/admin/ai-models/maintenance',
+      '/api/admin/media/1/analyze-mood'
+    ]) {
+      const unauthRes = makeRes();
+      authGuard({ headers: {}, originalUrl: targetUrl }, unauthRes, () => {
+        assert.fail(`unauthenticated request to ${targetUrl} should be rejected`);
+      });
+      assert.equal(unauthRes.statusCode, 401);
+      assert.equal(unauthRes.body.error.code, 'UNAUTHORIZED');
+
+      const userToken = jwt.sign({ sub: 9, email: 'user@test.local', roles: ['USER'] }, process.env.JWT_ACCESS_SECRET);
+      const userReq = { headers: { authorization: `Bearer ${userToken}` }, originalUrl: targetUrl };
+      const userRes = makeRes();
+      let passedAuth = false;
+      authGuard(userReq, userRes, () => { passedAuth = true; });
+      assert.equal(passedAuth, true);
+      roleGuard(userReq, userRes, () => {
+        assert.fail(`non-ADMIN request to ${targetUrl} should be rejected`);
+      });
+      assert.equal(userRes.statusCode, 403);
+      assert.equal(userRes.body.error.code, 'FORBIDDEN');
+    }
+  } finally {
+    if (originalSecret === undefined) delete process.env.JWT_ACCESS_SECRET;
+    else process.env.JWT_ACCESS_SECRET = originalSecret;
+  }
+});
+
+test('enforceBodySize allows 25 MB multipart .sav uploads and rejects > 1 MB JSON', () => {
+  let multipartAllowed = false;
+  enforceBodySize(
+    {
+      headers: {
+        'content-type': 'multipart/form-data; boundary=----ksquare',
+        'content-length': String(25 * 1024 * 1024)
+      }
+    },
+    {},
+    () => { multipartAllowed = true; }
+  );
+  assert.equal(multipartAllowed, true);
+
+  let statusCode;
+  let body;
+  enforceBodySize(
+    {
+      headers: {
+        'content-type': 'application/json',
+        'content-length': String((1024 * 1024) + 1)
+      }
+    },
+    {
+      status(value) {
+        statusCode = value;
+        return this;
+      },
+      json(value) {
+        body = value;
+        return this;
+      }
+    },
+    () => assert.fail('oversized JSON body should be rejected')
+  );
+  assert.equal(statusCode, 413);
+  assert.equal(body.error.code, 'REQUEST_TOO_LARGE');
 });

@@ -212,6 +212,40 @@ test('triggers Knowledge Override for unmatched prompt, low-confidence seed, and
   assert.equal(aiDownResult.items[0].id, 202);
 });
 
+test('returns MODEL_RELOAD_FAILED and AI_EMPTY_RANKING fallbacks and prefers trending_score_24h', async () => {
+  repository.candidates = async () => [
+    candidate(301, { title: 'Weekly Track', popularity_score: 10, trending_score_24h: 0, trending_score_7d: 50 }),
+    candidate(302, { title: 'Daily Hot Track', popularity_score: 5, trending_score_24h: 80, trending_score_7d: 10 })
+  ];
+
+  aiMediaClient.recommendMoodKnn = async () => {
+    const err = new Error('Model not loaded');
+    err.statusCode = 409;
+    err.code = 'MODEL_NOT_LOADED';
+    throw err;
+  };
+  aiModelService.ensureActiveModelLoaded = async () => ({ loaded: false });
+
+  const reloadFailed = await service.recommendations({ mood: 'HAPPY_CHILL' }, {});
+  assert.equal(reloadFailed.strategy, 'KNOWLEDGE_OVERRIDE_SERVICE_FALLBACK');
+  assert.equal(reloadFailed.overrideReason, 'MODEL_RELOAD_FAILED');
+  assert.deepEqual(reloadFailed.items.map((item) => item.id), [302, 301]);
+  assert.equal(reloadFailed.items[0].recommendationScore, 80);
+
+  aiModelService.ensureActiveModelLoaded = async () => {
+    throw new Error('DB down');
+  };
+  const reloadThrew = await service.recommendations({ mood: 'HAPPY_CHILL' }, {});
+  assert.equal(reloadThrew.strategy, 'KNOWLEDGE_OVERRIDE_SERVICE_FALLBACK');
+  assert.equal(reloadThrew.overrideReason, 'MODEL_RELOAD_FAILED');
+
+  aiMediaClient.recommendMoodKnn = async () => ({ items: [] });
+  const emptyRanking = await service.recommendations({ mood: 'HAPPY_CHILL' }, {});
+  assert.equal(emptyRanking.strategy, 'KNOWLEDGE_OVERRIDE_SERVICE_FALLBACK');
+  assert.equal(emptyRanking.overrideReason, 'AI_EMPTY_RANKING');
+  assert.equal(emptyRanking.items[0].id, 302);
+});
+
 test('caps limit and rejects spoofed gateway context headers', async () => {
   await assert.rejects(
     () => service.recommendations({ limit: 51 }, headers()),

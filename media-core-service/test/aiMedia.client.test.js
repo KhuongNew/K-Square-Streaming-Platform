@@ -216,3 +216,85 @@ test('smart mood internal AI endpoints forward secret, JSON payloads, and multip
   assert.equal(aiMediaClient.isModelNotLoadedError({ statusCode: 409 }), true);
   assert.equal(aiMediaClient.isModelNotLoadedError({ statusCode: 502, details: { code: 'MODEL_NOT_LOADED' } }), true);
 });
+
+test('recommendMoodKnn honors AI_MOOD_KNN_TIMEOUT_MS and aborts slow requests with AI_MEDIA_TIMEOUT', async (t) => {
+  const originalFetch = global.fetch;
+  const originalEnabled = process.env.AI_MEDIA_INTEGRATION_ENABLED;
+  const originalUrl = process.env.AI_MEDIA_SERVICE_URL;
+  const originalKnnTimeout = process.env.AI_MOOD_KNN_TIMEOUT_MS;
+
+  process.env.AI_MEDIA_INTEGRATION_ENABLED = 'true';
+  process.env.AI_MEDIA_SERVICE_URL = 'http://ai-media.test';
+  process.env.AI_MOOD_KNN_TIMEOUT_MS = '30';
+  global.fetch = (url, options = {}) => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => resolve(new Response(JSON.stringify({ items: [] }), { status: 200 })), 250);
+    if (options.signal) {
+      options.signal.addEventListener('abort', () => {
+        clearTimeout(timer);
+        reject(Object.assign(new Error('Aborted'), { name: 'AbortError' }));
+      }, { once: true });
+    }
+  });
+
+  t.after(() => {
+    global.fetch = originalFetch;
+    if (originalEnabled === undefined) delete process.env.AI_MEDIA_INTEGRATION_ENABLED;
+    else process.env.AI_MEDIA_INTEGRATION_ENABLED = originalEnabled;
+    if (originalUrl === undefined) delete process.env.AI_MEDIA_SERVICE_URL;
+    else process.env.AI_MEDIA_SERVICE_URL = originalUrl;
+    if (originalKnnTimeout === undefined) delete process.env.AI_MOOD_KNN_TIMEOUT_MS;
+    else process.env.AI_MOOD_KNN_TIMEOUT_MS = originalKnnTimeout;
+  });
+
+  await assert.rejects(
+    () => aiMediaClient.recommendMoodKnn({ target_mood: 'ENERGETIC', candidates: [] }),
+    (error) => error.statusCode === 504 && error.code === 'AI_MEDIA_TIMEOUT'
+  );
+});
+
+test('smart mood client preserves structured upstream error codes MODEL_NOT_LOADED and SHA256_MISMATCH', async (t) => {
+  const originalFetch = global.fetch;
+  const originalEnabled = process.env.AI_MEDIA_INTEGRATION_ENABLED;
+  const originalUrl = process.env.AI_MEDIA_SERVICE_URL;
+
+  process.env.AI_MEDIA_INTEGRATION_ENABLED = 'true';
+  process.env.AI_MEDIA_SERVICE_URL = 'http://ai-media.test';
+
+  let step = 0;
+  global.fetch = async () => {
+    step += 1;
+    if (step === 1) {
+      return new Response(
+        JSON.stringify({ detail: { code: 'MODEL_NOT_LOADED', message: 'RAM is empty' } }),
+        { status: 409, headers: { 'content-type': 'application/json' } }
+      );
+    }
+    return new Response(
+      JSON.stringify({ detail: { code: 'SHA256_MISMATCH', message: 'Digest mismatch' } }),
+      { status: 422, headers: { 'content-type': 'application/json' } }
+    );
+  };
+
+  t.after(() => {
+    global.fetch = originalFetch;
+    if (originalEnabled === undefined) delete process.env.AI_MEDIA_INTEGRATION_ENABLED;
+    else process.env.AI_MEDIA_INTEGRATION_ENABLED = originalEnabled;
+    if (originalUrl === undefined) delete process.env.AI_MEDIA_SERVICE_URL;
+    else process.env.AI_MEDIA_SERVICE_URL = originalUrl;
+  });
+
+  await assert.rejects(
+    () => aiMediaClient.predictMoodFromFile({ mediaFileId: 1 }),
+    (error) => error.statusCode === 409 && error.code === 'MODEL_NOT_LOADED' && error.message === 'RAM is empty'
+  );
+  await assert.rejects(
+    () => aiMediaClient.loadMoodModel({
+      modelBuffer: Buffer.from('bad'),
+      fileName: 'bad.sav',
+      version: 'v-bad',
+      expectedSha256: 'deadbeef',
+      featureSchemaJson: ['tempo']
+    }),
+    (error) => error.statusCode === 422 && error.code === 'SHA256_MISMATCH' && error.message === 'Digest mismatch'
+  );
+});

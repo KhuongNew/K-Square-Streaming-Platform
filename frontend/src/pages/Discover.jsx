@@ -12,6 +12,7 @@ import {
 } from '../services/catalogApi';
 import { resolveApiUrl } from '../services/apiClient';
 import { getCached, setCached } from '../utils/pageCache';
+import SmartMoodPanel from '../components/smartmood/SmartMoodPanel';
 import '../assets/css/Discover.css';
 
 function getVietnameseGreeting() {
@@ -305,6 +306,11 @@ export default function Discover() {
             </button>
           )}
         </div>
+      </section>
+
+      {/* ─── SMART MOOD AI PANEL ─── */}
+      <section className="dc-v2-section">
+        <SmartMoodPanel />
       </section>
 
       {/* ─── ẢNH 1: CHỦ ĐỀ (bấm vào ra danh sách như ảnh 1-a, 1-b) ─── */}
