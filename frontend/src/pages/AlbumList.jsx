@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { listPublicAlbums, normalizeAlbum } from '../services/catalogApi';
+import ArtistLinks from '../components/ArtistLinks';
+import { getCached, setCached } from '../utils/pageCache';
+import { scrollToTop } from '../utils/scroll';
 import '../assets/css/album.css';
 
 const USE_MOCK = false;
@@ -11,30 +14,49 @@ const MOCK_ALBUMS = [
 ];
 
 function useAlbumList() {
-  const [albums, setAlbums] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const limit = 24;
+  const initialCached = getCached(`albums_p_${page}`, 120000);
+  const [albums, setAlbums] = useState(() => initialCached?.albums || []);
+  const [loading, setLoading] = useState(() => !initialCached);
   const [error, setError] = useState(null);
+  const [totalPages, setTotalPages] = useState(() => initialCached?.totalPages || 1);
 
   const load = useCallback(async () => {
-    setLoading(true);
+    const cacheKey = `albums_p_${page}`;
+    const cached = getCached(cacheKey, 120000);
+    if (cached) {
+      setAlbums(cached.albums);
+      setTotalPages(cached.totalPages);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setError(null);
     try {
-      if (USE_MOCK) {
-        await new Promise(r => setTimeout(r, 400));
-        setAlbums(MOCK_ALBUMS);
-      } else {
-        const result = await listPublicAlbums({ limit: 100 });
-        setAlbums((result.items || []).map(normalizeAlbum));
-      }
+      const result = await listPublicAlbums({ page, limit });
+      const items = (result.items || []).map(normalizeAlbum);
+      const total = result.pagination?.total || items.length;
+      const pages = Math.max(1, result.pagination?.totalPages || Math.ceil(total / limit));
+      setAlbums(items);
+      setTotalPages(pages);
+      setCached(cacheKey, { albums: items, totalPages: pages });
     } catch (e) {
-      setError(e.message);
+      if (!cached) setError(e.message);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [page]);
 
   useEffect(() => { load(); }, [load]);
-  return { albums, loading, error, refetch: load };
+  const goToPage = useCallback((nextOrUpdater) => {
+    setPage((prev) => {
+      const next = typeof nextOrUpdater === 'function' ? nextOrUpdater(prev) : nextOrUpdater;
+      return Math.max(1, next);
+    });
+    scrollToTop('smooth');
+  }, []);
+  return { albums, loading, error, refetch: load, page, setPage: goToPage, totalPages };
 }
 
 function AlbumCard({ album }) {
@@ -81,7 +103,9 @@ function AlbumCard({ album }) {
         </div>
 
         <h3 className="alb-card__title" title={album.title}>{album.title}</h3>
-        <p className="alb-card__artists" title={album.artists.join(', ')}>{album.artists.join(', ')}</p>
+        <p className="alb-card__artists" title={album.artists.join(', ')}>
+          <ArtistLinks artists={album.artistLinks} fallback={album.artists.join(', ')} />
+        </p>
 
         <div className="alb-card__stats">
           <span>{album.trackCount} bài hát</span>
@@ -132,7 +156,7 @@ const EmptyBlock = () => (
 );
 
 export default function AlbumList() {
-  const { albums, loading, error, refetch } = useAlbumList();
+  const { albums, loading, error, refetch, page, setPage, totalPages } = useAlbumList();
 
   if (loading) {
     return (
@@ -178,6 +202,31 @@ export default function AlbumList() {
             <AlbumCard key={album.id} album={album} />
           ))}
         </div>
+        {totalPages > 1 && (
+          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '16px', marginTop: '32px' }}>
+            <button
+              type="button"
+              className="alb-btn alb-btn--pink"
+              style={{ opacity: page <= 1 ? 0.5 : 1, width: 'auto', padding: '10px 20px' }}
+              disabled={page <= 1}
+              onClick={() => setPage(p => p - 1)}
+            >
+              Trang trước
+            </button>
+            <span style={{ color: 'var(--text-light, #cbd5e1)', fontWeight: 500 }}>
+              Trang {page} / {totalPages}
+            </span>
+            <button
+              type="button"
+              className="alb-btn alb-btn--pink"
+              style={{ opacity: page >= totalPages ? 0.5 : 1, width: 'auto', padding: '10px 20px' }}
+              disabled={page >= totalPages}
+              onClick={() => setPage(p => p + 1)}
+            >
+              Trang sau
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

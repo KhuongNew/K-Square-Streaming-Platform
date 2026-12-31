@@ -433,3 +433,64 @@
   margin: 0 auto 12px;
   display: block;
 }
+
+/* Circular Artist Cards in MediaDetail sidebar */
+.media-artists-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.media-artist-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  text-decoration: none;
+  color: #ffffff;
+  padding: 8px 6px;
+  border-radius: 12px;
+  transition: transform 0.2s ease, background-color 0.2s ease;
+}
+
+.media-artist-card:hover {
+  background: rgba(255, 255, 255, 0.05);
+  transform: translateY(-2px);
+}
+
+.media-artist-avatar-wrap {
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  border: 2px solid rgba(255, 255, 255, 0.12);
+  transition: border-color 0.2s ease;
+}
+
+.media-artist-card:hover .media-artist-avatar-wrap {
+  border-color: var(--primary-pink, #ee10b0);
+}
+
+.media-artist-avatar {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.media-artist-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #f8fafc;
+  line-height: 1.3;
+  word-break: break-word;
+  transition: color 0.15s ease;
+}
+
+.media-artist-card:hover .media-artist-name {
+  color: var(--primary-pink, #ee10b0);
+}

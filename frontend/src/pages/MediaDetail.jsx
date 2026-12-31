@@ -3,6 +3,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import useAuthStore from '../store/authStore';
 import usePlayerStore from '../store/usePlayerStore';
 import { useToast } from '../components/ToastProvider';
+import ArtistLinks from '../components/ArtistLinks';
 import ErrorState from '../components/ErrorState';
 import LoadingState from '../components/LoadingState';
 import apiClient, { resolveApiUrl } from '../services/apiClient';
@@ -17,12 +18,18 @@ import {
 import {
   addMediaToDefaultPlaylist,
   favoriteMedia,
+  getFavoriteIds,
   unfavoriteMedia
 } from '../services/userLibraryApi';
 import {
   formatDate,
   formatDuration
 } from '../utils/formatters';
+import {
+  findActiveLyricIndex,
+  formatLyricTime,
+  normalizeLyricLines
+} from '../utils/lyricsSync';
 import MediaCard from '../components/MediaCard';
 import MoodBadge from '../components/smartmood/MoodBadge';
 import RecommendationNotice from '../components/smartmood/RecommendationNotice';
@@ -31,32 +38,6 @@ import '../assets/css/MediaDetail.css';
 import '../assets/css/smartMood.css';
 
 const USE_MOCK = false;
-
-function lyricText(line) {
-  return String(line?.text || line?.content || line?.lyric || '').trim();
-}
-
-function normalizeLyricLines(data) {
-  const source = data?.lines || data?.lyrics?.lines || data?.timedLyrics?.lines || [];
-  if (!Array.isArray(source)) return [];
-
-  return source
-    .map((line, index) => ({
-      index: line.index ?? index,
-      startMs: Number(line.startMs ?? line.start_ms ?? line.start ?? 0),
-      endMs: line.endMs ?? line.end_ms ?? line.end,
-      text: lyricText(line)
-    }))
-    .filter((line) => line.text)
-    .sort((a, b) => a.startMs - b.startMs);
-}
-
-function formatLyricTime(ms) {
-  const seconds = Math.max(0, Math.floor(Number(ms || 0) / 1000));
-  const minutes = Math.floor(seconds / 60);
-  const rest = seconds % 60;
-  return `${minutes}:${rest < 10 ? '0' : ''}${rest}`;
-}
 
 const MOCK_MEDIA_DETAIL = {
   id: 1,
@@ -82,7 +63,7 @@ const MediaDetail = () => {
   const { notify } = useToast();
 
   const { user } = useAuthStore();
-  const { currentSong, isPlaying, playbackTime, playSong, setPlaying } = usePlayerStore();
+  const { currentSong, isPlaying, playbackTime, playSong, requestSeek, setPlaying } = usePlayerStore();
 
   const [media, setMedia] = useState(null);
   const [lyricsMeta, setLyricsMeta] = useState(null);
@@ -90,6 +71,8 @@ const MediaDetail = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [isFavorite, setIsFavorite] = useState(false);
+  const [favoriteCount, setFavoriteCount] = useState(0);
+  const lyricsScrollRef = useRef(null);
   const [similar, setSimilar] = useState({ status: 'idle', data: null });
 
   const fetchMediaData = async () => {
@@ -160,17 +143,55 @@ const MediaDetail = () => {
   const lyricsLines = useMemo(() => normalizeLyricLines(lyricsMeta), [lyricsMeta]);
   const activeLineRef = useRef(null);
   const currentMs = isThisTrackLoaded ? playbackTime * 1000 : 0;
-  const activeLyricIndex = lyricsLines.findIndex((line, index) => {
-    const nextStart = lyricsLines[index + 1]?.startMs;
-    const endMs = Number(line.endMs ?? nextStart ?? line.startMs + 5000);
-    return currentMs >= line.startMs && currentMs < endMs;
-  });
+  const activeLyricIndex = useMemo(
+    () => (isThisTrackLoaded ? findActiveLyricIndex(lyricsLines, currentMs) : -1),
+    [isThisTrackLoaded, lyricsLines, currentMs]
+  );
   const hasTimedLyrics = lyricsLines.length > 0;
 
   useEffect(() => {
-    if (!activeLineRef.current) return;
-    activeLineRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setFavoriteCount(Number(media?.favorite_count ?? media?.favoriteCount ?? 0));
+  }, [media?.id, media?.favorite_count, media?.favoriteCount]);
+
+  useEffect(() => {
+    if (!user || !mediaId) {
+      setIsFavorite(false);
+      return undefined;
+    }
+    let cancelled = false;
+    getFavoriteIds()
+      .then((ids) => {
+        if (cancelled) return;
+        const matched = Array.isArray(ids) && ids.some((id) => String(id) === String(mediaId));
+        setIsFavorite(matched);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [user, mediaId]);
+
+  useEffect(() => {
+    if (activeLyricIndex < 0 || !activeLineRef.current || !lyricsScrollRef.current) return;
+    const container = lyricsScrollRef.current;
+    const lineEl = activeLineRef.current;
+    const targetTop = lineEl.offsetTop - container.clientHeight * 0.42 + lineEl.clientHeight / 2;
+    container.scrollTo({
+      top: Math.max(0, targetTop),
+      behavior: 'smooth'
+    });
   }, [activeLyricIndex]);
+
+  const handleLyricLineClick = async (line) => {
+    const targetSec = Math.max(0, line.startMs / 1000);
+    if (!isThisTrackLoaded) {
+      await handlePlayback();
+      setTimeout(() => requestSeek(targetSec), 250);
+    } else {
+      requestSeek(targetSec);
+      if (!isPlaying) setPlaying(true);
+    }
+  };
 
   const handlePlayback = async () => {
     if (!media) return;
@@ -229,12 +250,14 @@ const MediaDetail = () => {
     }
     const next = !isFavorite;
     setIsFavorite(next);
+    setFavoriteCount((c) => Math.max(0, c + (next ? 1 : -1)));
     try {
-      if (next) await favoriteMedia(media.id);
-      else await unfavoriteMedia(media.id);
+      const res = next ? await favoriteMedia(media.id) : await unfavoriteMedia(media.id);
+      if (res && typeof res.favoriteCount === 'number') setFavoriteCount(res.favoriteCount);
       notify(next ? 'Đã thêm vào yêu thích' : 'Đã bỏ khỏi yêu thích', 'success');
     } catch (err) {
       setIsFavorite(!next);
+      setFavoriteCount((c) => Math.max(0, c + (next ? -1 : 1)));
       notify(err.message || 'Không cập nhật được yêu thích', 'error');
     }
   };
@@ -318,8 +341,12 @@ const MediaDetail = () => {
               title={isFavorite ? 'Bỏ yêu thích' : 'Yêu thích'}
               aria-label={isFavorite ? 'Bỏ yêu thích' : 'Yêu thích'}
               className="btn-fav"
+              style={{ width: 'auto', padding: '0 14px', gap: '6px', borderRadius: '999px' }}
             >
               <img src={isFavorite ? '/hearted.svg' : '/heart.svg'} alt="" />
+              <span style={{ fontSize: '13px', fontWeight: 600, color: '#fff' }}>
+                {favoriteCount.toLocaleString('vi-VN')}
+              </span>
             </button>
 
             <button type="button" onClick={handleAddPlaylist} className="btn-outline-rounded">
@@ -346,8 +373,47 @@ const MediaDetail = () => {
                 <li><strong>Track:</strong> {media.trackNumber}</li>
               )}
               <li><strong>Thể loại:</strong> {media.genre}</li>
+              <li><strong>Lượt yêu thích:</strong> ♥ {favoriteCount.toLocaleString('vi-VN')}</li>
             </ul>
           </div>
+
+          {media.artistLinks?.length > 0 && (
+            <div className="sidebar-card">
+              <h3>Nghệ sĩ</h3>
+              <div className="media-artists-grid">
+                {media.artistLinks.map((artist, idx) => (
+                  artist.id ? (
+                    <Link
+                      key={`artist-${artist.id}-${idx}`}
+                      to={`/artists/${artist.id}`}
+                      className="media-artist-card"
+                      title={`Xem trang nghệ sĩ ${artist.name}`}
+                    >
+                      <div className="media-artist-avatar-wrap">
+                        <img
+                          src={resolveApiUrl(`/api/media/artists/${artist.id}/avatar`)}
+                          alt={artist.name}
+                          className="media-artist-avatar"
+                          onError={(e) => {
+                            e.currentTarget.onerror = null;
+                            e.currentTarget.src = '/default_user_image.svg';
+                          }}
+                        />
+                      </div>
+                      <span className="media-artist-name">{artist.name}</span>
+                    </Link>
+                  ) : (
+                    <div key={`artist-name-${idx}`} className="media-artist-card">
+                      <div className="media-artist-avatar-wrap">
+                        <img src="/default_user_image.svg" alt={artist.name} className="media-artist-avatar" />
+                      </div>
+                      <span className="media-artist-name">{artist.name}</span>
+                    </div>
+                  )
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="sidebar-card sm-detail-card">
             <h3>Smart <span className="text-pink">Mood</span></h3>
@@ -380,23 +446,17 @@ const MediaDetail = () => {
             )}
           </div>
 
-          <div className="sidebar-card">
-            <h3>Liên kết <span className="text-pink">Nổi bật</span></h3>
-            <div className="link-list">
-              {media.artists?.map(artist => (
-                <Link key={artist.id} to={`/artists/${artist.id}`} className="highlight-link">
-                  <img src="/artist.svg" alt="" className="btn-inline-icon" />
-                  Xem nghệ sĩ: {artist.name}
-                </Link>
-              ))}
-              {media.album && (
+          {media.album && (
+            <div className="sidebar-card">
+              <h3>Liên kết <span className="text-pink">Nổi bật</span></h3>
+              <div className="link-list">
                 <Link to={`/albums/${media.album.id}`} className="highlight-link">
                   <img src="/album.svg" alt="" className="btn-inline-icon" />
                   Xem Album: {media.album.title}
                 </Link>
-              )}
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         <div className="lyrics-container">
@@ -406,23 +466,21 @@ const MediaDetail = () => {
               <div className="lyrics-toolbar">
                 <div>
                   <span className="lyrics-mode">Synced lyrics</span>
-                  <p>{isThisTrackLoaded ? 'Đang đồng bộ theo bài đang phát' : 'Bấm phát nhạc để lyrics chạy theo thời gian'}</p>
+                  <p>{isThisTrackLoaded ? 'Bấm vào bất kỳ câu nào để tua nhanh đến đoạn đó' : 'Bấm phát nhạc hoặc bấm vào lời để chạy theo thời gian'}</p>
                 </div>
                 {subMeta?.available && <span className="sub-pill">Sub available</span>}
               </div>
-              <div className="lyrics-scroll" aria-label="Synced lyrics">
+              <div className="lyrics-scroll" ref={lyricsScrollRef} aria-label="Synced lyrics">
                 {lyricsLines.map((line, index) => {
                   const isActive = index === activeLyricIndex;
-                  const isPast = index < activeLyricIndex;
+                  const isPast = activeLyricIndex >= 0 && index < activeLyricIndex;
                   return (
                     <button
                       key={`${line.startMs}-${line.index}`}
                       ref={isActive ? activeLineRef : null}
                       type="button"
                       className={`lyric-line ${isActive ? 'active' : ''} ${isPast ? 'past' : ''}`}
-                      onClick={() => {
-                        if (!isThisTrackLoaded) handlePlayback();
-                      }}
+                      onClick={() => handleLyricLineClick(line)}
                     >
                       <span className="lyric-time">{formatLyricTime(line.startMs)}</span>
                       <span className="lyric-text">{line.text}</span>

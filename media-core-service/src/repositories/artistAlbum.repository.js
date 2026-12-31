@@ -3,14 +3,19 @@ const pool = require('../config/db');
 const mediaSelect = `m.id, m.title, m.slug, m.description, m.media_type, m.album_id, m.cover_url,
   m.duration_seconds, m.release_date, m.visibility, m.status, m.access_tier,
   m.play_count, m.created_at, m.updated_at,
-  (SELECT GROUP_CONCAT(ar.name ORDER BY ma2.display_order, ar.name SEPARATOR ', ')
+  (SELECT GROUP_CONCAT(ar.id ORDER BY ma2.display_order, ar.name SEPARATOR ',')
+   FROM media_artists ma2
+   JOIN artists ar ON ar.id = ma2.artist_id
+   WHERE ma2.media_item_id = m.id) AS artist_ids,
+  (SELECT GROUP_CONCAT(ar.name ORDER BY ma2.display_order, ar.name SEPARATOR '||')
    FROM media_artists ma2
    JOIN artists ar ON ar.id = ma2.artist_id
    WHERE ma2.media_item_id = m.id) AS artist_names,
   (SELECT GROUP_CONCAT(g.name ORDER BY g.name SEPARATOR ', ')
    FROM media_genres mg
    JOIN genres g ON g.id = mg.genre_id
-   WHERE mg.media_item_id = m.id) AS genre_names`;
+   WHERE mg.media_item_id = m.id) AS genre_names,
+  (SELECT COUNT(*) FROM user_favorites uf WHERE uf.media_item_id = m.id) AS favorite_count`;
 
 async function uniqueSlug(table, base, excludeId = null) {
   const [rows] = await pool.execute(
@@ -80,9 +85,10 @@ async function findArtistAsset(id) {
 
 async function artistMedia(id) {
   const [rows] = await pool.execute(
-    `SELECT ${mediaSelect}, ma.credit_role AS artistRole, ma.display_order AS artistPosition
+    `SELECT ${mediaSelect}, MIN(ma.credit_role) AS artistRole, MIN(ma.display_order) AS artistPosition
      FROM media_artists ma JOIN media_items m ON m.id=ma.media_item_id
      WHERE ma.artist_id=? AND m.status='ACTIVE' AND m.visibility='PUBLIC'
+     GROUP BY m.id
      ORDER BY m.release_date DESC, m.id DESC`,
     [id]
   );
@@ -102,7 +108,8 @@ async function listAlbums({ page, limit, artistId, albumType, sort, publicOnly =
        GROUP_CONCAT(DISTINCT a.id ORDER BY aa.position) artistIds,
        GROUP_CONCAT(DISTINCT a.name ORDER BY aa.position SEPARATOR '||') artistNames,
        COUNT(DISTINCT CASE WHEN m.status='ACTIVE' AND m.visibility='PUBLIC' THEN at.media_item_id END) trackCount,
-       COALESCE(SUM(DISTINCT CASE WHEN m.status='ACTIVE' AND m.visibility='PUBLIC' THEN m.duration_seconds END),0) totalDuration
+       COALESCE(SUM(DISTINCT CASE WHEN m.status='ACTIVE' AND m.visibility='PUBLIC' THEN m.duration_seconds END),0) totalDuration,
+       (SELECT COUNT(*) FROM album_favorites af WHERE af.album_id=al.id) favoriteCount
      FROM albums al LEFT JOIN album_artists aa ON aa.album_id=al.id
      LEFT JOIN artists a ON a.id=aa.artist_id
      LEFT JOIN album_tracks at ON at.album_id=al.id LEFT JOIN media_items m ON m.id=at.media_item_id
@@ -130,7 +137,8 @@ async function findAlbum(id, publicOnly = true) {
        al.release_date AS releaseDate, al.album_type AS albumType, al.status,
        COUNT(DISTINCT CASE WHEN m.status='ACTIVE' AND m.visibility='PUBLIC' THEN at.media_item_id END) trackCount,
        COALESCE(SUM(CASE WHEN m.status='ACTIVE' AND m.visibility='PUBLIC' THEN m.duration_seconds ELSE 0 END),0) totalDuration,
-       COALESCE(SUM(CASE WHEN m.status='ACTIVE' AND m.visibility='PUBLIC' THEN pm.popularity_score ELSE 0 END),0) popularityScore
+       COALESCE(SUM(CASE WHEN m.status='ACTIVE' AND m.visibility='PUBLIC' THEN pm.popularity_score ELSE 0 END),0) popularityScore,
+       (SELECT COUNT(*) FROM album_favorites af WHERE af.album_id=al.id) favoriteCount
      FROM albums al LEFT JOIN album_tracks at ON at.album_id=al.id
      LEFT JOIN media_items m ON m.id=at.media_item_id
      LEFT JOIN media_popularity_metrics pm ON pm.media_item_id=m.id
@@ -318,6 +326,7 @@ async function popularAlbums(metric, limit) {
     `SELECT al.id,al.title,al.slug,al.description,al.cover_url AS coverUrl,
        al.release_date AS releaseDate,al.album_type AS albumType,al.status,
        stats.score,stats.trackCount,stats.totalDuration,stats.calculatedAt,
+       (SELECT COUNT(*) FROM album_favorites af WHERE af.album_id=al.id) favoriteCount,
        GROUP_CONCAT(DISTINCT a.id ORDER BY aa.position) artistIds,
        GROUP_CONCAT(DISTINCT a.name ORDER BY aa.position SEPARATOR '||') artistNames
      FROM albums al

@@ -94,6 +94,11 @@ function validateListQuery(query = {}) {
   const type = query.type ? enumValue(query.type, 'type', MEDIA_TYPES) : null;
   const normalizedQuery = query.q === undefined ? '' : String(query.q).trim();
   const q = normalizedQuery ? normalizedQuery.slice(0, 200) : null;
+  const normalizedGenre = query.genre === undefined ? '' : String(query.genre).trim();
+  const genre = normalizedGenre ? normalizedGenre.slice(0, 100) : null;
+  const accessTier = query.accessTier ? enumValue(query.accessTier, 'accessTier', ACCESS_TIERS) : null;
+  const rawSort = query.sort === undefined ? '' : String(query.sort).trim().toLowerCase();
+  const sort = ['newest', 'popular', 'trending'].includes(rawSort) ? rawSort : null;
   const limit = query.limit === undefined ? 20 : Number(query.limit);
   const offset = query.offset === undefined ? 0 : Number(query.offset);
 
@@ -104,7 +109,7 @@ function validateListQuery(query = {}) {
     throw createValidationError('offset must be a non-negative integer');
   }
 
-  return { type, q, limit, offset };
+  return { type, q, genre, accessTier, sort, limit, offset };
 }
 
 function validateCreatePayload(payload) {

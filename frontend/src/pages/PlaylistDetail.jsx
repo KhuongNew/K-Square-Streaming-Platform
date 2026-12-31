@@ -104,27 +104,6 @@ export default function PlaylistDetail() {
     playSong({ ...track, playlistId: playlist.id }, playlist.tracks.map((item) => ({ ...item, playlistId: playlist.id })));
   };
 
-  if (!user) {
-    return (
-      <div className="pd-page">
-        <div className="pd-container">
-          <div className="pd-auth-required">
-            <img src="/lock.svg" alt="" className="pd-state__icon-img" />
-            <h2>Vui lòng đăng nhập</h2>
-            <p>Để xem chi tiết playlist</p>
-            <button
-              type="button"
-              className="pd-btn pd-btn--pink"
-              onClick={() => navigate('/login')}
-            >
-              Đăng nhập
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   const handleDeleteTrack = async (trackId) => {
     if (window.confirm('Xóa bài hát này khỏi playlist?')) {
       setDeletedTracks(prev => new Set([...prev, trackId]));
@@ -255,18 +234,18 @@ export default function PlaylistDetail() {
                 <span className="pd-header__item">Cập nhật: {new Date(playlist.updatedAt).toLocaleDateString('vi-VN')}</span>
               </div>
 
-              {playlist.isOwner && (
-                <div className="pd-header__actions">
-                  <button type="button" className="pd-btn pd-btn--pink" onClick={handlePlayAll}>
-                    <img src="/Play.svg" alt="" className="btn-inline-icon" />
-                    Phát tất cả
-                  </button>
+              <div className="pd-header__actions">
+                <button type="button" className="pd-btn pd-btn--pink" onClick={handlePlayAll}>
+                  <img src="/Play.svg" alt="" className="btn-inline-icon" />
+                  Phát tất cả
+                </button>
+                {playlist.isOwner && (
                   <button type="button" className="pd-btn pd-btn--outline" onClick={() => setShowEditModal(true)}>
                     <img src="/admin/admin-edit.svg" alt="" className="btn-inline-icon" />
                     Sửa thông tin
                   </button>
-                </div>
-              )}
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -277,12 +256,12 @@ export default function PlaylistDetail() {
               songs={displayedTracks}
               currentTrackId={currentSong?.id}
               isPlaying={isPlaying}
-              onRemove={handleDeleteTrack}
+              onRemove={playlist.isOwner ? handleDeleteTrack : undefined}
               onAddPlaylist={handleAddToPlaylist}
               onViewDetail={handleViewDetail}
               tableClassName="st"
               showArtistColumn={true}
-              showRemoveBtn={true}
+              showRemoveBtn={Boolean(playlist.isOwner)}
             />
           </div>
         ) : (

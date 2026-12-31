@@ -12,6 +12,7 @@ import {
   listMyPlaylists,
   updatePlaylist
 } from '../services/userLibraryApi';
+import { scrollToTop } from '../utils/scroll';
 import '../assets/css/playlistList.css';
 
 const USE_MOCK = false;
@@ -132,7 +133,7 @@ function PlaylistCard({ playlist, onEdit, onDelete, onOpen }) {
       </div>
 
       <div className="pl-card__body">
-        <h3 className="pl-card__name" title={playlist.name}>{playlist.name}</h3>
+        <h3 className="pl-card__name" title={playlist.name} onClick={onOpen} style={{ cursor: 'pointer' }}>{playlist.name}</h3>
         <p className="pl-card__desc">{playlist.description}</p>
 
         <div className="pl-card__meta">
@@ -150,10 +151,6 @@ function PlaylistCard({ playlist, onEdit, onDelete, onOpen }) {
           <button type="button" className="pl-action-btn" title="Phát" onClick={handlePlayClick}>
             <img src="/Play.svg" alt="" style={{ width: '16px', height: '16px' }} />
             Phát
-          </button>
-          <button type="button" className="pl-action-btn" title="Mở" onClick={onOpen}>
-            <img src="/expand.svg" alt="" style={{ width: '16px', height: '16px' }} />
-            Mở
           </button>
           <button type="button" className="pl-action-btn" title="Sửa" onClick={onEdit}>
             <img src="/admin/admin-edit.svg" alt="" style={{ width: '16px', height: '16px' }} />
@@ -361,7 +358,7 @@ export default function PlaylistList() {
                   type="button"
                   className="pl-btn pl-btn--outline"
                   disabled={page === 1}
-                  onClick={() => setPage(p => p - 1)}
+                  onClick={() => { setPage(p => p - 1); scrollToTop('smooth'); }}
                 >
                   Trang trước
                 </button>
@@ -372,7 +369,7 @@ export default function PlaylistList() {
                   type="button"
                   className="pl-btn pl-btn--outline"
                   disabled={page >= totalPages}
-                  onClick={() => setPage(p => p + 1)}
+                  onClick={() => { setPage(p => p + 1); scrollToTop('smooth'); }}
                 >
                   Trang sau
                 </button>

@@ -1,6 +1,6 @@
 const service=require('../services/artistAlbum.service');
 const handler=(fn,status=200)=>(req,res,next)=>Promise.resolve(fn(req)).then((data)=>res.status(status).json({data})).catch(next);
-function imageHandler(fn){return async(req,res,next)=>{try{const image=await fn(req);res.setHeader('Content-Type',image.mimeType);res.setHeader('Content-Length',String(image.size));res.setHeader('Cache-Control','public, max-age=300');image.stream.on('error',(error)=>{if(!res.headersSent)next(error);else res.destroy(error);});image.stream.pipe(res);}catch(e){next(e);}};}
+function imageHandler(fn){return async(req,res,next)=>{try{const image=await fn(req);res.setHeader('Content-Type',image.mimeType);res.setHeader('Content-Length',String(image.size));res.setHeader('Cache-Control','public, max-age=86400');image.stream.on('error',(error)=>{if(!res.headersSent)next(error);else res.destroy(error);});image.stream.pipe(res);}catch(e){next(e);}};}
 module.exports={
   listArtists:handler((r)=>service.listArtists(r.query)),getArtist:handler((r)=>service.getArtist(r.params.artistId)),
   artistMedia:handler((r)=>service.getArtistMedia(r.params.artistId)),artistAlbums:handler((r)=>service.getArtistAlbums(r.params.artistId,r.query)),

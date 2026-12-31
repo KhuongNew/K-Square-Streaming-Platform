@@ -6,6 +6,7 @@ const helmet = require('helmet');
 const morgan = require('morgan');
 
 const mediaRoutes = require('./routes/media.routes');
+const discoverRoutes = require('./routes/discover.routes');
 const recommendationRoutes = require('./routes/recommendation.routes');
 const popularityRoutes = require('./routes/popularity.routes');
 const userLibraryRoutes = require('./routes/userLibrary.routes');
@@ -41,6 +42,7 @@ app.use('/api/media', recommendationRoutes);
 app.use('/api/media', popularityRoutes);
 app.use('/api/media', userLibraryRoutes);
 app.use('/api/media', artistAlbumRoutes);
+app.use('/api/media', discoverRoutes);
 app.use('/api/media', mediaRoutes);
 app.use('/api/media', mediaAiRoutes);
 app.use('/api/media', mediaFileRoutes);

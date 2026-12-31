@@ -1,39 +1,48 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 
 import useAuthStore from '../store/authStore';
+import usePlayerStore from '../store/usePlayerStore';
+import { useToast } from '../components/ToastProvider';
+import ArtistLinks from '../components/ArtistLinks';
 import apiClient, { cacheBustedApiUrl } from '../services/apiClient';
-import { changePassword } from '../services/authApi';
+import { normalizeMediaItem } from '../services/catalogApi';
 import { getCurrentUserSubscription } from '../services/paymentApi';
-import { formatDate } from '../utils/formatters';
+import {
+  listFavorites,
+  listMyPlaylists,
+  listRecentlyPlayed
+} from '../services/userLibraryApi';
 import '../assets/css/profile.css';
 
 const DEFAULT_AVATAR = '/default_user_image.svg';
 
 function Profile() {
   const navigate = useNavigate();
+  const { notify } = useToast();
   const accessToken = useAuthStore((state) => state.accessToken);
   const authUser = useAuthStore((state) => state.user);
   const setUser = useAuthStore((state) => state.setUser);
-  const clearSession = useAuthStore((state) => state.clearSession);
+  const { currentSong, isPlaying, playSong, setPlaying } = usePlayerStore();
+
   const [profile, setProfile] = useState(null);
   const [form, setForm] = useState({ displayName: '', bio: '' });
-  const [passwordForm, setPasswordForm] = useState({
-    currentPassword: '',
-    newPassword: '',
-    confirmPassword: ''
-  });
   const [isEditing, setIsEditing] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState(DEFAULT_AVATAR);
-  const [subscription, setSubscription] = useState(null);
   const [selectedFile, setSelectedFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState(null);
+
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
-  const [passwordWorking, setPasswordWorking] = useState(false);
-  const [passwordStatus, setPasswordStatus] = useState({ type: '', message: '' });
   const [error, setError] = useState('');
+
+  const [counts, setCounts] = useState({ favorites: 0, recent: 0, playlists: 0 });
+  const [recentTracks, setRecentTracks] = useState([]);
+  const [recentLoading, setRecentLoading] = useState(true);
+  const [recentError, setRecentError] = useState('');
+
   const fileInputRef = useRef(null);
+  const recentSectionRef = useRef(null);
 
   async function loadProfile() {
     if (!accessToken) {
@@ -64,22 +73,49 @@ function Profile() {
           : nextProfile.roles
       };
       setProfile(mergedProfile);
-      setSubscription(nextSubscription);
       setUser({ ...authUser, ...mergedProfile });
       setForm({
         displayName: nextProfile.displayName || '',
         bio: nextProfile.bio || ''
       });
-      setAvatarUrl(nextProfile.hasAvatar ? cacheBustedApiUrl('/api/auth/profile/avatar', nextProfile.updatedAt || Date.now()) : DEFAULT_AVATAR);
+      setAvatarUrl(
+        nextProfile.hasAvatar
+          ? cacheBustedApiUrl('/api/auth/profile/avatar', nextProfile.updatedAt || Date.now())
+          : DEFAULT_AVATAR
+      );
     } catch (requestError) {
-      setError(requestError.message || 'Could not load profile.');
+      setError(requestError.message || 'Không thể tải thông tin hồ sơ.');
     } finally {
       setLoading(false);
     }
   }
 
+  async function loadLibrarySummary() {
+    if (!accessToken) return;
+    setRecentLoading(true);
+    setRecentError('');
+    try {
+      const [favRes, plRes, recentRes] = await Promise.all([
+        listFavorites({ limit: 1 }).catch(() => ({ pagination: { total: 0 }, total: 0 })),
+        listMyPlaylists({ limit: 1 }).catch(() => ({ pagination: { total: 0 }, total: 0 })),
+        listRecentlyPlayed(12)
+      ]);
+      const favTotal = Number(favRes?.pagination?.total ?? favRes?.total ?? (favRes?.items?.length || 0));
+      const plTotal = Number(plRes?.pagination?.total ?? plRes?.total ?? (plRes?.items?.length || 0));
+      const recItems = (recentRes?.items || []).map(normalizeMediaItem);
+      const recTotal = Number(recentRes?.total ?? recItems.length);
+      setCounts({ favorites: favTotal, recent: recTotal, playlists: plTotal });
+      setRecentTracks(recItems);
+    } catch (err) {
+      setRecentError(err?.message || 'Không thể tải danh sách nghe gần đây.');
+    } finally {
+      setRecentLoading(false);
+    }
+  }
+
   useEffect(() => {
     loadProfile();
+    loadLibrarySummary();
     return () => {
       if (previewUrl) URL.revokeObjectURL(previewUrl);
     };
@@ -91,19 +127,28 @@ function Profile() {
     if (!file) return;
     const validTypes = ['image/jpeg', 'image/png', 'image/webp'];
     if (!validTypes.includes(file.type)) {
-      setError('Avatar must be JPEG, PNG, or WebP.');
+      setError('Ảnh đại diện chỉ hỗ trợ định dạng JPEG, PNG hoặc WebP.');
       return;
     }
     if (file.size > 2 * 1024 * 1024) {
-      setError('Avatar must be 2 MiB or smaller.');
+      setError('Ảnh đại diện không được vượt quá 2 MB.');
       return;
     }
+    setError('');
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setSelectedFile(file);
     setPreviewUrl(URL.createObjectURL(file));
   }
 
-  async function saveProfile() {
+  function cancelAvatarSelection() {
+    setSelectedFile(null);
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setPreviewUrl(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  }
+
+  async function saveProfile(event) {
+    event?.preventDefault();
     setWorking(true);
     setError('');
     try {
@@ -116,8 +161,9 @@ function Profile() {
       setProfile(mergedProfile);
       setUser({ ...authUser, ...mergedProfile });
       setIsEditing(false);
+      notify('Đã cập nhật hồ sơ thành công.', 'success');
     } catch (requestError) {
-      setError(requestError.message || 'Could not update profile.');
+      setError(requestError.message || 'Không thể cập nhật hồ sơ.');
     } finally {
       setWorking(false);
     }
@@ -136,11 +182,10 @@ function Profile() {
       setProfile(mergedProfile);
       setUser({ ...authUser, ...mergedProfile });
       setAvatarUrl(cacheBustedApiUrl('/api/auth/profile/avatar', Date.now()));
-      setSelectedFile(null);
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-      setPreviewUrl(null);
+      cancelAvatarSelection();
+      notify('Đã cập nhật ảnh đại diện.', 'success');
     } catch (requestError) {
-      setError(requestError.message || 'Could not upload avatar.');
+      setError(requestError.message || 'Không thể tải lên ảnh đại diện.');
     } finally {
       setWorking(false);
     }
@@ -156,85 +201,69 @@ function Profile() {
       setProfile(mergedProfile);
       setUser({ ...authUser, ...mergedProfile });
       setAvatarUrl(DEFAULT_AVATAR);
-      setSelectedFile(null);
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-      setPreviewUrl(null);
+      cancelAvatarSelection();
+      notify('Đã gỡ ảnh đại diện.', 'success');
     } catch (requestError) {
-      setError(requestError.message || 'Could not delete avatar.');
+      setError(requestError.message || 'Không thể xóa ảnh đại diện.');
     } finally {
       setWorking(false);
     }
   }
 
-  async function submitPasswordChange(event) {
-    event.preventDefault();
-    setPasswordStatus({ type: '', message: '' });
-
-    if (!passwordForm.currentPassword || !passwordForm.newPassword) {
-      setPasswordStatus({ type: 'error', message: 'Vui lòng nhập đầy đủ mật khẩu hiện tại và mật khẩu mới.' });
+  function handlePlayRecentTrack(track) {
+    const hasPremiumAccess = Boolean(profile?.isPremium || profile?.role === 'ADMIN' || profile?.roles?.includes('ADMIN'));
+    if (track.isPremium && !hasPremiumAccess) {
+      navigate('/plans');
       return;
     }
-    if (passwordForm.newPassword.length < 8) {
-      setPasswordStatus({ type: 'error', message: 'Mật khẩu mới phải có ít nhất 8 ký tự.' });
+    if (String(currentSong?.id) === String(track.id)) {
+      setPlaying(!isPlaying);
       return;
     }
-    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
-      setPasswordStatus({ type: 'error', message: 'Mật khẩu xác nhận không khớp.' });
-      return;
-    }
-
-    setPasswordWorking(true);
-    try {
-      const result = await changePassword({
-        currentPassword: passwordForm.currentPassword,
-        newPassword: passwordForm.newPassword
-      });
-      setPasswordStatus({
-        type: 'success',
-        message: result?.message || 'Mật khẩu đã được cập nhật. Vui lòng đăng nhập lại.'
-      });
-      setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
-      window.setTimeout(() => {
-        clearSession();
-        navigate('/login');
-      }, 900);
-    } catch (requestError) {
-      setPasswordStatus({
-        type: 'error',
-        message: requestError.message || 'Không đổi được mật khẩu.'
-      });
-    } finally {
-      setPasswordWorking(false);
-    }
+    const playable = recentTracks.filter((item) => !item.isPremium || hasPremiumAccess);
+    playSong(track, playable.length ? playable : [track]);
   }
 
-  if (loading) return <div className="profile-loading">Loading profile...</div>;
-  if (!profile) return <div className="profile-error">{error || 'Profile not found.'}</div>;
+  if (loading) {
+    return (
+      <div className="pf-page">
+        <div className="pf-state-card">Đang tải hồ sơ của bạn...</div>
+      </div>
+    );
+  }
+
+  if (!profile) {
+    return (
+      <div className="pf-page">
+        <div className="pf-state-card pf-state-card--error">
+          <p>{error || 'Không tìm thấy thông tin hồ sơ.'}</p>
+          <button type="button" className="pf-btn pf-btn--primary" onClick={loadProfile}>
+            Thử lại
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const isAdmin = profile.role === 'ADMIN' || profile.roles?.includes('ADMIN');
-  const roleTitle = isAdmin ? 'Admin' : profile.isPremium ? 'Premium' : 'Free Plan';
-  const roleClass = isAdmin ? 'admin' : profile.isPremium ? 'premium' : 'free';
-  const displayName = profile.displayName || profile.email?.split('@')[0] || 'User';
-  const planName = isAdmin
-    ? 'Admin Access'
-    : subscription?.plan_name || (profile.isPremium ? 'Premium Plan' : 'Free Plan');
-  const planCode = isAdmin ? 'ADMIN' : subscription?.plan_code || (profile.isPremium ? 'PREMIUM' : 'FREE');
+  const displayName = profile.displayName || profile.email?.split('@')[0] || 'Người dùng';
+  const badgeLabel = isAdmin ? 'Quản trị' : profile.isPremium ? 'Premium' : 'Miễn phí';
+  const badgeVariant = isAdmin ? 'admin' : profile.isPremium ? 'premium' : 'free';
 
   return (
-    <div className="profile-container">
-      {error && <div className="profile-error">{error}</div>}
+    <div className="pf-page">
+      {error && <div className="pf-alert pf-alert--error">{error}</div>}
 
-      <div className="profile-left">
-        <div className="avatar-section">
-          <div className="avatar-wrapper">
+      {/* ─── HEADER HỒ SƠ ─── */}
+      <section className="pf-hero-card">
+        <div className="pf-avatar-col">
+          <div className="pf-avatar-box">
             <img
               src={previewUrl || avatarUrl}
-              alt="User Avatar"
-              className="avatar-image"
+              alt={displayName}
+              className="pf-avatar-img"
               onError={(event) => { event.currentTarget.src = DEFAULT_AVATAR; }}
             />
-          </div>
-          <div className="avatar-actions">
             <input
               type="file"
               ref={fileInputRef}
@@ -242,171 +271,223 @@ function Profile() {
               accept=".jpg,.jpeg,.png,.webp"
               onChange={handleFileChange}
             />
-            <button className="btn-avatar-select" onClick={() => fileInputRef.current.click()}>
-              Choose Avatar
+            <button
+              type="button"
+              className="pf-camera-btn"
+              onClick={() => fileInputRef.current?.click()}
+              title="Đổi ảnh đại diện"
+              aria-label="Đổi ảnh đại diện"
+              disabled={working}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                <circle cx="12" cy="13" r="4" />
+              </svg>
             </button>
-            {selectedFile && (
-              <button className="btn-avatar-upload" onClick={uploadAvatar} disabled={working}>
-                Upload Avatar
-              </button>
-            )}
-            {profile.hasAvatar && (
-              <button className="btn-avatar-delete" onClick={deleteAvatar} disabled={working}>
-                Delete Avatar
-              </button>
-            )}
           </div>
+
+          {selectedFile ? (
+            <div className="pf-avatar-confirm">
+              <button type="button" className="pf-btn pf-btn--primary pf-btn--sm" onClick={uploadAvatar} disabled={working}>
+                {working ? 'Đang lưu...' : 'Lưu ảnh'}
+              </button>
+              <button type="button" className="pf-btn pf-btn--ghost pf-btn--sm" onClick={cancelAvatarSelection} disabled={working}>
+                Hủy
+              </button>
+            </div>
+          ) : profile.hasAvatar ? (
+            <button type="button" className="pf-text-danger-btn" onClick={deleteAvatar} disabled={working}>
+              Gỡ ảnh đại diện
+            </button>
+          ) : null}
         </div>
 
-        <div className="profile-info">
-          <p className="profile-email">{profile.email}</p>
-          <span className={`profile-role-badge ${roleClass}`}>{roleTitle}</span>
-
+        <div className="pf-identity-col">
           {!isEditing ? (
             <>
-              <h2 className="profile-name">{displayName}</h2>
-              <p className="profile-bio">{profile.bio || 'No bio yet.'}</p>
-              <div className="profile-stats-meta">
-                <span className="stat-item">ID <strong>{profile.id}</strong></span>
-                <span className="stat-item">Joined <strong>{formatDate(profile.createdAt)}</strong></span>
-                <span className="stat-item">Updated <strong>{formatDate(profile.updatedAt)}</strong></span>
+              <div className="pf-name-row">
+                <h1 className="pf-display-name">{displayName}</h1>
+                <span className={`pf-plan-pill pf-plan-pill--${badgeVariant}`}>{badgeLabel}</span>
               </div>
-              <button className="btn-edit-toggle" onClick={() => setIsEditing(true)}>Edit profile</button>
+              <p className="pf-bio">
+                {profile.bio || 'Chưa có giới thiệu bản thân. Hãy thêm vài dòng mô tả gu âm nhạc của bạn.'}
+              </p>
+              <div className="pf-hero-actions">
+                <button type="button" className="pf-btn pf-btn--outline" onClick={() => setIsEditing(true)}>
+                  Sửa hồ sơ
+                </button>
+                <Link to="/settings" className="pf-btn pf-btn--ghost">
+                  Cài đặt
+                </Link>
+              </div>
             </>
           ) : (
-            <div className="edit-profile-form">
-              <div className="form-group">
-                <label>Display Name:</label>
+            <form className="pf-edit-form" onSubmit={saveProfile}>
+              <div className="pf-field">
+                <label htmlFor="pf-display-name">Tên hiển thị</label>
                 <input
+                  id="pf-display-name"
                   type="text"
                   value={form.displayName}
-                  onChange={(event) => setForm((current) => ({ ...current, displayName: event.target.value }))}
+                  onChange={(event) => setForm((cur) => ({ ...cur, displayName: event.target.value }))}
                   maxLength={50}
+                  placeholder="Nhập tên hiển thị"
                 />
               </div>
-              <div className="form-group">
-                <label>Bio:</label>
+              <div className="pf-field">
+                <label htmlFor="pf-bio-input">Giới thiệu</label>
                 <textarea
+                  id="pf-bio-input"
                   value={form.bio}
-                  onChange={(event) => setForm((current) => ({ ...current, bio: event.target.value }))}
+                  onChange={(event) => setForm((cur) => ({ ...cur, bio: event.target.value }))}
                   maxLength={160}
                   rows={3}
+                  placeholder="Chia sẻ đôi nét về gu âm nhạc của bạn..."
                 />
               </div>
-              <div className="edit-form-buttons">
-                <button className="btn-save-changes" onClick={saveProfile} disabled={working}>Save</button>
-                <button className="btn-cancel-changes" onClick={() => setIsEditing(false)}>Cancel</button>
+              <div className="pf-hero-actions">
+                <button type="submit" className="pf-btn pf-btn--primary" disabled={working}>
+                  {working ? 'Đang lưu...' : 'Lưu thay đổi'}
+                </button>
+                <button
+                  type="button"
+                  className="pf-btn pf-btn--ghost"
+                  onClick={() => {
+                    setForm({ displayName: profile.displayName || '', bio: profile.bio || '' });
+                    setIsEditing(false);
+                  }}
+                  disabled={working}
+                >
+                  Hủy
+                </button>
               </div>
-            </div>
+            </form>
           )}
-        </div>
-      </div>
-
-      <div className="profile-right-card">
-        <div className="plan-details-wrapper">
-          <div className={`plan-icon-container ${roleClass}`}>
-            <img src={isAdmin ? '/acc-admin.svg' : profile.isPremium ? '/acc-pre.svg' : '/acc-free.svg'} alt="" className="plan-icon" />
-          </div>
-          <div className="plan-text-info">
-            <p className="plan-label">Current Plan</p>
-            <h3 className={`plan-title ${roleClass}`}>{planName}</h3>
-            <p className="plan-desc">
-              {isAdmin ? 'System administration access' : `${planCode} account status from payment service.`}
-            </p>
-          </div>
-        </div>
-        <div className="plan-actions">
-          <button className="btn-manage-plan" onClick={() => navigate(isAdmin ? '/admin/media' : '/plans')}>
-            {isAdmin ? 'Dashboard' : 'Manage Plan'}
-          </button>
-          {!isAdmin && (
-            <div className="renew-info">
-              <p className="renew-label">{subscription ? 'Current period ends' : 'Subscription'}</p>
-              <p className={`renew-date ${roleClass}`}>
-                {subscription ? formatDate(subscription.current_period_end) : 'No active paid plan'}
-              </p>
-            </div>
-          )}
-        </div>
-      </div>
-      <section className="profile-details-grid">
-        <div className="profile-detail-card">
-          <span>Email</span>
-          <strong>{profile.email}</strong>
-        </div>
-        <div className="profile-detail-card">
-          <span>Xác nhận email</span>
-          <strong>{profile.emailVerifiedAt ? 'Đã xác nhận' : 'Chưa xác nhận'}</strong>
-        </div>
-        <div className="profile-detail-card">
-          <span>Account role</span>
-          <strong>{roleTitle}</strong>
-        </div>
-        <div className="profile-detail-card">
-          <span>Avatar</span>
-          <strong>{profile.hasAvatar ? 'Uploaded' : 'Default'}</strong>
-        </div>
-        <div className="profile-detail-card">
-          <span>Billing source</span>
-          <strong>{subscription?.provider_reference || subscription?.source_order_id || 'Not available'}</strong>
         </div>
       </section>
 
-      <section className="profile-security-card">
-        <div>
-          <p className="profile-security-kicker">Bảo mật</p>
-          <h3>Đổi mật khẩu</h3>
-          <p>Mật khẩu mới cần có ít nhất 8 ký tự. Sau khi đổi, bạn sẽ cần đăng nhập lại.</p>
-        </div>
-        <form className="profile-password-form" onSubmit={submitPasswordChange}>
-          <div className="form-group">
-            <label htmlFor="current-password">Mật khẩu hiện tại</label>
-            <input
-              id="current-password"
-              type="password"
-              autoComplete="current-password"
-              value={passwordForm.currentPassword}
-              onChange={(event) => setPasswordForm((current) => ({
-                ...current,
-                currentPassword: event.target.value
-              }))}
-            />
+      {/* ─── 3 Ô TRUY CẬP NHANH ─── */}
+      <section className="pf-quick-grid" aria-label="Truy cập nhanh">
+        <button type="button" className="pf-quick-card" onClick={() => navigate('/library/favorites')}>
+          <div className="pf-quick-icon pf-quick-icon--pink">
+            <img src="/hearted.svg" alt="" />
           </div>
-          <div className="form-group">
-            <label htmlFor="new-password">Mật khẩu mới</label>
-            <input
-              id="new-password"
-              type="password"
-              autoComplete="new-password"
-              value={passwordForm.newPassword}
-              onChange={(event) => setPasswordForm((current) => ({
-                ...current,
-                newPassword: event.target.value
-              }))}
-            />
+          <div className="pf-quick-text">
+            <strong>Yêu thích</strong>
+            <span>{counts.favorites.toLocaleString('vi-VN')} bài hát</span>
           </div>
-          <div className="form-group">
-            <label htmlFor="confirm-new-password">Xác nhận mật khẩu mới</label>
-            <input
-              id="confirm-new-password"
-              type="password"
-              autoComplete="new-password"
-              value={passwordForm.confirmPassword}
-              onChange={(event) => setPasswordForm((current) => ({
-                ...current,
-                confirmPassword: event.target.value
-              }))}
-            />
+          <span className="pf-quick-arrow" aria-hidden="true">›</span>
+        </button>
+
+        <button
+          type="button"
+          className="pf-quick-card"
+          onClick={() => recentSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+        >
+          <div className="pf-quick-icon pf-quick-icon--violet">
+            <img src="/Play.svg" alt="" />
           </div>
-          {passwordStatus.message && (
-            <p className={`profile-password-status ${passwordStatus.type}`} role="status">
-              {passwordStatus.message}
-            </p>
+          <div className="pf-quick-text">
+            <strong>Nghe gần đây</strong>
+            <span>{counts.recent.toLocaleString('vi-VN')} bài hát</span>
+          </div>
+          <span className="pf-quick-arrow" aria-hidden="true">›</span>
+        </button>
+
+        <button type="button" className="pf-quick-card" onClick={() => navigate('/library/playlists')}>
+          <div className="pf-quick-icon pf-quick-icon--cyan">
+            <img src="/playlist.svg" alt="" />
+          </div>
+          <div className="pf-quick-text">
+            <strong>Playlist</strong>
+            <span>{counts.playlists.toLocaleString('vi-VN')} danh sách phát</span>
+          </div>
+          <span className="pf-quick-arrow" aria-hidden="true">›</span>
+        </button>
+      </section>
+
+      {/* ─── HÀNG BÌA BÀI HÁT NGHE GẦN ĐÂY ─── */}
+      <section className="pf-recent-section" ref={recentSectionRef}>
+        <div className="pf-section-head">
+          <h2>Nghe gần đây</h2>
+          {recentTracks.length > 0 && (
+            <button
+              type="button"
+              className="pf-link-btn"
+              onClick={() => handlePlayRecentTrack(recentTracks[0])}
+            >
+              Phát tất cả
+            </button>
           )}
-          <button className="btn-save-changes" type="submit" disabled={passwordWorking}>
-            {passwordWorking ? 'Đang cập nhật...' : 'Cập nhật mật khẩu'}
-          </button>
-        </form>
+        </div>
+
+        {recentLoading ? (
+          <div className="pf-recent-grid">
+            {Array.from({ length: 6 }).map((_, idx) => (
+              <div key={idx} className="pf-recent-skeleton">
+                <div className="pf-skeleton-cover" />
+                <div className="pf-skeleton-line" />
+                <div className="pf-skeleton-line pf-skeleton-line--short" />
+              </div>
+            ))}
+          </div>
+        ) : recentError ? (
+          <div className="pf-state-card pf-state-card--error">
+            <p>{recentError}</p>
+            <button type="button" className="pf-btn pf-btn--outline" onClick={loadLibrarySummary}>
+              Thử lại
+            </button>
+          </div>
+        ) : recentTracks.length === 0 ? (
+          <div className="pf-state-card">
+            <p>Bạn chưa nghe bài hát nào gần đây.</p>
+            <button type="button" className="pf-btn pf-btn--primary" onClick={() => navigate('/discover')}>
+              Khám phá nhạc ngay
+            </button>
+          </div>
+        ) : (
+          <div className="pf-recent-grid">
+            {recentTracks.map((track) => {
+              const isTrackPlaying = String(currentSong?.id) === String(track.id) && isPlaying;
+              return (
+                <div
+                  key={track.id}
+                  className="pf-recent-card"
+                  onClick={() => navigate(`/media/${track.id}`)}
+                >
+                  <div className="pf-recent-cover-wrap">
+                    <img
+                      src={track.cover}
+                      alt={track.title}
+                      className="pf-recent-cover"
+                      loading="lazy"
+                      onError={(event) => {
+                        event.currentTarget.onerror = null;
+                        event.currentTarget.src = '/album.svg';
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className={`pf-recent-play-btn ${isTrackPlaying ? 'is-active' : ''}`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        handlePlayRecentTrack(track);
+                      }}
+                      title={isTrackPlaying ? 'Tạm dừng' : 'Phát bài hát'}
+                      aria-label={isTrackPlaying ? 'Tạm dừng' : 'Phát bài hát'}
+                    >
+                      <img src={isTrackPlaying ? '/Pause.svg' : '/Play.svg'} alt="" />
+                    </button>
+                  </div>
+                  <h3 className="pf-recent-title" title={track.title}>{track.title}</h3>
+                  <p className="pf-recent-artist" onClick={(event) => event.stopPropagation()}>
+                    <ArtistLinks artists={track.artistLinks} fallback={track.artist} />
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
     </div>
   );

@@ -5,6 +5,7 @@ import usePlayerStore from '../store/usePlayerStore';
 import { useToast } from '../components/ToastProvider';
 import SongTable from '../components/SongTable';
 import {
+  getPublicAlbumTracks,
   getPublicArtist,
   getPublicArtistAlbums,
   getPublicArtistMedia,
@@ -107,8 +108,9 @@ export default function ArtistDetail() {
   const navigate = useNavigate();
   const { notify } = useToast();
   const user = useAuthStore(s => s.user);
-  const { playSong, currentSong, isPlaying } = usePlayerStore();
+  const { playSong, currentSong, isPlaying, setPlaying } = usePlayerStore();
   const { artist, media, albums, loading, error, refetch } = useArtistDetail(artistId);
+  const [loadingAlbumId, setLoadingAlbumId] = useState(null);
 
   const audioList = media.filter(m => m.type !== 'VIDEO');
   const videoList = media.filter(m => m.type === 'VIDEO');
@@ -139,6 +141,39 @@ export default function ArtistDetail() {
 
   const handleViewDetail = (track) => {
     navigate(`/media/${track.id}`);
+  };
+
+  const handleToggleAlbumPlay = async (e, album) => {
+    e.stopPropagation();
+    const isThisAlbumLoaded = String(currentSong?.albumId || currentSong?.album_id) === String(album.id);
+    if (isThisAlbumLoaded) {
+      setPlaying(!isPlaying);
+      return;
+    }
+    if (loadingAlbumId === album.id) return;
+    setLoadingAlbumId(album.id);
+    try {
+      const rawTracks = await getPublicAlbumTracks(album.id);
+      const tracks = (Array.isArray(rawTracks) ? rawTracks : []).map((t) => ({
+        ...normalizeMediaItem(t),
+        albumId: album.id
+      }));
+      if (!tracks.length) {
+        notify('Album này hiện chưa có bài hát nào.', 'info');
+        return;
+      }
+      const hasPremiumAccess = user?.isPremium || user?.role === 'ADMIN';
+      const playable = tracks.filter((t) => !t.isPremium || hasPremiumAccess);
+      if (!playable.length) {
+        navigate('/plans');
+        return;
+      }
+      playSong(playable[0], playable);
+    } catch (err) {
+      notify(err?.message || 'Không thể phát album này.', 'error');
+    } finally {
+      setLoadingAlbumId(null);
+    }
   };
 
   if (loading) {
@@ -227,34 +262,45 @@ export default function ArtistDetail() {
 
       {albums.length > 0 && (
         <div className="art-section" id="albums">
-          <h2 className="art-section-title">Album</h2>
+          <h2 className="art-section-title">Album nổi bật của <span className="art-title-accent">{artist.name}</span></h2>
           <div className="art-grid-albums">
-            {albums.map((album) => (
-              <div key={album.id} className="art-mini-album-card" onClick={() => navigate(`/albums/${album.id}`)}>
-                <img
-                  src={album.cover}
-                  alt={album.title}
-                  className="art-mini-album-cover"
-                  onError={(event) => {
-                    event.currentTarget.onerror = null;
-                    event.currentTarget.src = '/album.svg';
-                  }}
-                />
-                <h4 className="art-mini-album-title">{album.title}</h4>
-                <p className="art-mini-album-meta">{new Date(album.releaseDate).getFullYear()} • {album.trackCount} bài</p>
-                <button
-                  type="button"
-                  className="art-btn art-btn--outline"
-                  style={{ width: '100%', marginTop: '8px' }}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    navigate(`/albums/${album.id}`);
-                  }}
+            {albums.map((album) => {
+              const isAlbumLoaded = String(currentSong?.albumId || currentSong?.album_id) === String(album.id);
+              const isAlbumPlaying = isAlbumLoaded && isPlaying;
+              const year = album.releaseDate ? new Date(album.releaseDate).getFullYear() : '';
+              return (
+                <div
+                  key={album.id}
+                  className={`art-mini-album-card ${isAlbumPlaying ? 'is-playing' : ''}`}
+                  onClick={() => navigate(`/albums/${album.id}`)}
                 >
-                  Xem Album
-                </button>
-              </div>
-            ))}
+                  <div className="art-mini-album-cover-wrap">
+                    <img
+                      src={album.cover}
+                      alt={album.title}
+                      className="art-mini-album-cover"
+                      onError={(event) => {
+                        event.currentTarget.onerror = null;
+                        event.currentTarget.src = '/album.svg';
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className={`art-album-hover-play ${isAlbumPlaying ? 'is-active' : ''}`}
+                      onClick={(e) => handleToggleAlbumPlay(e, album)}
+                      title={isAlbumPlaying ? 'Tạm dừng album' : 'Phát album'}
+                      aria-label={isAlbumPlaying ? 'Tạm dừng album' : 'Phát album'}
+                    >
+                      <img src={isAlbumPlaying ? '/Pause.svg' : '/Play.svg'} alt="" />
+                    </button>
+                  </div>
+                  <h4 className="art-mini-album-title" title={album.title}>{album.title}</h4>
+                  <p className="art-mini-album-meta">
+                    {year ? `${year} • ` : ''}{album.trackCount} bài{album.favoriteCount > 0 ? ` • ♥ ${album.favoriteCount}` : ''}
+                  </p>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}

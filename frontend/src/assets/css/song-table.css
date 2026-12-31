@@ -16,7 +16,8 @@
 
 /* ─── TABLE WRAPPER ─── */
 .st-wrapper {
-  overflow-x: auto;
+  overflow-x: clip;
+  width: 100%;
   background: var(--secondary-dark);
   border: 1px solid var(--border-color);
   border-radius: 12px;
@@ -24,6 +25,7 @@
 
 .st-table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
 }
 
@@ -34,16 +36,17 @@
 
 /* ─── TABLE HEADER ─── */
 .st-th-num {
-  width: 60px;
+  width: 44px;
   text-align: left;
-  padding: 16px 12px;
+  padding: 14px 8px 14px 14px;
   font-size: 0.85rem;
   font-weight: 600;
   color: var(--text-secondary);
 }
 
 .st-th-title {
-  padding: 16px 12px;
+  width: auto;
+  padding: 14px 10px;
   text-align: left;
   font-size: 0.85rem;
   font-weight: 600;
@@ -51,7 +54,8 @@
 }
 
 .st-th-artist {
-  padding: 16px 12px;
+  width: 24%;
+  padding: 14px 10px;
   text-align: left;
   font-size: 0.85rem;
   font-weight: 600;
@@ -59,38 +63,40 @@
 }
 
 .st-th-duration {
-  width: 100px;
+  width: 84px;
   text-align: left;
-  padding: 16px 12px;
+  padding: 14px 8px;
   font-size: 0.85rem;
   font-weight: 600;
   color: var(--text-secondary);
+  white-space: nowrap;
 }
 
 .st-th-access {
-  width: 100px;
+  width: 92px;
   text-align: left;
-  padding: 16px 12px;
-  padding-left: 40px;
+  padding: 14px 8px;
   font-size: 0.85rem;
   font-weight: 600;
   color: var(--text-secondary);
+  white-space: nowrap;
 }
 
 .st-th-actions {
-  width: 140px;
-  text-align: left;
-  padding: 16px 12px;
+  width: 128px;
+  text-align: right;
+  padding: 14px 14px 14px 8px;
   font-size: 0.85rem;
   font-weight: 600;
   color: var(--text-secondary);
+  white-space: nowrap;
 }
 
 /* ─── TABLE ROWS ─── */
 .st-row {
   border-bottom: 1px solid var(--border-color);
   transition: background-color 0.2s ease;
-  height: 80px;
+  height: 76px;
 }
 
 .st-row:hover {
@@ -107,9 +113,9 @@
 
 /* ─── TABLE COLUMNS ─── */
 .st-col-num {
-  width: 60px;
+  width: 44px;
   text-align: left;
-  padding: 12px;
+  padding: 10px 8px 10px 14px;
   color: var(--text-secondary);
   font-weight: 500;
   vertical-align: middle;
@@ -117,59 +123,108 @@
 }
 
 .st-col-title {
-  padding: 12px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
+  padding: 10px;
   vertical-align: middle;
   min-width: 0;
   text-align: left;
 }
 
+.st-title-flex {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  width: 100%;
+}
+
 .st-col-artist {
-  padding: 12px;
-  padding-right: 30px;
+  position: relative;
+  padding: 10px 12px 10px 10px;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  vertical-align: middle;
+  text-align: left;
+  max-width: 0;
+}
+
+.st-artist-ellipsis {
+  display: block;
+  width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.st-artist-tooltip {
+  position: absolute;
+  left: 10px;
+  bottom: calc(100% - 6px);
+  z-index: 40;
+  max-width: 340px;
+  width: max-content;
+  white-space: normal;
+  word-break: break-word;
+  padding: 7px 11px;
+  border-radius: 8px;
+  background: #14141d;
+  border: 1px solid rgba(238, 16, 176, 0.45);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.6);
+  color: #ffffff;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(4px);
+  transition: opacity 0.14s ease, transform 0.14s ease, visibility 0.14s ease;
+}
+
+.st-row:first-child .st-artist-tooltip {
+  bottom: auto;
+  top: calc(100% - 6px);
+  transform: translateY(-4px);
+}
+
+.st-col-artist:hover .st-artist-tooltip {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+}
+
+.st-col-duration {
+  width: 84px;
+  text-align: left;
+  padding: 10px 8px;
   color: var(--text-secondary);
   font-size: 0.9rem;
   vertical-align: middle;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  text-align: left;
-}
-
-.st-col-duration {
-  width: 100px;
-  text-align: left;
-  padding: 12px;
-  padding-right: 30px;
-  color: var(--text-secondary);
-  font-size: 0.9rem;
-  vertical-align: middle;
 }
 
 .st-col-access {
-  width: 100px;
+  width: 92px;
   text-align: left;
-  padding: 12px;
-  padding-right: 60px;
-  padding-left: 40px;
+  padding: 10px 8px;
   vertical-align: middle;
+  white-space: nowrap;
 }
 
 /* Trả lại thuộc tính hiển thị dạng ô bảng chuẩn để vertical-align có tác dụng */
 .st-col-actions {
-  width: 140px;
-  padding: 12px;
-  vertical-align: middle; 
+  width: 128px;
+  padding: 10px 14px 10px 8px;
+  vertical-align: middle;
+  white-space: nowrap;
+  text-align: right;
 }
 
 /* Thêm class nội bộ này để căn giữa cụm nút theo cả chiều dọc lẫn chiều ngang */
 .st-col-actions-inner {
-  display: flex;
-  align-items: center;       /* Căn giữa cụm nút theo chiều dọc */
-  justify-content: flex-start; /* Xếp các nút từ trái sang (hoặc đổi thành center nếu muốn ra giữa ô) */
-  gap: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+  gap: 4px;
   height: 100%;
 }
 
@@ -243,8 +298,22 @@
   display: block;
 }
 
+.st-track-title-link {
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  max-width: 100%;
+  transition: color 0.16s ease;
+}
+
+.st-track-title-link:hover,
 .st-track-title:hover {
   color: var(--primary-pink);
+  text-decoration: underline;
 }
 
 .st-track-artist-mobile {
@@ -284,7 +353,7 @@
   border: none;
   color: var(--text-secondary);
   cursor: pointer;
-  padding: 8px;
+  padding: 6px;
   transition: all 0.2s ease;
   display: inline-flex;
   align-items: center;
@@ -296,12 +365,18 @@
 .st-icon-btn img {
   width: 18px;
   height: 18px;
+  opacity: 0.92;
+  transition: opacity 0.2s ease, transform 0.2s ease;
 }
 
 .st-icon-btn:hover {
   color: var(--primary-pink);
-  background: rgba(255, 0, 110, 0.1);
-  transform: scale(1.1);
+  background: rgba(255, 255, 255, 0.12);
+  transform: scale(1.08);
+}
+
+.st-icon-btn:hover img {
+  opacity: 1;
 }
 
 /* ─── SKELETON LOADING ─── */

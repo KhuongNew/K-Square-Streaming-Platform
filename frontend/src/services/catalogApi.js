@@ -21,21 +21,45 @@ export function mediaCover(item, fallbackSeed = 'media') {
   ) || '/album.svg';
 }
 
-export function artistName(item) {
-  if (item.artist_names) return item.artist_names;
-  if (item.artistNames) return item.artistNames;
-  if (Array.isArray(item.artists) && item.artists.length) {
-    return item.artists
-      .map((artist) => (typeof artist === 'string' ? artist : artist.name))
-      .filter(Boolean)
-      .join(', ');
+export function artistLinks(item) {
+  if (!item) return [];
+  if (Array.isArray(item.artistLinks) && item.artistLinks.length) {
+    return item.artistLinks.filter((a) => a && a.name);
   }
+  if (Array.isArray(item.artists) && item.artists.length) {
+    const mapped = item.artists
+      .map((artist) => {
+        if (typeof artist === 'string') return { id: null, name: artist.trim() };
+        if (artist && artist.name) return { id: artist.id ? Number(artist.id) : null, name: String(artist.name).trim() };
+        return null;
+      })
+      .filter((a) => a && a.name);
+    if (mapped.length) return mapped;
+  }
+  const rawNames = item.artist_names || item.artistNames || '';
+  const rawIds = item.artist_ids || item.artistIds || '';
+  if (rawNames) {
+    const sep = String(rawNames).includes('||') ? '||' : ',';
+    const names = String(rawNames).split(sep).map((n) => n.trim()).filter(Boolean);
+    const ids = String(rawIds).split(',').map((v) => Number(v.trim())).filter((n) => Number.isFinite(n) && n > 0);
+    return names.map((name, idx) => ({ id: ids[idx] || null, name }));
+  }
+  if (item.artist && item.artist !== 'Unknown Artist') {
+    return [{ id: item.artist_id ? Number(item.artist_id) : null, name: String(item.artist) }];
+  }
+  return [];
+}
+
+export function artistName(item) {
+  const links = artistLinks(item);
+  if (links.length) return links.map((a) => a.name).join(', ');
   return item.artist || 'Unknown Artist';
 }
 
 export function normalizeMediaItem(item) {
   const id = item.id || item.media_id || item.mediaId;
   const cover = mediaCover(item, id);
+  const links = artistLinks(item);
   const streamPath = item.src
     || item.stream_url
     || item.streamUrl
@@ -47,7 +71,8 @@ export function normalizeMediaItem(item) {
     ...item,
     id,
     title: item.title,
-    artist: artistName(item),
+    artist: links.length ? links.map((a) => a.name).join(', ') : (item.artist || 'Unknown Artist'),
+    artistLinks: links,
     cover,
     image: cover,
     thumbnail: cover,
@@ -56,17 +81,14 @@ export function normalizeMediaItem(item) {
     genre: item.genre || item.genre_names || 'General',
     isPremium: item.isPremium || item.access_tier === 'PREMIUM',
     duration: item.duration_seconds || item.duration || 0,
-    views: item.play_count || 0
+    views: item.play_count || 0,
+    favoriteCount: Number(item.favorite_count ?? item.favoriteCount ?? 0)
   };
 }
 
 export function normalizeAlbum(item) {
-  const artists = Array.isArray(item.artists)
-    ? item.artists.map((artist) => (typeof artist === 'string' ? artist : artist.name)).filter(Boolean)
-    : String(item.artistNames || item.artist_names || '')
-      .split(',')
-      .map((name) => name.trim())
-      .filter(Boolean);
+  const links = artistLinks(item);
+  const artists = links.map((a) => a.name);
 
   return {
     ...item,
@@ -77,7 +99,9 @@ export function normalizeAlbum(item) {
     releaseDate: item.releaseDate || item.release_date,
     trackCount: item.trackCount || item.track_count || 0,
     totalDuration: item.totalDuration || item.total_duration || 0,
-    artists
+    favoriteCount: Number(item.favoriteCount ?? item.favorite_count ?? 0),
+    artists,
+    artistLinks: links
   };
 }
 
@@ -138,4 +162,19 @@ export async function getPublicAlbumTracks(id) {
   const response = await apiClient.get(`/api/media/albums/${id}/tracks`);
   const data = dataOf(response);
   return data.tracks || data.items || data;
+}
+
+export async function getDiscoverSections() {
+  const response = await apiClient.get('/api/media/discover/sections');
+  return dataOf(response);
+}
+
+export async function getDiscoverTopic(slug) {
+  const response = await apiClient.get(`/api/media/discover/topics/${encodeURIComponent(slug)}`);
+  return dataOf(response);
+}
+
+export async function getDiscoverCollection(slug) {
+  const response = await apiClient.get(`/api/media/discover/collections/${encodeURIComponent(slug)}`);
+  return dataOf(response);
 }

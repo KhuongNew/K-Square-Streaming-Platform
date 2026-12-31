@@ -1,8 +1,3 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Uploaded to: SVG Repo, www.svgrepo.com, Generator: SVG Repo Mixer Tools -->
-<svg width="800px" height="800px" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
-  <g fill="none" fill-rule="evenodd">
-    <polygon fill="#5EA7FF" points="27.921 21 16.718 21 7 42.027 16.997 42.027 9.86 60.034 30.038 36.016 18.905 36.016"/>
-    <polygon fill="#5EA7FF" points="53.921 8 42.718 8 33 29.027 42.997 29.027 35.86 47.034 56.038 23.016 44.905 23.016"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#FFFFFF" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M4 12v0"/><path d="M8 8v8"/><path d="M12 5v14"/><path d="M16 9v6"/><path d="M20 12v0"/>
 </svg>

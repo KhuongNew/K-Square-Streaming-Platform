@@ -254,6 +254,11 @@ async function getEntitlements(userIdValue) {
   };
 }
 
+async function getUserPaymentHistory(userIdValue, limit = 50) {
+  const userId = validateUserId(userIdValue);
+  return paymentRepository.listUserPaymentHistory(userId, limit);
+}
+
 module.exports = {
   listPlans,
   createOrder,
@@ -261,5 +266,6 @@ module.exports = {
   completeMockOrder,
   failMockOrder,
   getActiveSubscription,
-  getEntitlements
+  getEntitlements,
+  getUserPaymentHistory
 };

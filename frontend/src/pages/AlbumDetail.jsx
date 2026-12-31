@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import useAuthStore from '../store/authStore';
 import usePlayerStore from '../store/usePlayerStore';
 import { useToast } from '../components/ToastProvider';
+import ArtistLinks from '../components/ArtistLinks';
 import SongTable from '../components/SongTable';
 import {
   getPublicAlbum,
@@ -12,8 +13,9 @@ import {
 } from '../services/catalogApi';
 import {
   addMediaToDefaultPlaylist,
-  favoriteMedia,
-  unfavoriteMedia
+  favoriteAlbum,
+  getFavoriteAlbumIds,
+  unfavoriteAlbum
 } from '../services/userLibraryApi';
 import '../assets/css/album.css';
 
@@ -134,6 +136,49 @@ export default function AlbumDetail() {
   const user = useAuthStore(s => s.user);
   const { playSong, currentSong, isPlaying, shuffle, toggleShuffle } = usePlayerStore();
   const { album, loading, error, refetch } = useAlbumDetail(albumId);
+  const [isAlbumFav, setIsAlbumFav] = useState(false);
+  const [albumFavCount, setAlbumFavCount] = useState(0);
+
+  useEffect(() => {
+    setAlbumFavCount(Number(album?.favoriteCount ?? album?.favorite_count ?? 0));
+  }, [album?.id, album?.favoriteCount, album?.favorite_count]);
+
+  useEffect(() => {
+    if (!user || !albumId) {
+      setIsAlbumFav(false);
+      return undefined;
+    }
+    let cancelled = false;
+    getFavoriteAlbumIds()
+      .then((ids) => {
+        if (!cancelled) {
+          setIsAlbumFav(Array.isArray(ids) && ids.some((id) => String(id) === String(albumId)));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [user, albumId]);
+
+  const handleToggleAlbumFavorite = async () => {
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+    const next = !isAlbumFav;
+    setIsAlbumFav(next);
+    setAlbumFavCount((c) => Math.max(0, c + (next ? 1 : -1)));
+    try {
+      const res = next ? await favoriteAlbum(album.id) : await unfavoriteAlbum(album.id);
+      if (res && typeof res.favoriteCount === 'number') setAlbumFavCount(res.favoriteCount);
+      notify(next ? 'Đã thêm album vào yêu thích' : 'Đã bỏ yêu thích album', 'success');
+    } catch (err) {
+      setIsAlbumFav(!next);
+      setAlbumFavCount((c) => Math.max(0, c + (next ? -1 : 1)));
+      notify(err?.message || 'Không cập nhật được yêu thích album', 'error');
+    }
+  };
 
   const handlePlayAll = (e) => {
     e.stopPropagation();
@@ -248,7 +293,9 @@ export default function AlbumDetail() {
               {album.type}
             </span>
             <h1 className="ad-header__title">{album.title}</h1>
-            <p className="ad-header__artists">{album.artists.join(' • ')}</p>
+            <p className="ad-header__artists">
+              <ArtistLinks artists={album.artistLinks} fallback={album.artists.join(' • ')} separator=" • " />
+            </p>
             <p className="ad-header__description">{album.description}</p>
 
             <div className="ad-header__stats">
@@ -257,6 +304,8 @@ export default function AlbumDetail() {
               <span className="ad-header__stat-item">{formatDuration(album.totalDuration)}</span>
               <span className="ad-header__stat-sep">•</span>
               <span className="ad-header__stat-item">{formatDate(album.releaseDate)}</span>
+              <span className="ad-header__stat-sep">•</span>
+              <span className="ad-header__stat-item">♥ {albumFavCount.toLocaleString('vi-VN')} lượt thích</span>
             </div>
 
             <div className="ad-header__actions">
@@ -276,6 +325,16 @@ export default function AlbumDetail() {
                 <img src="/Shuffle.svg" alt="" className="btn-inline-icon" />
                 Trộn bài
               </button>
+              <button
+                type="button"
+                className="ad-btn ad-btn--outline ad-btn--large"
+                onClick={handleToggleAlbumFavorite}
+                title={isAlbumFav ? 'Bỏ yêu thích album' : 'Yêu thích album'}
+                aria-label={isAlbumFav ? 'Bỏ yêu thích album' : 'Yêu thích album'}
+              >
+                <img src={isAlbumFav ? '/hearted.svg' : '/heart.svg'} alt="" className="btn-inline-icon" />
+                {albumFavCount.toLocaleString('vi-VN')}
+              </button>
             </div>
           </div>
         </div>
@@ -288,7 +347,7 @@ export default function AlbumDetail() {
           </div>
 
           <SongTable
-            songs={album.tracks}
+            songs={album.tracks.map((item) => ({ ...item, albumId: album.id }))}
             currentTrackId={currentSong?.id}
             isPlaying={isPlaying}
             onAddPlaylist={handleAddToPlaylist}

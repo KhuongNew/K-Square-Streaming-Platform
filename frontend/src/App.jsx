@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import ToastProvider from './components/ToastProvider';
+import { scrollToTop } from './utils/scroll';
 
 /* ─── Client Layout & Pages ─── */
 import Layout        from './components/Layout';
@@ -10,6 +11,8 @@ import Register      from './pages/Register';
 import VerifyEmail   from './pages/VerifyEmail';
 import ForgotPassword from './pages/ForgotPassword';
 import Discover      from './pages/Discover';
+import DiscoverTopic from './pages/DiscoverTopic';
+import DiscoverCollection from './pages/DiscoverCollection';
 import AlbumList     from './pages/AlbumList';
 import AlbumDetail   from './pages/AlbumDetail';
 import ArtistList    from './pages/ArtistList';
@@ -20,6 +23,7 @@ import Plans         from './pages/Plans';
 import Subscription  from './pages/Subscription';
 import Search from './pages/Search';
 import Profile       from './pages/Profile';
+import Settings      from './pages/Settings';
 
 /* ─── Library Pages ─── */
 import Library       from './pages/Library';
@@ -48,7 +52,7 @@ import AdminAIModels   from './pages/admin/AdminAIModels';
  */
 function ScrollToTop() {
   const { pathname } = useLocation();
-  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
+  useEffect(() => { scrollToTop('auto'); }, [pathname]);
   return null;
 }
 
@@ -72,7 +76,9 @@ function App() {
         <Route element={<Layout />}>
           <Route path="/"                      element={<Home />} />
           <Route path="/home/media/:type"      element={<MediaList />} />
-          <Route path="/discover"              element={<Discover />} />
+          <Route path="/discover"                    element={<Discover />} />
+          <Route path="/discover/topic/:slug"        element={<DiscoverTopic />} />
+          <Route path="/discover/collection/:slug"   element={<DiscoverCollection />} />
           <Route path="/albums"                element={<AlbumList />} />
           <Route path="/albums/:albumId"       element={<AlbumDetail />} />
           <Route path="/artists"               element={<ArtistList />} />
@@ -82,6 +88,7 @@ function App() {
           <Route path="/subscription"          element={<Subscription />} />
           <Route path="/search"                element={<Search />} />
           <Route path="/profile"               element={<Profile />} />
+          <Route path="/settings"              element={<Settings />} />
 
           {/* ─── Library Routes ─── */}
           <Route path="/library"               element={<Library />} />

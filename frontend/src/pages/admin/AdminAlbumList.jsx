@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useToast } from '../../components/ToastProvider';
 import '../../assets/css/admin.css';
+import { scrollToTop } from '../../utils/scroll';
 import { deleteAdminAlbum, listAdminAlbums, listAdminArtists, unwrapItems } from '../../services/adminApi';
 import { resolveApiUrl } from '../../services/apiClient';
 /**
@@ -250,7 +251,7 @@ function AdminAlbumList() {
               <button
                 className="admin-pagination-btn"
                 disabled={currentPage === 1}
-                onClick={() => setCurrentPage(p => p - 1)}
+                onClick={() => { setCurrentPage(p => p - 1); scrollToTop('smooth'); }}
               >
                 ← Prev
               </button>
@@ -260,7 +261,7 @@ function AdminAlbumList() {
                   <button
                     key={page}
                     className={`admin-pagination-btn ${currentPage === page ? 'active' : ''}`}
-                    onClick={() => setCurrentPage(page)}
+                    onClick={() => { setCurrentPage(page); scrollToTop('smooth'); }}
                   >
                     {page}
                   </button>
@@ -269,7 +270,7 @@ function AdminAlbumList() {
               <button
                 className="admin-pagination-btn"
                 disabled={currentPage === totalPages}
-                onClick={() => setCurrentPage(p => p + 1)}
+                onClick={() => { setCurrentPage(p => p + 1); scrollToTop('smooth'); }}
               >
                 Next →
               </button>

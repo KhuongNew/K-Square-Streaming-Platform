@@ -40,6 +40,9 @@ function mediaDto(row) {
     visibility: row.visibility,
     status: row.status,
     access_tier: row.access_tier,
+    artist_ids: row.artist_ids || null,
+    artist_names: row.artist_names || null,
+    genre_names: row.genre_names || null,
     play_count: Number(row.play_count || 0),
     last_played_at: row.last_played_at,
     created_at: row.created_at,
@@ -83,14 +86,59 @@ async function favorite(mediaIdValue, headers) {
   const mediaId = validator.positiveId(mediaIdValue, 'mediaId');
   await eligibleMedia(mediaId);
   await repository.addFavorite(user.id, mediaId);
-  return { mediaId, isFavorite: true };
+  const favoriteCount = await repository.countMediaFavorites(mediaId);
+  return { mediaId, isFavorite: true, favoriteCount };
 }
 
 async function unfavorite(mediaIdValue, headers) {
   const user = trustedUser(headers);
   const mediaId = validator.positiveId(mediaIdValue, 'mediaId');
   await repository.removeFavorite(user.id, mediaId);
-  return { mediaId, isFavorite: false };
+  const favoriteCount = await repository.countMediaFavorites(mediaId);
+  return { mediaId, isFavorite: false, favoriteCount };
+}
+
+async function favoriteAlbum(albumIdValue, headers) {
+  const user = trustedUser(headers);
+  const albumId = validator.positiveId(albumIdValue, 'albumId');
+  await repository.addAlbumFavorite(user.id, albumId);
+  const favoriteCount = await repository.countAlbumFavorites(albumId);
+  return { albumId, isFavorite: true, favoriteCount };
+}
+
+async function unfavoriteAlbum(albumIdValue, headers) {
+  const user = trustedUser(headers);
+  const albumId = validator.positiveId(albumIdValue, 'albumId');
+  await repository.removeAlbumFavorite(user.id, albumId);
+  const favoriteCount = await repository.countAlbumFavorites(albumId);
+  return { albumId, isFavorite: false, favoriteCount };
+}
+
+async function favoriteAlbumIds(headers) {
+  const user = trustedUser(headers);
+  const albumIds = await repository.favoriteAlbumIds(user.id);
+  return { albumIds };
+}
+
+async function listRecentlyPlayed(query, headers) {
+  const user = trustedUser(headers);
+  const limit = Math.min(Math.max(Number(query?.limit) || 20, 1), 100);
+  const result = await repository.listRecentlyPlayed(user.id, limit);
+  return {
+    items: result.items.map((row) => ({
+      ...mediaDto(row),
+      playedAt: row.played_at || row.last_played_at
+    })),
+    total: result.total
+  };
+}
+
+async function recordPlayHistory(body, headers) {
+  const user = trustedUser(headers);
+  const mediaId = validator.positiveId(body?.mediaId, 'mediaId');
+  const item = await eligibleMedia(mediaId);
+  await repository.recordPlayHistory(user.id, mediaId, item.duration_seconds || null);
+  return { mediaId, recorded: true };
 }
 
 async function listFavorites(query, headers) {
@@ -242,7 +290,12 @@ async function reorderPlaylist(playlistIdValue, payload, headers) {
 module.exports = {
   favorite,
   unfavorite,
+  favoriteAlbum,
+  unfavoriteAlbum,
+  favoriteAlbumIds,
   listFavorites,
+  listRecentlyPlayed,
+  recordPlayHistory,
   favoriteIds,
   createPlaylist,
   listMyPlaylists,

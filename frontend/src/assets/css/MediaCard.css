@@ -210,13 +210,15 @@
 }
 
 .action-icon-btn img {
-  width: 16px;
-  height: 16px;
-  transition: transform 0.2s ease;
+  width: 17px;
+  height: 17px;
+  opacity: 0.92;
+  transition: transform 0.2s ease, opacity 0.2s ease;
 }
 
 .action-icon-btn:hover img {
-  transform: scale(1.15);
+  opacity: 1;
+  transform: scale(1.12);
 }
 
 .btn-detail-link {

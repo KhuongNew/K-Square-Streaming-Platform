@@ -36,8 +36,9 @@ const GENRES = [
 
 function formatDuration(seconds) {
   if (!seconds) return 'Will be detected after choosing a file';
-  const mins = Math.floor(seconds / 60);
-  const secs = seconds % 60;
+  const totalSeconds = Math.max(0, Math.floor(Number(seconds) || 0));
+  const mins = Math.floor(totalSeconds / 60);
+  const secs = totalSeconds % 60;
   return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
 }
 

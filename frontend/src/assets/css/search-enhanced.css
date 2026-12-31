@@ -1,0 +1,562 @@
+/* ═══════════════════════════════════════════════════════════
+   HEADER SEARCH DROPDOWN (Từ khóa nổi bật & Lịch sử tìm kiếm)
+   ═══════════════════════════════════════════════════════════ */
+.hdr-search-wrap {
+  position: relative;
+  flex: 1;
+  max-width: 520px;
+}
+
+.hdr-search-wrap .search-bar {
+  width: 100%;
+  max-width: 100%;
+}
+
+.hdr-search-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  z-index: 2000;
+  background: #1b1b24;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  padding: 12px 0;
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.65);
+  max-height: 460px;
+  overflow-y: auto;
+}
+
+.hdr-dd-section + .hdr-dd-section {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.hdr-dd-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 16px;
+}
+
+.hdr-dd-heading {
+  font-size: 12px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.56);
+  padding: 6px 16px;
+  display: block;
+}
+
+.hdr-dd-heading-row .hdr-dd-heading {
+  padding: 0;
+}
+
+.hdr-dd-clear-btn {
+  background: transparent;
+  border: none;
+  padding: 4px;
+  border-radius: 6px;
+  cursor: pointer;
+  opacity: 0.68;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hdr-dd-clear-btn:hover {
+  opacity: 1;
+  background: rgba(239, 68, 68, 0.16);
+}
+
+.hdr-dd-clear-btn img {
+  width: 16px;
+  height: 16px;
+}
+
+.hdr-dd-item {
+  width: 100%;
+  background: transparent;
+  border: none;
+  color: #ffffff;
+  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  transition: background 0.15s ease;
+  box-sizing: border-box;
+}
+
+.hdr-dd-item:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.hdr-dd-icon {
+  width: 18px;
+  height: 18px;
+  color: rgba(255, 255, 255, 0.58);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.hdr-dd-icon--trend {
+  color: #ff4fd1;
+}
+
+.hdr-dd-icon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.hdr-dd-label {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hdr-dd-type-tag {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.65);
+  flex-shrink: 0;
+}
+
+.hdr-dd-remove-btn {
+  background: transparent;
+  border: none;
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 18px;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.hdr-dd-remove-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   SEARCH RESULTS PAGE (Categorized Tabs & Grid)
+   ═══════════════════════════════════════════════════════════ */
+.sr-page {
+  max-width: 1380px;
+  margin: 0 auto;
+  padding: 28px 36px 120px;
+  color: #ffffff;
+}
+
+.sr-header {
+  margin-bottom: 18px;
+}
+
+.sr-title {
+  margin: 0 0 6px;
+  font-size: 32px;
+  font-weight: 800;
+}
+
+.sr-query-caption {
+  margin: 0;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.64);
+}
+
+.sr-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  margin-bottom: 28px;
+  overflow-x: auto;
+}
+
+.sr-tab-btn {
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: rgba(255, 255, 255, 0.66);
+  font-size: 15px;
+  font-weight: 700;
+  padding: 12px 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.16s ease, border-color 0.16s ease;
+}
+
+.sr-tab-btn:hover {
+  color: #ffffff;
+}
+
+.sr-tab-btn.is-active {
+  color: #ffffff;
+  border-bottom-color: #ee10b0;
+}
+
+.sr-tab-count {
+  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.sr-sections-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 36px;
+}
+
+.sr-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.sr-section-head h2 {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 800;
+}
+
+.sr-more-btn {
+  background: transparent;
+  border: none;
+  color: rgba(255, 255, 255, 0.68);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sr-more-btn:hover {
+  color: #ee10b0;
+}
+
+/* Songs 2-column horizontal cards (giống ảnh 3) */
+.sr-songs-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 24px;
+}
+
+.sr-song-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.025);
+  transition: background 0.16s ease;
+  min-width: 0;
+}
+
+.sr-song-card:hover,
+.sr-song-card.is-playing {
+  background: rgba(255, 255, 255, 0.075);
+}
+
+.sr-song-thumb-wrap {
+  position: relative;
+  width: 60px;
+  height: 60px;
+  border-radius: 8px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: #171722;
+}
+
+.sr-song-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.sr-mini-play {
+  position: absolute;
+  inset: 0;
+  border: none;
+  background: rgba(0, 0, 0, 0.56);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 0.16s ease;
+}
+
+.sr-mini-play img {
+  width: 20px;
+  height: 20px;
+}
+
+.sr-song-card:hover .sr-mini-play,
+.sr-mini-play.is-active {
+  opacity: 1;
+}
+
+.sr-song-meta {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sr-song-title {
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sr-song-title:hover {
+  color: #ff4fd1;
+  text-decoration: underline;
+}
+
+.sr-song-artist {
+  margin: 0;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.65);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sr-song-tags {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.48);
+}
+
+.sr-song-album {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sr-badge-premium {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(238, 16, 176, 0.22);
+  color: #ff69d8;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+/* Artists circular grid */
+.sr-artists-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.sr-artist-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  text-decoration: none;
+  color: #ffffff;
+  padding: 14px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025);
+  transition: background 0.16s ease, transform 0.16s ease;
+}
+
+.sr-artist-card:hover {
+  background: rgba(255, 255, 255, 0.075);
+  transform: translateY(-2px);
+}
+
+.sr-artist-avatar-wrap {
+  width: 116px;
+  height: 116px;
+  border-radius: 50%;
+  overflow: hidden;
+  margin-bottom: 10px;
+  background: #171722;
+}
+
+.sr-artist-avatar {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.sr-artist-name {
+  font-size: 14px;
+  font-weight: 700;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sr-artist-role {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.55);
+  margin-top: 2px;
+}
+
+/* Albums & Playlists square grid */
+.sr-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.sr-square-card {
+  text-decoration: none;
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sr-square-cover-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #171722;
+  margin-bottom: 8px;
+}
+
+.sr-square-cover {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.28s ease;
+}
+
+.sr-square-card:hover .sr-square-cover {
+  transform: scale(1.05);
+}
+
+.sr-hover-play {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: none;
+  background: #ee10b0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  box-shadow: 0 8px 18px rgba(238, 16, 176, 0.5);
+}
+
+.sr-hover-play img {
+  width: 16px;
+  height: 16px;
+}
+
+.sr-square-card:hover .sr-hover-play,
+.sr-hover-play.is-active {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.sr-card-title {
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sr-card-sub {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.58);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+
+.sr-empty-trending {
+  padding: 20px 0;
+}
+
+.sr-empty-trending h2 {
+  font-size: 18px;
+  margin: 0 0 14px;
+}
+
+.sr-trending-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.sr-trending-chip {
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.sr-trending-chip:hover {
+  background: rgba(238, 16, 176, 0.22);
+  border-color: #ee10b0;
+}
+
+.sr-empty-box {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  padding: 40px 24px;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.68);
+}
+
+@media (max-width: 1100px) {
+  .sr-artists-grid,
+  .sr-cards-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .sr-page { padding: 20px 16px 110px; }
+  .sr-songs-grid { grid-template-columns: 1fr; }
+  .sr-artists-grid,
+  .sr-cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
