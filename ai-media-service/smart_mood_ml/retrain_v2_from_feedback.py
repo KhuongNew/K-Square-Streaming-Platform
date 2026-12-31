@@ -345,7 +345,7 @@ def main() -> None:
     parser.add_argument(
         "--base-dataset",
         type=Path,
-        default=Path(r"E:\IT_PTIT\NAM_3\HKII\LTWeb\ksquare_ml_experiments\mood_dataset_day16_1600_full53_raw.csv"),
+        default=HERE / "dataset" / "mood_dataset_day16_1600_full53_raw.csv",
         help="Path to the 1,600-track base raw CSV dataset.",
     )
     parser.add_argument(

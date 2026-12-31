@@ -1,0 +1,146 @@
+{
+  "version": "v3.0.0",
+  "file_name": "ksquare_mood_ensemble_v3.sav",
+  "algorithm_name": "SVM_RBF_WEIGHTED_V3",
+  "sklearn_version": "1.5.2",
+  "accuracy": 0.8825,
+  "f1_macro": 0.8696,
+  "test_80_20_accuracy": 0.8812,
+  "test_80_20_f1_macro": 0.8681,
+  "model_sha256": "d6e93a61f82f78dcc2bedc2964df0046abf4611833fef20e5c616056f34a87a4",
+  "file_size_bytes": 393610,
+  "classes": [
+    "ENERGETIC",
+    "FOCUS_ACOUSTIC",
+    "HAPPY_CHILL",
+    "SAD_BALLAD"
+  ],
+  "confusion_matrix_json": {
+    "labels": [
+      "ENERGETIC",
+      "HAPPY_CHILL",
+      "SAD_BALLAD",
+      "FOCUS_ACOUSTIC"
+    ],
+    "matrix": [
+      [
+        471,
+        4,
+        1,
+        24
+      ],
+      [
+        8,
+        235,
+        49,
+        8
+      ],
+      [
+        0,
+        38,
+        460,
+        2
+      ],
+      [
+        35,
+        15,
+        4,
+        246
+      ]
+    ],
+    "cv10_oof_1600": [
+      [
+        471,
+        4,
+        1,
+        24
+      ],
+      [
+        8,
+        235,
+        49,
+        8
+      ],
+      [
+        0,
+        38,
+        460,
+        2
+      ],
+      [
+        35,
+        15,
+        4,
+        246
+      ]
+    ],
+    "test_80_20_320": [
+      [
+        96,
+        2,
+        0,
+        2
+      ],
+      [
+        2,
+        48,
+        9,
+        1
+      ],
+      [
+        0,
+        7,
+        92,
+        1
+      ],
+      [
+        10,
+        2,
+        2,
+        46
+      ]
+    ]
+  },
+  "error_distribution_4_segments": [
+    {
+      "mood_label": "ENERGETIC",
+      "total": 500,
+      "correct": 471,
+      "wrong": 29,
+      "error_rate_pct": 5.8,
+      "precision": 0.9163,
+      "recall": 0.942,
+      "f1_score": 0.929
+    },
+    {
+      "mood_label": "HAPPY_CHILL",
+      "total": 300,
+      "correct": 235,
+      "wrong": 65,
+      "error_rate_pct": 21.67,
+      "precision": 0.8048,
+      "recall": 0.7833,
+      "f1_score": 0.7939
+    },
+    {
+      "mood_label": "SAD_BALLAD",
+      "total": 500,
+      "correct": 460,
+      "wrong": 40,
+      "error_rate_pct": 8.0,
+      "precision": 0.8949,
+      "recall": 0.92,
+      "f1_score": 0.9073
+    },
+    {
+      "mood_label": "FOCUS_ACOUSTIC",
+      "total": 300,
+      "correct": 246,
+      "wrong": 54,
+      "error_rate_pct": 18.0,
+      "precision": 0.8786,
+      "recall": 0.82,
+      "f1_score": 0.8483
+    }
+  ]
+}

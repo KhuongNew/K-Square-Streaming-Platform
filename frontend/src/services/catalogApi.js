@@ -116,8 +116,9 @@ export function normalizeArtist(item) {
     avatarUrl: cacheBustedApiUrl(avatar, version) || '/default_user_image.svg',
     coverUrl: cacheBustedApiUrl(cover, version) || '/home.jpg',
     bio: item.bio || item.biography || '',
-    mediaCount: item.mediaCount || item.media_count || 0,
-    albumCount: item.albumCount || item.album_count || 0
+    mediaCount: Number(item.mediaCount ?? item.media_count ?? 0),
+    albumCount: Number(item.albumCount ?? item.album_count ?? 0),
+    followerCount: Number(item.followerCount ?? item.follower_count ?? 0)
   };
 }
 

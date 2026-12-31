@@ -3,7 +3,7 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import useAuthStore from '../store/authStore';
 import { performLogout } from '../utils/logout';
 
-function Sidebar() {
+function Sidebar({ hasPlayer = false }) {
   const navigate = useNavigate();
   const user = useAuthStore((state) => state.user);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -30,7 +30,7 @@ function Sidebar() {
         />
       )}
 
-      <aside className={`sidebar ${mobileOpen ? 'active' : ''}`}>
+      <aside className={`sidebar ${mobileOpen ? 'active' : ''} ${hasPlayer ? 'has-player' : ''}`}>
         <div className="sidebar-logo-container">
           <img src="/logo.svg" alt="K-Square" className="sidebar-logo-img" />
           <div className="sidebar-logo">KSQUARE</div>

@@ -15,6 +15,7 @@ import {
   addMediaToDefaultPlaylist,
   favoriteAlbum,
   getFavoriteAlbumIds,
+  getFavoriteIds,
   unfavoriteAlbum
 } from '../services/userLibraryApi';
 import '../assets/css/album.css';
@@ -138,6 +139,17 @@ export default function AlbumDetail() {
   const { album, loading, error, refetch } = useAlbumDetail(albumId);
   const [isAlbumFav, setIsAlbumFav] = useState(false);
   const [albumFavCount, setAlbumFavCount] = useState(0);
+  const [favoritedTrackIds, setFavoritedTrackIds] = useState([]);
+
+  useEffect(() => {
+    if (!user) {
+      setFavoritedTrackIds([]);
+      return;
+    }
+    getFavoriteIds()
+      .then((ids) => setFavoritedTrackIds(ids.map(Number)))
+      .catch(() => {});
+  }, [user]);
 
   useEffect(() => {
     setAlbumFavCount(Number(album?.favoriteCount ?? album?.favorite_count ?? 0));
@@ -350,6 +362,7 @@ export default function AlbumDetail() {
             songs={album.tracks.map((item) => ({ ...item, albumId: album.id }))}
             currentTrackId={currentSong?.id}
             isPlaying={isPlaying}
+            initialFavoritedIds={favoritedTrackIds}
             onAddPlaylist={handleAddToPlaylist}
             onViewDetail={handleViewDetail}
             tableClassName="st"

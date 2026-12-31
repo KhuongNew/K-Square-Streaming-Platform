@@ -120,6 +120,77 @@ async function favoriteAlbumIds(headers) {
   return { albumIds };
 }
 
+async function followArtist(artistIdValue, headers) {
+  const user = trustedUser(headers);
+  const artistId = validator.positiveId(artistIdValue, 'artistId');
+  await repository.addArtistFollow(user.id, artistId);
+  const followerCount = await repository.countArtistFollowers(artistId);
+  return { artistId, isFollowing: true, followerCount };
+}
+
+async function unfollowArtist(artistIdValue, headers) {
+  const user = trustedUser(headers);
+  const artistId = validator.positiveId(artistIdValue, 'artistId');
+  await repository.removeArtistFollow(user.id, artistId);
+  const followerCount = await repository.countArtistFollowers(artistId);
+  return { artistId, isFollowing: false, followerCount };
+}
+
+async function followedArtistIds(headers) {
+  const user = trustedUser(headers);
+  const artistIds = await repository.followedArtistIds(user.id);
+  return { artistIds };
+}
+
+async function listFollowedArtists(query, headers) {
+  const user = trustedUser(headers);
+  const filters = validator.pagination(query);
+  const result = await repository.listFollowedArtists(user.id, filters);
+  return {
+    items: result.items.map((row) => ({
+      ...row,
+      followerCount: Number(row.followerCount || 0),
+      mediaCount: Number(row.mediaCount || 0),
+      albumCount: Number(row.albumCount || 0),
+      isFollowing: true
+    })),
+    pagination: pagination(filters, result.total)
+  };
+}
+
+async function savePlaylist(playlistIdValue, headers) {
+  const user = trustedUser(headers);
+  const playlistId = validator.positiveId(playlistIdValue, 'playlistId');
+  const playlist = await repository.findPlaylistById(playlistId);
+  if (!playlist || (Number(playlist.user_id) !== user.id && playlist.visibility !== 'PUBLIC')) {
+    throw httpError(404, 'Playlist not found', 'PLAYLIST_NOT_FOUND');
+  }
+  await repository.savePlaylist(user.id, playlistId);
+  return { playlistId, isSaved: true };
+}
+
+async function unsavePlaylist(playlistIdValue, headers) {
+  const user = trustedUser(headers);
+  const playlistId = validator.positiveId(playlistIdValue, 'playlistId');
+  await repository.unsavePlaylist(user.id, playlistId);
+  return { playlistId, isSaved: false };
+}
+
+async function savedPlaylistIds(headers) {
+  const user = trustedUser(headers);
+  return { playlistIds: await repository.savedPlaylistIds(user.id) };
+}
+
+async function listSavedPlaylists(query, headers) {
+  const user = trustedUser(headers);
+  const filters = validator.pagination(query);
+  const result = await repository.listSavedPlaylists(user.id, filters);
+  return {
+    items: result.items.map((row) => ({ ...playlistSummary(row), isSaved: true })),
+    pagination: pagination(filters, result.total)
+  };
+}
+
 async function listRecentlyPlayed(query, headers) {
   const user = trustedUser(headers);
   const limit = Math.min(Math.max(Number(query?.limit) || 20, 1), 100);
@@ -187,6 +258,7 @@ async function getPlaylist(playlistIdValue, headers) {
     throw httpError(404, 'Playlist not found', 'PLAYLIST_NOT_FOUND');
   }
   const rows = await repository.playlistItems(playlistId);
+  const isSaved = user && !owner ? await repository.isPlaylistSaved(user.id, playlistId) : false;
   return {
     ...playlistSummary({
       ...playlist,
@@ -194,6 +266,7 @@ async function getPlaylist(playlistIdValue, headers) {
       cover_url: rows[0]?.cover_url || null
     }),
     isOwner: Boolean(owner),
+    isSaved: Boolean(isSaved),
     items: rows.map((row) => ({
       position: Number(row.position),
       addedAt: row.added_at,
@@ -293,6 +366,14 @@ module.exports = {
   favoriteAlbum,
   unfavoriteAlbum,
   favoriteAlbumIds,
+  followArtist,
+  unfollowArtist,
+  followedArtistIds,
+  listFollowedArtists,
+  savePlaylist,
+  unsavePlaylist,
+  savedPlaylistIds,
+  listSavedPlaylists,
   listFavorites,
   listRecentlyPlayed,
   recordPlayHistory,

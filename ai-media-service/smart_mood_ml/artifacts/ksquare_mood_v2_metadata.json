@@ -13,23 +13,23 @@
   "test_80_20_accuracy": 0.8656,
   "f1_macro": 0.8523,
   "test_80_20_f1_macro": 0.8489,
-  "model_sha256": "cd97fd1d17c5b6640d226aee441973eb92cec8257211f0a0f7cfbd18a12833e0",
-  "file_size_bytes": 307550,
+  "model_sha256": "ec0d8e946e155ff9d8c3a3dab2f4e8eae59dba32d8a7d8724fd833a811014196",
+  "file_size_bytes": 352240,
   "classes": [
     "ENERGETIC",
     "FOCUS_ACOUSTIC",
     "HAPPY_CHILL",
     "SAD_BALLAD"
   ],
-  "training_samples_total": 1600,
+  "training_samples_total": 1826,
   "base_samples": 1600,
   "feedback_stats": {
-    "total_rows_read": 0,
+    "total_rows_read": 258,
     "dropped_poison_suspect": 0,
     "dropped_invalid_features": 0,
-    "dropped_ambiguous_dislike": 0,
-    "accepted_like": 0,
-    "accepted_corrective_dislike": 0
+    "dropped_ambiguous_dislike": 32,
+    "accepted_like": 220,
+    "accepted_corrective_dislike": 6
   },
   "v1_vs_v2_comparison": {
     "v1_accuracy": 0.8769,
@@ -141,5 +141,5 @@
       "f1_score": 0.8292
     }
   ],
-  "created_at": "2026-12-28T14:11:20.851118+00:00"
+  "created_at": "2026-12-31T19:57:01.513855+00:00"
 }

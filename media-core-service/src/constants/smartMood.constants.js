@@ -31,20 +31,25 @@ const MAX_AI_MODEL_UPLOAD_BYTES = resolveMaxAiModelUploadBytes();
 
 const PROMPT_KEYWORDS = Object.freeze({
   ENERGETIC: [
-    'energetic', 'workout', 'gym', 'run', 'running', 'cardio', 'party', 'dance', 'edm', 'hype', 'pump',
-    'soi dong', 'sôi động', 'tap gym', 'tập gym', 'chay bo', 'chạy bộ', 'van dong', 'vận động', 'nhay', 'nhảy', 'bung no', 'bùng nổ', 'the thao', 'thể thao'
+    'energetic', 'workout', 'gym', 'run', 'running', 'cardio', 'party', 'dance', 'edm', 'hype', 'pump', 'remix', 'club', 'vinahouse', 'speed up',
+    'soi dong', 'sôi động', 'tap gym', 'tập gym', 'chay bo', 'chạy bộ', 'van dong', 'vận động', 'nhay', 'nhảy', 'bung no', 'bùng nổ', 'the thao', 'thể thao',
+    'tiec tung', 'tiệc tùng', 'quẩy', 'quay', 'nhac cang', 'nhạc căng', 'nang luong', 'năng lượng', 'lai xe', 'lái xe', 'hung khoi', 'hứng khởi'
   ],
   HAPPY_CHILL: [
-    'happy', 'chill', 'relax', 'sunny', 'cafe', 'coffee', 'lofi', 'upbeat', 'vibe', 'feel good',
-    'vui', 'vui ve', 'vui vẻ', 'thu gian', 'thư giãn', 'tich cuc', 'tích cực', 'nhe nhang', 'nhẹ nhàng', 'ca phe', 'cà phê', 'thoai mai', 'thoải mái'
+    'happy', 'chill', 'relax', 'sunny', 'cafe', 'coffee', 'lofi', 'upbeat', 'vibe', 'feel good', 'weekend', 'morning', 'healing', 'sunset',
+    'vui', 'vui ve', 'vui vẻ', 'thu gian', 'thư giãn', 'tich cuc', 'tích cực', 'nhe nhang', 'nhẹ nhàng', 'ca phe', 'cà phê', 'thoai mai', 'thoải mái',
+    'cuoi tuan', 'cuối tuần', 'yeu doi', 'yêu đời', 'ngot ngao', 'ngọt ngào', 'tet', 'tết', 'du lich', 'du lịch', 'di phuot', 'đi phượt', 'buoi chieu', 'buổi chiều',
+    'chua lanh', 'chữa lành', 'hoang hon', 'hoàng hôn'
   ],
   SAD_BALLAD: [
-    'sad', 'ballad', 'rain', 'lonely', 'heartbreak', 'melancholy', 'cry', 'miss',
-    'buon', 'buồn', 'mua', 'mưa', 'tam trang', 'tâm trạng', 'co don', 'cô đơn', 'tru tinh', 'trữ tình', 'lang dong', 'lắng đọng', 'chia tay', 'suy'
+    'sad', 'ballad', 'rain', 'lonely', 'heartbreak', 'melancholy', 'cry', 'miss', 'bolero',
+    'buon', 'buồn', 'mua', 'mưa', 'tam trang', 'tâm trạng', 'co don', 'cô đơn', 'tru tinh', 'trữ tình', 'lang dong', 'lắng đọng', 'chia tay', 'suy',
+    'that tinh', 'thất tình', 'khoc', 'khóc', 'dem khuya', 'đêm khuya', 'nho nguoi yeu', 'nhớ người yêu', 'tam su', 'tâm sự', 'sau lang', 'sâu lắng', 'da diet', 'da diết'
   ],
   FOCUS_ACOUSTIC: [
-    'focus', 'study', 'code', 'coding', 'work', 'acoustic', 'instrumental', 'piano', 'reading', 'deep',
-    'tap trung', 'tập trung', 'hoc bai', 'học bài', 'lam viec', 'làm việc', 'moc', 'mộc', 'khong loi', 'không lời', 'doc sach', 'đọc sách'
+    'focus', 'study', 'code', 'coding', 'work', 'acoustic', 'instrumental', 'piano', 'reading', 'deep', 'guitar', 'sleep',
+    'tap trung', 'tập trung', 'hoc bai', 'học bài', 'lam viec', 'làm việc', 'moc', 'mộc', 'khong loi', 'không lời', 'doc sach', 'đọc sách',
+    'chay deadline', 'deadline', 'ngu ngon', 'ngủ ngon', 'thien', 'thiền', 'yen tinh', 'yên tĩnh'
   ]
 });
 
@@ -73,17 +78,22 @@ function decodeMoodPrompt(promptText) {
   const normalized = normalizePromptText(raw);
   const padded = ` ${normalized} `;
   let bestMood = null;
+  let bestScore = 0;
   let bestMatches = [];
 
   for (const mood of MOOD_LABELS) {
     const seen = new Set();
+    let score = 0;
     for (const kw of PROMPT_KEYWORDS[mood]) {
       const normalizedKw = normalizePromptText(kw);
-      if (normalizedKw && padded.includes(` ${normalizedKw} `)) {
-        seen.add(kw);
+      if (normalizedKw && padded.includes(` ${normalizedKw} `) && !seen.has(normalizedKw)) {
+        seen.add(normalizedKw);
+        // Multi-word contextual phrases carry stronger semantic intent than single tokens
+        score += normalizedKw.includes(' ') ? 2.0 : 1.0;
       }
     }
-    if (seen.size > bestMatches.length) {
+    if (score > bestScore) {
+      bestScore = score;
       bestMood = mood;
       bestMatches = [...seen];
     }

@@ -9,8 +9,11 @@ import { resolveApiUrl } from '../services/apiClient';
 import { normalizeMediaItem } from '../services/catalogApi';
 import {
   addMediaToDefaultPlaylist,
+  getFavoriteIds,
   getPlaylist,
   removePlaylistItem,
+  savePublicPlaylist,
+  unsavePublicPlaylist,
   updatePlaylist
 } from '../services/userLibraryApi';
 import '../assets/css/playlistDetail.css';
@@ -91,6 +94,42 @@ export default function PlaylistDetail() {
   const [deletedTracks, setDeletedTracks] = useState(new Set());
   const [showEditModal, setShowEditModal] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [isSaved, setIsSaved] = useState(false);
+  const [savingBookmark, setSavingBookmark] = useState(false);
+  const [favoritedIds, setFavoritedIds] = useState([]);
+
+  useEffect(() => {
+    if (playlist) setIsSaved(Boolean(playlist.isSaved));
+  }, [playlist]);
+
+  useEffect(() => {
+    if (!user) {
+      setFavoritedIds([]);
+      return;
+    }
+    getFavoriteIds().then((ids) => setFavoritedIds(ids.map(Number))).catch(() => {});
+  }, [user]);
+
+  const handleToggleSavePlaylist = async () => {
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+    if (savingBookmark || !playlist) return;
+    setSavingBookmark(true);
+    const next = !isSaved;
+    setIsSaved(next);
+    try {
+      if (next) await savePublicPlaylist(playlist.id);
+      else await unsavePublicPlaylist(playlist.id);
+      notify(next ? 'Đã lưu playlist vào thư viện của bạn' : 'Đã bỏ lưu playlist', 'success');
+    } catch (err) {
+      setIsSaved(!next);
+      notify(err?.message || 'Không cập nhật được trạng thái lưu playlist', 'error');
+    } finally {
+      setSavingBookmark(false);
+    }
+  };
 
   const handlePlayAll = (e) => {
     e.stopPropagation();
@@ -239,10 +278,19 @@ export default function PlaylistDetail() {
                   <img src="/Play.svg" alt="" className="btn-inline-icon" />
                   Phát tất cả
                 </button>
-                {playlist.isOwner && (
+                {playlist.isOwner ? (
                   <button type="button" className="pd-btn pd-btn--outline" onClick={() => setShowEditModal(true)}>
                     <img src="/admin/admin-edit.svg" alt="" className="btn-inline-icon" />
                     Sửa thông tin
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className={`pd-btn ${isSaved ? 'pd-btn--pink' : 'pd-btn--outline'}`}
+                    onClick={handleToggleSavePlaylist}
+                    disabled={savingBookmark}
+                  >
+                    {isSaved ? '✓ Đã lưu vào thư viện' : '+ Lưu vào thư viện'}
                   </button>
                 )}
               </div>
@@ -256,6 +304,7 @@ export default function PlaylistDetail() {
               songs={displayedTracks}
               currentTrackId={currentSong?.id}
               isPlaying={isPlaying}
+              initialFavoritedIds={favoritedIds}
               onRemove={playlist.isOwner ? handleDeleteTrack : undefined}
               onAddPlaylist={handleAddToPlaylist}
               onViewDetail={handleViewDetail}

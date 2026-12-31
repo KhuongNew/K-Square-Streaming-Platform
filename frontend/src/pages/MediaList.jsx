@@ -116,7 +116,7 @@ function MediaList() {
       )}
 
       {!loading && !error && config.kind === 'media' && (
-        <div className="music-grid">
+        <div className="home-grid-6">
           {items.map((item) => <MediaCard key={item.id} media={item} queue={items} />)}
         </div>
       )}

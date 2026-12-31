@@ -1,170 +1,143 @@
-/* Media Card Styling */
+/* Media Card Styling — Clean & Modern */
 .media-card-item {
-  background-color: var(--dark-card, #1f1f1f);
-  border-radius: var(--border-radius, 10px);
+  background-color: var(--surface, #1a1a22);
+  border-radius: 12px;
   padding: 12px;
-  transition: transform 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
+  transition: transform 0.18s ease, border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
   cursor: pointer;
   display: flex;
   flex-direction: column;
   position: relative;
-  border: 1px solid transparent;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  min-width: 0;
+  height: 100%;
+  box-sizing: border-box;
 }
 
-.media-card-item:hover, .media-card-item.active-playing {
-  transform: translateY(-2px);
-  background-color: var(--surface-2);
-  border-color: var(--accent-border);
+.media-card-item:hover,
+.media-card-item.active-playing {
+  transform: translateY(-3px);
+  background-color: var(--surface-2, #23232e);
+  border-color: rgba(238, 16, 176, 0.42);
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.35);
 }
 
 .media-card-image-wrapper {
   position: relative;
   width: 100%;
   aspect-ratio: 1 / 1;
-  border-radius: calc(var(--border-radius, 10px) - 2px);
+  border-radius: 9px;
   overflow: hidden;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
+  background: #14141c;
 }
 
 .media-card-image {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: filter 0.3s ease;
+  display: block;
+  transition: transform 0.28s ease, filter 0.25s ease;
 }
 
-/* Badges overlay on cover image */
-.media-card-badges {
-  position: absolute;
-  top: 8px;
-  left: 8px;
+.media-card-item:hover .media-card-image {
+  transform: scale(1.04);
+  filter: brightness(0.76);
+}
+
+.media-cover-fallback {
+  width: 100%;
+  height: 100%;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  z-index: 3;
-}
-
-.media-card-badges .media-card-badge {
-  padding: 2px 7px;
-  font-size: 10px;
-  line-height: 1.3;
-  backdrop-filter: blur(4px);
-}
-
-.media-card-badges .media-card-badge--free {
-  background-color: rgba(15, 15, 20, 0.84) !important;
-  color: #38bdf8 !important;
-  border: 1px solid rgba(56, 189, 248, 0.45) !important;
-}
-
-.media-card-badges .media-card-badge--premium {
-  background-color: rgba(15, 15, 20, 0.84) !important;
-  color: #f472b6 !important;
-  border: 1px solid rgba(238, 16, 176, 0.55) !important;
-}
-
-.media-card-badges .badge-type {
-  background-color: rgba(15, 15, 20, 0.8);
-  padding: 2px 6px;
-  font-size: 9px;
-  border-radius: 4px;
-}
-
-/* Badges (PREMIUM/FREE, AUDIO/VIDEO) */
-.media-badges {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  z-index: 3;
-}
-
-.badge-tier {
-  font-size: 10px;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #252534, #171722);
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 28px;
   font-weight: 800;
-  padding: 2px 6px;
-  border-radius: 4px;
-  text-align: center;
 }
 
-.badge-tier.premium {
-  background-color: #f59e0b; /* Màu vàng Gold đặc trưng VIP */
-  color: #000;
+/* Premium badge — top-right only for Premium tracks */
+.mc-premium-pill {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 3;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #ff6bd9;
+  background: rgba(14, 14, 22, 0.88);
+  border: 1px solid rgba(238, 16, 176, 0.65);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
 }
 
-.badge-tier.free {
-  background-color: #10b981; /* Xanh lá năng động */
-  color: #fff;
+/* Mood badge — subtle bottom-left corner */
+.mc-mood-corner {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 3;
+  max-width: calc(100% - 58px);
 }
 
-.badge-type {
-  background-color: rgba(0, 0, 0, 0.6);
-  color: #fff;
-  font-size: 9px;
-  font-weight: 600;
-  padding: 2px 4px;
-  border-radius: 3px;
-  text-align: center;
-  /* solid pill */
-}
-
-/* Hover Play Button overlay */
+/* Hover Play Button — bottom-right pink circle (unified with Album & Discover) */
 .media-play-hover-btn {
   position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%) scale(0.8);
-  background: rgba(0, 0, 0, 0.75);
+  right: 10px;
+  bottom: 10px;
+  transform: translateY(6px) scale(0.92);
+  background: var(--primary-pink, #ee10b0);
   border: none;
   border-radius: 50%;
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   opacity: 0;
-  transition: transform 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
-  z-index: 2;
+  box-shadow: 0 8px 20px rgba(238, 16, 176, 0.45);
+  transition: opacity 0.18s ease, transform 0.18s ease, background-color 0.18s ease;
+  z-index: 4;
 }
 
 .media-play-hover-btn img {
-  width: 16px;
-  height: 16px;
-  filter: brightness(1);
+  width: 15px;
+  height: 15px;
+  filter: brightness(0) invert(1);
 }
 
-.media-card-item:hover .media-play-hover-btn {
+.media-card-item:hover .media-play-hover-btn,
+.media-play-hover-btn.is-playing {
   opacity: 1;
-  transform: translate(-50%, -50%) scale(1);
+  transform: translateY(0) scale(1);
 }
 
 .media-play-hover-btn:hover {
-  background: var(--primary-pink, #ee10b0);
-  transform: translate(-50%, -50%) scale(1.1);
-}
-
-.media-card-item:hover .media-card-image {
-  filter: brightness(0.5);
+  background: #ff2bc2;
+  transform: scale(1.08);
 }
 
 /* Info Section */
 .media-card-info {
   flex-grow: 1;
-  margin-bottom: 10px;
+  min-width: 0;
+  margin-bottom: 8px;
 }
 
 .media-card-title {
   font-size: 14px;
-  font-weight: 600;
-  color: #fff;
+  font-weight: 700;
+  color: #ffffff;
   margin: 0 0 4px 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  line-height: 1.35;
 }
 
 .media-card-title a {
@@ -173,100 +146,66 @@
 }
 
 .media-card-title a:hover {
-  color: var(--primary-pink, #ee10b0);
+  color: #ff4fd1;
+  text-decoration: underline;
 }
 
 .media-card-artist {
   font-size: 12px;
-  color: var(--text-light, rgba(255, 255, 255, 0.6));
-  margin: 0 0 4px 0;
+  color: rgba(255, 255, 255, 0.62);
+  margin: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.media-card-duration {
-  font-size: 11px;
-  color: #888;
-}
-
-/* Action Strip */
+/* Bottom Action Strip */
 .media-card-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
-  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
   padding-top: 8px;
   margin-top: auto;
 }
 
-.action-icon-btn {
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 4px;
+.media-card-duration {
+  font-size: 11px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.48);
+}
+
+.media-card-actions-right {
   display: flex;
   align-items: center;
+  gap: 4px;
+}
+
+.action-icon-btn {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 5px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s ease;
+}
+
+.action-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
 }
 
 .action-icon-btn img {
-  width: 17px;
-  height: 17px;
-  opacity: 0.92;
-  transition: transform 0.2s ease, opacity 0.2s ease;
+  width: 16px;
+  height: 16px;
+  opacity: 0.88;
+  transition: transform 0.18s ease, opacity 0.18s ease;
 }
 
 .action-icon-btn:hover img {
   opacity: 1;
-  transform: scale(1.12);
-}
-
-.btn-detail-link {
-  margin-left: auto;
-  background: transparent;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  color: #fff;
-  font-size: 11px;
-  padding: 4px 10px;
-  border-radius: 4px;
-  cursor: pointer;
-  white-space: nowrap;
-  flex-shrink: 0;
-  transition: all 0.2s;
-}
-
-.btn-detail-link:hover {
-  border-color: var(--primary-pink, #ee10b0);
-  color: var(--primary-pink, #ee10b0);
-}
-
-/* Class bọc chung hoặc áp dụng trực tiếp lên chữ Free/Premium */
-.media-card-badge, 
-.card-badge {
-  display: inline-block;
-  padding: 4px 12px;
-  font-size: 12px;
-  font-weight: 600;
-  border-radius: 4px;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
-/* Hiệu ứng nhãn FREE giống trang AlbumDetail */
-.media-card-badge--free,
-.card-badge--free,
-.ad-badge--free {
-  background-color: rgba(14, 158, 239, 0.1) !important; /* Màu xanh cyan mờ */
-  color: var(--primary-cyan, #0e9eef) !important;
-  border: 1px solid rgba(14, 158, 239, 0.3) !important;
-}
-
-/* Hiệu ứng nhãn PREMIUM giống trang AlbumDetail */
-.media-card-badge--premium,
-.card-badge--premium,
-.ad-badge--premium {
-  background-color: rgba(238, 16, 176, 0.1) !important; /* Màu hồng pink mờ */
-  color: var(--primary-pink, #ee10b0) !important;
-  border: 1px solid rgba(238, 16, 176, 0.3) !important;
-  box-shadow: none;
+  transform: scale(1.1);
 }

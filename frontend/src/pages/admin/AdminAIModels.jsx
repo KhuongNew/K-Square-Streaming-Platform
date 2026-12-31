@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import '../../assets/css/admin.css';
 import '../../assets/css/adminAiModels.css';
+import '../../assets/css/smartMood.css';
 import {
   activateAiModel,
   downloadAiFeedbackExport,
@@ -662,7 +663,7 @@ function ConfirmActivateModal({ model, mode, busy, onCancel, onConfirm }) {
     rollback: {
       title: 'Rollback về phiên bản cũ',
       cta: 'Rollback',
-      lead: 'Phiên bản này cũ hơn bản đang chạy. Dùng khi bản mới cho kết quả kém hoặc người nghe phản hồi 👎 tăng.'
+      lead: 'Phiên bản này cũ hơn bản đang chạy. Dùng khi bản mới cho kết quả kém hoặc người nghe phản hồi Chưa hợp tăng.'
     },
     reload: {
       title: 'Nạp lại model vào RAM',
@@ -910,8 +911,8 @@ function SegmentCard({ segment }) {
       </div>
 
       <dl className="aim-segment-nums">
-        <div><dt>👍 Hợp gu</dt><dd>{likes}</dd></div>
-        <div><dt>👎 Không hợp gu</dt><dd>{dislikes}</dd></div>
+        <div><dt>Hợp gu</dt><dd>{likes}</dd></div>
+        <div><dt>Chưa hợp</dt><dd>{dislikes}</dd></div>
         <div><dt>Cờ poison</dt><dd className={segment.poison_suspect_count > 0 ? 'is-warn' : ''}>{segment.poison_suspect_count}</dd></div>
       </dl>
 
@@ -980,7 +981,7 @@ function StatsBlock({ stats, error, onRetry, loading, activeModel }) {
           <div>
             <h2 className="aim-card-title" id="aim-stats-heading">Công cụ đo lường từ xa — 4 phân khúc tâm trạng</h2>
             <p className="aim-card-subtitle">
-              Tổng hợp 👍 Hợp gu / 👎 Không hợp gu theo <code>mood_context</code>. Chỉ tính bản ghi sạch (<code>is_poison_suspect = 0</code>).
+              Tổng hợp Hợp gu / Chưa hợp theo <code>mood_context</code>. Chỉ tính bản ghi sạch (<code>is_poison_suspect = 0</code>).
             </p>
           </div>
           <div className="aim-card-actions">
@@ -991,7 +992,7 @@ function StatsBlock({ stats, error, onRetry, loading, activeModel }) {
         </header>
 
         <div className="aim-stat-grid">
-          <StatTile label="Phản hồi sạch" value={totals.clean} hint={`${totals.likes} 👍 · ${totals.dislikes} 👎`} />
+          <StatTile label="Phản hồi sạch" value={totals.clean} hint={`${totals.likes} Hợp gu · ${totals.dislikes} Chưa hợp`} />
           <StatTile label="Tỷ lệ hài lòng chung" value={totals.rate === null ? '—' : formatPercent(totals.rate, 1)}
             hint="LIKE / (LIKE + DISLIKE)" tone={totals.rate !== null && totals.rate < LOW_SATISFACTION_RATE ? 'danger' : 'good'} />
           <StatTile label="Bản ghi nghi đầu độc" value={totals.poison} hint="Đã loại khỏi thống kê & CSV" tone={totals.poison > 0 ? 'warn' : 'default'} />
@@ -1024,10 +1025,10 @@ function StatsBlock({ stats, error, onRetry, loading, activeModel }) {
             Hệ thống <strong>không</strong> tự retrain đè .sav. Quy trình có kiểm duyệt của Admin:
           </p>
           <ol className="aim-steps">
-            <li>Xem thống kê, xác định phân khúc có nhiều 👎.</li>
+            <li>Xem thống kê, xác định phân khúc có nhiều phản hồi Chưa hợp.</li>
             <li>Xuất CSV/JSON sạch (chỉ <code>is_poison_suspect = 0</code>).</li>
             <li>Nhóm ML bổ sung mẫu chuẩn &amp; huấn luyện lại ngoại tuyến (Colab).</li>
-            <li>Upload .sav v2 → Kích hoạt nóng → đo lại 👍/👎 theo 4 phân khúc.</li>
+            <li>Upload .sav v2 → Kích hoạt nóng → đo lại tỷ lệ Hợp gu theo 4 phân khúc.</li>
           </ol>
           <div className="aim-export-actions">
             <button type="button" className="admin-btn admin-btn-primary" onClick={() => handleExport('csv')} disabled={Boolean(exporting)}>
@@ -1041,7 +1042,7 @@ function StatsBlock({ stats, error, onRetry, loading, activeModel }) {
 
         <section className="aim-card" aria-labelledby="aim-poison-heading">
           <h2 className="aim-card-title" id="aim-poison-heading">3 luật chống Data Poisoning</h2>
-          <p className="aim-card-subtitle">Backend gắn cờ tự động khi người nghe spam nút 👍/👎; bản ghi bị gắn cờ không vào thống kê và CSV.</p>
+          <p className="aim-card-subtitle">Backend gắn cờ tự động khi người nghe spam nút Hợp gu / Chưa hợp; bản ghi bị gắn cờ không vào thống kê và CSV.</p>
           <ul className="aim-rule-list">
             {Object.entries(POISON_REASON_LABELS).map(([code, label]) => (
               <li key={code}><code>{code}</code><span>{label}</span></li>
@@ -1144,7 +1145,7 @@ function BeforeAfterBlock({ segments, activeModel }) {
       return;
     }
     setBaseline(snapshot);
-    notify({ type: 'success', title: 'Đã lưu mốc "trước"', message: `Lũy kế hiện tại của ${snapshot.version} được dùng làm giai đoạn A. Hãy kích hoạt .sav v2 rồi để người nghe tiếp tục 👍/👎.` });
+    notify({ type: 'success', title: 'Đã lưu mốc "trước"', message: `Lũy kế hiện tại của ${snapshot.version} được dùng làm giai đoạn A. Hãy kích hoạt .sav v2 rồi để người nghe tiếp tục đánh giá.` });
   };
 
   const clearBaseline = () => {
@@ -1187,7 +1188,7 @@ function BeforeAfterBlock({ segments, activeModel }) {
       {!baseline ? (
         <InlineNotice tone="info" title="Chưa có mốc so sánh">
           Quy trình: (1) khi đang chạy v1, bấm <strong>Lưu mốc "trước v2"</strong> → (2) Upload &amp; Kích hoạt nóng v2 ở tab Phiên bản →
-          (3) để người nghe tiếp tục 👍/👎 → (4) quay lại tab này để xem so sánh.
+          (3) để người nghe tiếp tục đánh giá Hợp gu / Chưa hợp → (4) quay lại tab này để xem so sánh.
         </InlineNotice>
       ) : (
         <>
@@ -1217,11 +1218,11 @@ function BeforeAfterBlock({ segments, activeModel }) {
                     <td><span className="aim-ba-dot" style={{ background: MOOD_META[row.mood]?.color }} />{MOOD_META[row.mood]?.label}</td>
                     <td>
                       <strong>{row.aRate === null ? '—' : formatPercent(row.aRate, 1)}</strong>
-                      <span className="aim-ba-n"> {row.aLikes}👍 / {row.aDislikes}👎</span>
+                      <span className="aim-ba-n"> ({row.aLikes} hợp / {row.aDislikes} chưa hợp)</span>
                     </td>
                     <td>
                       <strong>{row.bRate === null ? '—' : formatPercent(row.bRate, 1)}</strong>
-                      <span className="aim-ba-n"> {row.bLikes}👍 / {row.bDislikes}👎</span>
+                      <span className="aim-ba-n"> ({row.bLikes} hợp / {row.bDislikes} chưa hợp)</span>
                     </td>
                     <td>
                       {row.delta === null ? '—' : (
@@ -1495,14 +1496,19 @@ function AdminAIModels() {
   };
 
   const cleanFeedback = stats ? stats.segments.reduce((sum, s) => sum + Number(s.likes || 0) + Number(s.dislikes || 0), 0) : null;
+  const poisonFeedback = stats
+    ? (stats.poisoning?.total_suspects ?? stats.segments.reduce((sum, s) => sum + Number(s.poison_suspects || 0), 0))
+    : null;
+  const likeTotal = stats ? stats.segments.reduce((sum, s) => sum + Number(s.likes || 0), 0) : 0;
+  const satisfactionPct = cleanFeedback > 0 ? `${Math.round((likeTotal / cleanFeedback) * 100)}%` : '—';
 
   return (
     <div className="aim-page">
       <div className="aim-page-head">
         <div>
-          <h1 className="admin-page-title">AI Models — Smart Mood</h1>
+          <h1 className="admin-page-title">Trung Tâm Quản Trị Smart Mood AI</h1>
           <p className="admin-page-subtitle">
-            Quản trị tri thức .sav (LONGBLOB), đo lường 👍/👎 theo 4 phân khúc tâm trạng và Bảo trì hệ thống thông minh.
+            Quản lý phiên bản mô hình phân loại tâm trạng (.sav), theo dõi độ hài lòng người nghe theo 4 phân khúc, lọc chống đầu độc dữ liệu và bảo trì hệ thống.
           </p>
         </div>
       </div>
@@ -1520,12 +1526,61 @@ function AdminAIModels() {
             <RuntimeStatus runtime={runtime} activeModel={activeModel} />
           )}
 
-          <div className="aim-summary">
-            <StatTile label="Phiên bản đã lưu" value={models.length} hint="trong ai_model_versions" />
-            <StatTile label="Phiên bản active" value={activeModel?.version || '—'} hint={activeModel ? activeModel.algorithm_name : 'chưa kích hoạt'} tone={activeModel ? 'good' : 'warn'} />
-            <StatTile label="Accuracy bản active" value={activeModel ? formatPercent(activeModel.accuracy, 2) : '—'}
-              hint="Mục tiêu > 85%" tone={activeModel && Number(activeModel.accuracy) >= ACCURACY_TARGET ? 'good' : 'default'} />
-            <StatTile label="Phản hồi sạch (4 phân khúc)" value={cleanFeedback ?? '—'} hint="đã loại cờ poison" />
+          <div className="aim-overview-banner">
+            <div className="aim-overview-kpis">
+              <div className="aim-kpi">
+                <span className="aim-kpi__label">Mô hình đang chạy</span>
+                <span className="aim-kpi__value">{activeModel?.version || 'Chưa bật'}</span>
+                <span className="aim-kpi__sub">
+                  {activeModel ? `${activeModel.algorithm_name} · ${models.length} bản đã lưu` : 'Hãy kích hoạt một bản .sav'}
+                </span>
+              </div>
+              <div className="aim-kpi">
+                <span className="aim-kpi__label">Độ chính xác (Accuracy / F1)</span>
+                <span className="aim-kpi__value">
+                  {activeModel ? formatPercent(activeModel.accuracy, 2) : '—'}
+                </span>
+                <span className="aim-kpi__sub">
+                  F1-macro: {activeModel ? formatPercent(activeModel.f1_macro, 2) : '—'} · Mục tiêu &gt; 85%
+                </span>
+              </div>
+              <div className="aim-kpi">
+                <span className="aim-kpi__label">Tỷ lệ hài lòng gợi ý</span>
+                <span className="aim-kpi__value">{satisfactionPct}</span>
+                <span className="aim-kpi__sub">
+                  {cleanFeedback ?? 0} phản hồi sạch ({likeTotal} Hợp gu)
+                </span>
+              </div>
+              <div className="aim-kpi">
+                <span className="aim-kpi__label">Bộ lọc chống đầu độc</span>
+                <span className="aim-kpi__value">{poisonFeedback ?? 0} mẫu bị chặn</span>
+                <span className="aim-kpi__sub">Tự động tách spam cooldown / burst / flip</span>
+              </div>
+            </div>
+
+            <div className="aim-flow-steps">
+              <div className="aim-flow-step">
+                <span className="aim-flow-step__num">1</span>
+                <div>
+                  <strong>Thu thập &amp; Lọc phản hồi</strong>
+                  Người nghe bấm Hợp gu / Chưa hợp; hệ thống tự động gắn cờ nghi đầu độc để giữ tập dữ liệu sạch.
+                </div>
+              </div>
+              <div className="aim-flow-step">
+                <span className="aim-flow-step__num">2</span>
+                <div>
+                  <strong>Xuất CSV sạch &amp; Huấn luyện lại</strong>
+                  Vào tab <em>Thống kê 4 phân khúc</em> để xuất CSV sạch, huấn luyện mô hình <code>.sav</code> mới và kiểm tra Confusion Matrix.
+                </div>
+              </div>
+              <div className="aim-flow-step">
+                <span className="aim-flow-step__num">3</span>
+                <div>
+                  <strong>Kích hoạt nóng &amp; Rollback</strong>
+                  Upload bản <code>.sav</code> ở tab <em>Phiên bản .sav</em> rồi bấm <em>Kích hoạt nóng</em> hoặc <em>Rollback</em> không cần khởi động lại server.
+                </div>
+              </div>
+            </div>
           </div>
 
           <div className="admin-tabs" role="tablist" aria-label="Khối quản trị Smart Mood">

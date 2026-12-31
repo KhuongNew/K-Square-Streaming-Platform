@@ -11,17 +11,26 @@ import {
   favoriteMedia,
   unfavoriteMedia
 } from '../services/userLibraryApi';
-import { formatDuration, labelFromEnum } from '../utils/formatters';
+import { formatDuration } from '../utils/formatters';
 import MoodBadge from './smartmood/MoodBadge';
 import RecommendationFeedback from './smartmood/RecommendationFeedback';
 import { formatPercent } from '../constants/smartMood';
 import '../assets/css/MediaCard.css';
 
 /**
- * `recommendation` (tuỳ chọn): { strategy, moodContext, promptText } — khi truyền vào,
- * thẻ hiện thêm lý do gợi ý + nút 👍/👎 (Smart Mood).
+ * MediaCard dùng chung — thiết kế gọn sạch:
+ *  - Ảnh bìa vuông, chỉ hiện tag VIP nếu bài Premium, nhãn Mood nhỏ gọn góc dưới-trái,
+ *    nút Play/Pause tròn hồng nổi bật góc dưới-phải khi hover hoặc đang phát.
+ *  - Bấm vào ảnh hoặc tên bài để xem chi tiết (bỏ nút hộp "Chi tiết" dư thừa).
+ *  - Khi truyền prop `recommendation`, hiển thị lý do gợi ý ngắn + nút Hợp gu / Chưa hợp.
  */
-const MediaCard = ({ media, onPlayOverride, queue = [], recommendation = null }) => {
+const MediaCard = ({
+  media,
+  onPlayOverride,
+  queue = [],
+  recommendation = null,
+  initialFavorited = false
+}) => {
   const navigate = useNavigate();
   const { notify } = useToast();
   const user = useAuthStore((state) => state.user);
@@ -31,8 +40,9 @@ const MediaCard = ({ media, onPlayOverride, queue = [], recommendation = null })
 
   const item = normalizeMediaItem(media);
   const normalizedQueue = (queue.length ? queue : [media]).map(normalizeMediaItem);
-  const [isFav, setIsFav] = useState(item.isFavorite || false);
-  const isCurrentMedia = currentSong?.id === item.id;
+  const [isFav, setIsFav] = useState(Boolean(initialFavorited || item.isFavorite));
+  const isCurrentMedia = String(currentSong?.id) === String(item.id);
+  const isThisPlaying = isCurrentMedia && isPlaying;
 
   const handlePlayClick = (e) => {
     e.stopPropagation();
@@ -56,7 +66,8 @@ const MediaCard = ({ media, onPlayOverride, queue = [], recommendation = null })
     if (isCurrentMedia) {
       setPlaying(!isPlaying);
     } else {
-      playSong(item, normalizedQueue);
+      const playableQueue = normalizedQueue.filter((t) => !t.isPremium || hasPremiumAccess);
+      playSong(item, playableQueue.length ? playableQueue : [item]);
     }
   };
 
@@ -98,10 +109,13 @@ const MediaCard = ({ media, onPlayOverride, queue = [], recommendation = null })
 
   const coverImage = item.cover || item.image || resolveApiUrl(item.cover_url) || '/album.svg';
   const isPremiumTier = item.isPremium || item.access_tier === 'PREMIUM';
+  const durationLabel = Number(item.duration_seconds) > 0
+    ? formatDuration(item.duration_seconds)
+    : (Number(item.duration) > 0 ? formatDuration(item.duration) : (item.duration || ''));
 
   return (
     <div
-      className={`media-card-item ${isCurrentMedia && isPlaying ? 'active-playing' : ''}`}
+      className={`media-card-item ${isThisPlaying ? 'active-playing' : ''}`}
       onClick={handleViewDetails}
     >
       <div className="media-card-image-wrapper">
@@ -122,27 +136,27 @@ const MediaCard = ({ media, onPlayOverride, queue = [], recommendation = null })
           </div>
         )}
 
-        <div className="media-card-badges">
-          <span className={`media-card-badge card-badge media-card-badge--${isPremiumTier ? 'premium' : 'free'} card-badge--${isPremiumTier ? 'premium' : 'free'}`}>
-            {item.access_tier ? labelFromEnum(item.access_tier) : (isPremiumTier ? 'Premium' : 'Free')}
-          </span>
-          <span className="badge-type">
-            {item.media_type ? labelFromEnum(item.media_type) : (item.type?.toUpperCase() || 'AUDIO')}
-          </span>
-          <MoodBadge mood={item.mood_label} confidence={item.mood_confidence} />
-        </div>
+        {isPremiumTier && (
+          <span className="mc-premium-pill" title="Dành cho tài khoản Premium">Premium</span>
+        )}
+
+        {item.mood_label && (
+          <div className="mc-mood-corner">
+            <MoodBadge mood={item.mood_label} confidence={item.mood_confidence} />
+          </div>
+        )}
 
         <button
           type="button"
-          className="media-play-hover-btn play-hover-btn"
+          className={`media-play-hover-btn play-hover-btn ${isThisPlaying ? 'is-playing' : ''}`}
           onClick={handlePlayClick}
-          title={isCurrentMedia && isPlaying ? 'Tạm dừng' : 'Phát'}
-          aria-label={isCurrentMedia && isPlaying ? `Tạm dừng ${item.title || ''}` : `Phát ${item.title || ''}`}
+          title={isThisPlaying ? 'Tạm dừng' : 'Phát bài hát'}
+          aria-label={isThisPlaying ? `Tạm dừng ${item.title || ''}` : `Phát ${item.title || ''}`}
         >
           <img
-            src={isCurrentMedia && isPlaying ? '/Pause.svg' : '/Play.svg'}
+            src={isThisPlaying ? '/Pause.svg' : '/Play.svg'}
             alt=""
-            style={!(isCurrentMedia && isPlaying) ? { marginLeft: '2px' } : {}}
+            style={!isThisPlaying ? { marginLeft: '2px' } : {}}
           />
         </button>
       </div>
@@ -156,20 +170,13 @@ const MediaCard = ({ media, onPlayOverride, queue = [], recommendation = null })
         <p className="media-card-artist" title={item.artist || ''}>
           <ArtistLinks artists={item.artistLinks} fallback={item.artist || 'Nghệ sĩ'} />
         </p>
-        <div className="media-card-meta-info">
-          {Number(item.duration_seconds) > 0 ? (
-            <span className="media-card-duration">{formatDuration(item.duration_seconds)}</span>
-          ) : (
-            Boolean(item.duration) && <span className="media-card-duration">{item.duration}</span>
-          )}
-        </div>
       </div>
 
       {recommendation && (
         <div className="sm-card-reason">
           {(item.explanation || Number(item.similarity_score) > 0) && (
             <p className="sm-card-reason__text" title={item.explanation || ''}>
-              {item.explanation || `Tương đồng ${formatPercent(item.similarity_score)}`}
+              {item.explanation || `Độ hợp gu AI: ${formatPercent(item.similarity_score)}`}
             </p>
           )}
           <RecommendationFeedback
@@ -183,31 +190,27 @@ const MediaCard = ({ media, onPlayOverride, queue = [], recommendation = null })
       )}
 
       <div className="media-card-actions">
-        <button
-          type="button"
-          className="action-icon-btn"
-          onClick={handleFavorite}
-          title={isFav ? 'Bỏ yêu thích' : 'Yêu thích'}
-          aria-label={isFav ? 'Bỏ yêu thích' : 'Yêu thích'}
-        >
-          <img src={isFav ? '/hearted.svg' : '/heart.svg'} alt="" />
-        </button>
-        <button
-          type="button"
-          className="action-icon-btn"
-          onClick={handleAddToPlaylist}
-          title="Thêm vào Playlist"
-          aria-label="Thêm vào Playlist"
-        >
-          <img src="/AddtoPlaylist.svg" alt="" />
-        </button>
-        <button
-          type="button"
-          className="btn-detail-link"
-          onClick={(e) => { e.stopPropagation(); handleViewDetails(); }}
-        >
-          Chi tiết
-        </button>
+        <span className="media-card-duration">{durationLabel}</span>
+        <div className="media-card-actions-right">
+          <button
+            type="button"
+            className="action-icon-btn"
+            onClick={handleFavorite}
+            title={isFav ? 'Bỏ yêu thích' : 'Yêu thích'}
+            aria-label={isFav ? 'Bỏ yêu thích' : 'Yêu thích'}
+          >
+            <img src={isFav ? '/hearted.svg' : '/heart.svg'} alt="" />
+          </button>
+          <button
+            type="button"
+            className="action-icon-btn"
+            onClick={handleAddToPlaylist}
+            title="Thêm vào Playlist"
+            aria-label="Thêm vào Playlist"
+          >
+            <img src="/AddtoPlaylist.svg" alt="" />
+          </button>
+        </div>
       </div>
     </div>
   );

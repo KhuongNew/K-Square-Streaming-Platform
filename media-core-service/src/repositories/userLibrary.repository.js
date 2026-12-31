@@ -92,6 +92,137 @@ async function favoriteAlbumIds(userId) {
   return rows.map((row) => Number(row.album_id));
 }
 
+async function addArtistFollow(userId, artistId, executor = pool) {
+  await executor.execute(
+    `INSERT INTO user_artist_follows (user_id, artist_id)
+     VALUES (?, ?)
+     ON DUPLICATE KEY UPDATE created_at = created_at`,
+    [userId, artistId]
+  );
+}
+
+async function removeArtistFollow(userId, artistId, executor = pool) {
+  await executor.execute(
+    'DELETE FROM user_artist_follows WHERE user_id = ? AND artist_id = ?',
+    [userId, artistId]
+  );
+}
+
+async function countArtistFollowers(artistId, executor = pool) {
+  const [rows] = await executor.execute(
+    'SELECT COUNT(*) AS total FROM user_artist_follows WHERE artist_id = ?',
+    [artistId]
+  );
+  return Number(rows[0]?.total || 0);
+}
+
+async function followedArtistIds(userId) {
+  const [rows] = await pool.execute(
+    `SELECT artist_id
+     FROM user_artist_follows
+     WHERE user_id = ?
+     ORDER BY created_at DESC`,
+    [userId]
+  );
+  return rows.map((row) => Number(row.artist_id));
+}
+
+async function listFollowedArtists(userId, filters) {
+  const [countRows] = await pool.execute(
+    `SELECT COUNT(*) AS total
+     FROM user_artist_follows f
+     JOIN artists a ON a.id = f.artist_id
+     WHERE f.user_id = ? AND a.status = 'ACTIVE'`,
+    [userId]
+  );
+  const [items] = await pool.execute(
+    `SELECT a.id, a.name, a.slug, a.biography AS bio, a.image_url AS avatarUrl,
+            a.cover_url AS coverUrl, f.created_at AS followedAt,
+            (SELECT COUNT(*) FROM user_artist_follows uaf WHERE uaf.artist_id = a.id) AS followerCount,
+            (SELECT COUNT(DISTINCT ma.media_item_id) FROM media_artists ma
+             JOIN media_items m ON m.id = ma.media_item_id
+             WHERE ma.artist_id = a.id AND m.status = 'ACTIVE' AND m.visibility = 'PUBLIC') AS mediaCount,
+            (SELECT COUNT(DISTINCT aa.album_id) FROM album_artists aa
+             JOIN albums al ON al.id = aa.album_id
+             WHERE aa.artist_id = a.id AND al.status = 'ACTIVE') AS albumCount
+     FROM user_artist_follows f
+     JOIN artists a ON a.id = f.artist_id
+     WHERE f.user_id = ? AND a.status = 'ACTIVE'
+     ORDER BY f.created_at DESC
+     LIMIT ${filters.limit} OFFSET ${filters.offset}`,
+    [userId]
+  );
+  return { items, total: Number(countRows[0]?.total || 0) };
+}
+
+async function savePlaylist(userId, playlistId, executor = pool) {
+  await executor.execute(
+    `INSERT INTO user_saved_playlists (user_id, playlist_id)
+     VALUES (?, ?)
+     ON DUPLICATE KEY UPDATE saved_at = saved_at`,
+    [userId, playlistId]
+  );
+}
+
+async function unsavePlaylist(userId, playlistId, executor = pool) {
+  await executor.execute(
+    'DELETE FROM user_saved_playlists WHERE user_id = ? AND playlist_id = ?',
+    [userId, playlistId]
+  );
+}
+
+async function isPlaylistSaved(userId, playlistId, executor = pool) {
+  const [rows] = await executor.execute(
+    'SELECT 1 FROM user_saved_playlists WHERE user_id = ? AND playlist_id = ? LIMIT 1',
+    [userId, playlistId]
+  );
+  return rows.length > 0;
+}
+
+async function savedPlaylistIds(userId) {
+  const [rows] = await pool.execute(
+    `SELECT playlist_id
+     FROM user_saved_playlists
+     WHERE user_id = ?
+     ORDER BY saved_at DESC`,
+    [userId]
+  );
+  return rows.map((row) => Number(row.playlist_id));
+}
+
+async function listSavedPlaylists(userId, filters) {
+  const [countRows] = await pool.execute(
+    `SELECT COUNT(*) AS total
+     FROM user_saved_playlists sp
+     JOIN playlists p ON p.id = sp.playlist_id
+     WHERE sp.user_id = ? AND p.visibility = 'PUBLIC'`,
+    [userId]
+  );
+  const [items] = await pool.execute(
+    `SELECT
+       p.id, p.user_id, p.name, p.description, p.visibility,
+       p.created_at, p.updated_at, sp.saved_at AS saved_at,
+       (SELECT COUNT(*)
+        FROM playlist_items counted
+        WHERE counted.playlist_id = p.id) AS item_count,
+       (SELECT first_media.cover_url
+        FROM playlist_items first_item
+        JOIN media_items first_media ON first_media.id = first_item.media_item_id
+        WHERE first_item.playlist_id = p.id
+          AND first_media.status = 'ACTIVE'
+          AND first_media.visibility = 'PUBLIC'
+        ORDER BY first_item.position ASC, first_item.id ASC
+        LIMIT 1) AS cover_url
+     FROM user_saved_playlists sp
+     JOIN playlists p ON p.id = sp.playlist_id
+     WHERE sp.user_id = ? AND p.visibility = 'PUBLIC'
+     ORDER BY sp.saved_at DESC, p.id DESC
+     LIMIT ${filters.limit} OFFSET ${filters.offset}`,
+    [userId]
+  );
+  return { items, total: Number(countRows[0]?.total || 0) };
+}
+
 async function favoriteIds(userId) {
   const [rows] = await pool.execute(
     `SELECT media_item_id
@@ -326,6 +457,16 @@ module.exports = {
   removeAlbumFavorite,
   countAlbumFavorites,
   favoriteAlbumIds,
+  addArtistFollow,
+  removeArtistFollow,
+  countArtistFollowers,
+  followedArtistIds,
+  listFollowedArtists,
+  savePlaylist,
+  unsavePlaylist,
+  isPlaylistSaved,
+  savedPlaylistIds,
+  listSavedPlaylists,
   favoriteIds,
   listFavorites,
   listRecentlyPlayed,

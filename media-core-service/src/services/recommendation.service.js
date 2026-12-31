@@ -18,7 +18,16 @@ const { validateId } = require('../validators/media.validator');
 
 const CANDIDATE_MULTIPLIER = 10;
 const MIN_CANDIDATE_POOL = 50;
-const MAX_CANDIDATE_POOL = 300;
+const MAX_CANDIDATE_POOL = 360;
+const SEED_CANDIDATE_POOL = 350;
+const MAX_TRACKS_PER_ARTIST_IN_SIMILAR = 2;
+
+const MOOD_NAMES_VI = Object.freeze({
+  ENERGETIC: 'Sôi động',
+  HAPPY_CHILL: 'Thư giãn',
+  SAD_BALLAD: 'Lắng đọng',
+  FOCUS_ACOUSTIC: 'Tập trung'
+});
 
 function httpError(statusCode, message, code) {
   const error = new Error(message);
@@ -144,8 +153,32 @@ function catalogDate(item) {
   return new Date(item.release_date || item.created_at || 0).getTime();
 }
 
-function scoreCandidate(item, profile) {
-  const artistScore = csvNumbers(item.artist_ids)
+function buildFeedbackAffinities(feedbackRows = []) {
+  const likedMediaIds = new Set();
+  const dislikedMediaIds = new Set();
+  const moodDelta = new Map();
+  const artistDelta = new Map();
+
+  for (const row of feedbackRows) {
+    const mid = Number(row.media_item_id);
+    const isLike = row.feedback_type === 'LIKE';
+    if (isLike) likedMediaIds.add(mid);
+    else dislikedMediaIds.add(mid);
+
+    const delta = isLike ? 1 : -1;
+    if (row.mood_label) {
+      moodDelta.set(row.mood_label, (moodDelta.get(row.mood_label) || 0) + delta);
+    }
+    for (const aid of csvNumbers(row.artist_ids)) {
+      artistDelta.set(String(aid), (artistDelta.get(String(aid)) || 0) + delta);
+    }
+  }
+  return { likedMediaIds, dislikedMediaIds, moodDelta, artistDelta };
+}
+
+function scoreCandidate(item, profile, feedbackAffinities = null) {
+  const itemArtistIds = csvNumbers(item.artist_ids);
+  const artistScore = itemArtistIds
     .reduce((sum, id) => sum + (profile.artists.get(String(id)) || 0), 0);
   const genreScore = csvNumbers(item.genre_ids)
     .reduce((sum, id) => sum + (profile.genres.get(String(id)) || 0), 0);
@@ -154,8 +187,30 @@ function scoreCandidate(item, profile) {
   if (artistScore > 0) reasons.push('PREFERRED_ARTIST');
   if (genreScore > 0) reasons.push('PREFERRED_GENRE');
   if (typeScore > 0) reasons.push('PREFERRED_MEDIA_TYPE');
+
+  let feedbackBoost = 0;
+  if (feedbackAffinities) {
+    const moodVotes = item.mood_label ? (feedbackAffinities.moodDelta.get(item.mood_label) || 0) : 0;
+    if (moodVotes > 0) {
+      feedbackBoost += Math.min(12, moodVotes * 3.5);
+      reasons.push('LIKED_MOOD_FEEDBACK');
+    } else if (moodVotes < 0) {
+      feedbackBoost += Math.max(-10, moodVotes * 3.0);
+    }
+    const artistVotes = itemArtistIds.reduce(
+      (sum, id) => sum + (feedbackAffinities.artistDelta.get(String(id)) || 0),
+      0
+    );
+    if (artistVotes > 0) {
+      feedbackBoost += Math.min(14, artistVotes * 4.5);
+      reasons.push('LIKED_ARTIST_FEEDBACK');
+    } else if (artistVotes < 0) {
+      feedbackBoost += Math.max(-12, artistVotes * 4.0);
+    }
+  }
+
   return {
-    score: Number(((artistScore * 18) + (genreScore * 14) + (typeScore * 5)).toFixed(4)),
+    score: Number(((artistScore * 18) + (genreScore * 14) + (typeScore * 5) + feedbackBoost).toFixed(4)),
     reasons: reasons.length ? reasons : ['PROFILE_DISCOVERY']
   };
 }
@@ -304,11 +359,12 @@ async function handleProactiveRecommendations({
   limit,
   mood,
   seedMediaId,
+  seedMediaPrefetched = null,
   prompt
 }) {
   const decodedPrompt = decodeMoodPrompt(prompt);
-  let seedMedia = null;
-  if (seedMediaId) {
+  let seedMedia = seedMediaPrefetched;
+  if (seedMediaId && !seedMedia) {
     seedMedia = await recommendationRepository.findSeedMediaById(seedMediaId);
     if (!seedMedia) {
       throw httpError(404, 'Seed media item not found', 'MEDIA_NOT_FOUND');
@@ -382,11 +438,14 @@ async function handleProactiveRecommendations({
   }
 
   try {
+    const knnFetchLimit = seedMedia
+      ? Math.min(100, Math.max(limit * 8, 48))
+      : Math.min(100, Math.max(limit * 3, 24));
     const knnPayload = {
       target_mood: effectiveMood,
       seed_features: seedFeatures,
       prompt: prompt || null,
-      limit,
+      limit: knnFetchLimit,
       candidates: aiReadyCandidates.map((item) => ({
         media_id: Number(item.id),
         mood_label: item.mood_label,
@@ -401,23 +460,104 @@ async function handleProactiveRecommendations({
         ? knnResponse.recommendations
         : [];
     const candidateById = new Map(aiReadyCandidates.map((item) => [Number(item.id), item]));
-    const mappedItems = [];
+
+    const seedArtistSet = new Set(csvNumbers(seedMedia?.artist_ids));
+    const seedGenreSet = new Set(csvNumbers(seedMedia?.genre_ids));
+
+    const hybridScored = [];
     for (const ref of rankedRefs) {
       const row = candidateById.get(Number(ref.media_id ?? ref.id));
       if (!row) continue;
       const similarity = ref.similarity_score === undefined || ref.similarity_score === null
         ? null
         : Number(Number(ref.similarity_score).toFixed(2));
-      const score = similarity ?? Number((Number(row.mood_confidence || 0) * 100).toFixed(2));
+      const acousticSim = similarity ?? Number((Number(row.mood_confidence || 0) * 100).toFixed(2));
+
+      const rowArtists = csvNumbers(row.artist_ids);
+      const rowGenres = csvNumbers(row.genre_ids);
+      const sameMood = Boolean(effectiveMood && row.mood_label === effectiveMood);
+      const sharedArtist = seedMedia ? rowArtists.some((id) => seedArtistSet.has(id)) : false;
+      let genreJaccard = 0;
+      if (seedMedia && seedGenreSet.size > 0 && rowGenres.length > 0) {
+        const inter = rowGenres.filter((g) => seedGenreSet.has(g)).length;
+        const union = new Set([...seedGenreSet, ...rowGenres]).size;
+        genreJaccard = union > 0 ? inter / union : 0;
+      }
+
+      const hybridScore = seedMedia
+        ? Number((
+          (0.56 * acousticSim)
+          + (sameMood ? 22.0 : 0)
+          + (15.0 * genreJaccard)
+          + (sharedArtist ? 7.0 : 0)
+        ).toFixed(2))
+        : Number(((0.78 * acousticSim) + (Number(row.mood_confidence || 0) * 22.0)).toFixed(2));
+
       const reasons = [
         effectiveMood ? `MOOD_${effectiveMood}` : 'AI_MOOD_MATCH',
         seedFeatures ? 'KNN_EUCLIDEAN_SIMILARITY' : 'PROMPT_OR_MOOD_FILTER'
       ];
-      const explanation = seedMedia
-        ? `Tương đồng âm thanh kNN (${similarity ?? '--'}%) với "${seedMedia.title}"`
-        : `Phù hợp tâm trạng ${row.mood_label} (độ tin cậy ${Math.round(Number(row.mood_confidence) * 100)}%)`;
-      mappedItems.push(publicItem(row, score, reasons, { similarityScore: similarity, explanation }));
+      if (sameMood && seedMedia) reasons.push('SAME_AI_MOOD');
+      if (genreJaccard > 0) reasons.push('SHARED_GENRE');
+      if (sharedArtist) reasons.push('SHARED_ARTIST');
+
+      const moodLabelVi = MOOD_NAMES_VI[row.mood_label] || row.mood_label;
+      let explanation;
+      if (seedMedia) {
+        const contextTags = [];
+        if (sameMood && moodLabelVi) contextTags.push(`cùng tâm trạng ${moodLabelVi}`);
+        if (genreJaccard > 0 && row.genre_names) contextTags.push(csvNames(row.genre_names)[0]);
+        else if (sharedArtist) contextTags.push('cùng nghệ sĩ');
+        const suffix = contextTags.length ? ` · ${contextTags.join(' · ')}` : ` với "${seedMedia.title}"`;
+        explanation = `Tương đồng âm thanh AI (${similarity ?? '--'}%)${suffix}`;
+      } else {
+        explanation = `Hợp tâm trạng ${moodLabelVi} · Tin cậy AI ${Math.round(Number(row.mood_confidence) * 100)}%`;
+      }
+
+      hybridScored.push({
+        row,
+        similarity,
+        hybridScore,
+        reasons,
+        explanation,
+        primaryArtistId: rowArtists[0] || null
+      });
+    }
+
+    hybridScored.sort((a, b) => (
+      (b.hybridScore - a.hybridScore)
+      || ((b.similarity || 0) - (a.similarity || 0))
+      || (Number(b.row.mood_confidence || 0) - Number(a.row.mood_confidence || 0))
+    ));
+
+    // Apply artist diversity cap on Similar Songs so Top-K doesn't collapse to a single artist
+    const mappedItems = [];
+    const deferredOverflow = [];
+    const artistCounter = new Map();
+
+    for (const entry of hybridScored) {
+      const aid = entry.primaryArtistId;
+      const used = aid ? (artistCounter.get(aid) || 0) : 0;
+      if (seedMedia && aid && used >= MAX_TRACKS_PER_ARTIST_IN_SIMILAR) {
+        deferredOverflow.push(entry);
+        continue;
+      }
+      if (aid) artistCounter.set(aid, used + 1);
+      mappedItems.push(publicItem(entry.row, entry.hybridScore, entry.reasons, {
+        similarityScore: entry.similarity,
+        explanation: entry.explanation
+      }));
       if (mappedItems.length >= limit) break;
+    }
+
+    if (mappedItems.length < limit && deferredOverflow.length) {
+      for (const entry of deferredOverflow) {
+        mappedItems.push(publicItem(entry.row, entry.hybridScore, entry.reasons, {
+          similarityScore: entry.similarity,
+          explanation: entry.explanation
+        }));
+        if (mappedItems.length >= limit) break;
+      }
     }
 
     if (!mappedItems.length) {
@@ -454,29 +594,64 @@ async function recommendations(query, headers) {
   const { limit, mood, seedMediaId, prompt } = validateRecommendationQuery(query);
   const user = optionalTrustedUser(headers);
   const access = await premiumAllowed(user);
-  const candidateLimit = Math.min(
-    MAX_CANDIDATE_POOL,
-    Math.max(MIN_CANDIDATE_POOL, limit * CANDIDATE_MULTIPLIER)
-  );
+
+  let prefetchedSeed = null;
+  if (seedMediaId) {
+    prefetchedSeed = await recommendationRepository.findSeedMediaById(seedMediaId);
+    if (!prefetchedSeed) {
+      throw httpError(404, 'Seed media item not found', 'MEDIA_NOT_FOUND');
+    }
+  }
+
+  const candidateLimit = seedMediaId
+    ? SEED_CANDIDATE_POOL
+    : Math.min(
+      MAX_CANDIDATE_POOL,
+      Math.max(MIN_CANDIDATE_POOL, limit * CANDIDATE_MULTIPLIER)
+    );
 
   const isProactive = Boolean(mood || seedMediaId || prompt);
+  const decodedPrompt = prompt ? decodeMoodPrompt(prompt) : { matched: false, targetMood: null };
+  const requestedMoodFilter = !seedMediaId
+    ? (mood || (decodedPrompt.matched ? decodedPrompt.targetMood : null))
+    : null;
   const history = user && !isProactive
     ? await recommendationRepository.recentHistory(user.id)
     : [];
-  const hasHistory = history.length > 0;
-  const excluded = hasHistory
-    ? [...new Set(history.map((row) => Number(row.media_item_id)))].slice(0, 50)
+  const feedbackRows = user && !isProactive && typeof recommendationRepository.userFeedbackSignals === 'function'
+    ? await recommendationRepository.userFeedbackSignals(user.id).catch(() => [])
     : [];
+  const feedbackAffinities = feedbackRows.length ? buildFeedbackAffinities(feedbackRows) : null;
+
+  const hasHistory = history.length > 0;
+  const excludedSet = new Set(hasHistory ? history.map((row) => Number(row.media_item_id)) : []);
+  if (feedbackAffinities) {
+    for (const dislikedId of feedbackAffinities.dislikedMediaIds) {
+      excludedSet.add(dislikedId);
+    }
+  }
+  const excluded = [...excludedSet].slice(0, 50);
+
+  const seedContext = prefetchedSeed
+    ? {
+      moodLabel: prefetchedSeed.mood_label || null,
+      artistIds: csvNumbers(prefetchedSeed.artist_ids),
+      genreIds: csvNumbers(prefetchedSeed.genre_ids)
+    }
+    : null;
 
   const candidates = await recommendationRepository.candidates({
     limit: candidateLimit,
     premiumAllowed: access,
-    excludeMediaIds: excluded
+    excludeMediaIds: excluded,
+    moodLabel: requestedMoodFilter,
+    seedContext
   });
   const eligibleCandidates = candidates.filter((item) => (
     item.status === 'ACTIVE'
     && item.visibility === 'PUBLIC'
     && (access || item.access_tier === 'FREE')
+    && (!feedbackAffinities || !feedbackAffinities.dislikedMediaIds.has(Number(item.id)))
   ));
 
   if (isProactive) {
@@ -485,6 +660,7 @@ async function recommendations(query, headers) {
       limit,
       mood,
       seedMediaId,
+      seedMediaPrefetched: prefetchedSeed,
       prompt
     });
   }
@@ -510,7 +686,7 @@ async function recommendations(query, headers) {
   const profile = buildProfile(history);
   const ranked = eligibleCandidates.map((item) => ({
     item,
-    ...scoreCandidate(item, profile)
+    ...scoreCandidate(item, profile, feedbackAffinities)
   })).sort((left, right) => (
     right.score - left.score
     || catalogDate(right.item) - catalogDate(left.item)
@@ -525,7 +701,11 @@ async function recommendations(query, headers) {
       item,
       score,
       reasons,
-      { explanation: 'Gợi ý cá nhân hóa từ lịch sử nghe gần đây.' }
+      {
+        explanation: reasons.some((r) => r.includes('FEEDBACK'))
+          ? 'Cá nhân hóa từ lịch sử nghe & phản hồi Hợp gu của bạn.'
+          : 'Gợi ý cá nhân hóa từ lịch sử nghe gần đây.'
+      }
     )),
     pagination: { limit, count: Math.min(ranked.length, limit) }
   };

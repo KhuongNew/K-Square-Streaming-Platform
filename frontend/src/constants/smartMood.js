@@ -133,7 +133,7 @@ export const FEEDBACK_TYPES = Object.freeze({
 export const POISON_REASON_LABELS = Object.freeze({
   COOLDOWN_60S: 'Gửi lặp cùng bài < 60 giây',
   BURST_RATE: 'Gửi > 15 phản hồi / phút',
-  FLIP_SPAM: 'Đảo chiều 👍/👎 liên tục < 2 giây'
+  FLIP_SPAM: 'Đảo chiều Hợp gu / Chưa hợp liên tục < 2 giây'
 });
 
 /* ───────────── Helpers ───────────── */

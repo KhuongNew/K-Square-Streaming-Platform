@@ -1,0 +1,266 @@
+WARNING: core mtj jar files are not available as resources to this classloader (jdk.internal.loader.ClassLoaders$AppClassLoader@11a4022a)
+
+Options: -C 0.25 -M 4 
+
+=== Classifier model (full training set) ===
+
+J48 pruned tree
+------------------
+
+spectral_rolloff_mean <= 0.486994
+|   onset_strength_mean <= 0.71636
+|   |   percussive_harmonic_ratio <= 0.450217
+|   |   |   spectral_flatness_std <= 0.158038
+|   |   |   |   spectral_contrast_7_mean <= 0.656064
+|   |   |   |   |   percussive_rms_mean <= 0.211568
+|   |   |   |   |   |   spectral_bandwidth_mean <= 0.443234
+|   |   |   |   |   |   |   mfcc_11_mean <= 0.602608: SAD_BALLAD (195.0/3.0)
+|   |   |   |   |   |   |   mfcc_11_mean > 0.602608
+|   |   |   |   |   |   |   |   chroma_stft_std <= 0.676907
+|   |   |   |   |   |   |   |   |   mfcc_8_std <= 0.299812: SAD_BALLAD (19.0/1.0)
+|   |   |   |   |   |   |   |   |   mfcc_8_std > 0.299812
+|   |   |   |   |   |   |   |   |   |   spectral_contrast_6_mean <= 0.310241: SAD_BALLAD (7.0/1.0)
+|   |   |   |   |   |   |   |   |   |   spectral_contrast_6_mean > 0.310241: HAPPY_CHILL (7.0)
+|   |   |   |   |   |   |   |   chroma_stft_std > 0.676907: SAD_BALLAD (43.0)
+|   |   |   |   |   |   spectral_bandwidth_mean > 0.443234
+|   |   |   |   |   |   |   zcr_std <= 0.222176
+|   |   |   |   |   |   |   |   spectral_contrast_4_mean <= 0.425067: SAD_BALLAD (20.0)
+|   |   |   |   |   |   |   |   spectral_contrast_4_mean > 0.425067
+|   |   |   |   |   |   |   |   |   spectral_centroid_std <= 0.345203
+|   |   |   |   |   |   |   |   |   |   spectral_bandwidth_std <= 0.327073: SAD_BALLAD (6.0/1.0)
+|   |   |   |   |   |   |   |   |   |   spectral_bandwidth_std > 0.327073: HAPPY_CHILL (17.0/4.0)
+|   |   |   |   |   |   |   |   |   spectral_centroid_std > 0.345203: SAD_BALLAD (13.0/2.0)
+|   |   |   |   |   |   |   zcr_std > 0.222176: SAD_BALLAD (36.0/1.0)
+|   |   |   |   |   percussive_rms_mean > 0.211568
+|   |   |   |   |   |   onset_strength_std <= 0.297717
+|   |   |   |   |   |   |   percussive_rms_mean <= 0.439697: SAD_BALLAD (16.0)
+|   |   |   |   |   |   |   percussive_rms_mean > 0.439697: HAPPY_CHILL (4.0)
+|   |   |   |   |   |   onset_strength_std > 0.297717
+|   |   |   |   |   |   |   percussive_harmonic_ratio <= 0.211775: FOCUS_ACOUSTIC (5.0/2.0)
+|   |   |   |   |   |   |   percussive_harmonic_ratio > 0.211775
+|   |   |   |   |   |   |   |   spectral_bandwidth_std <= 0.434651: HAPPY_CHILL (7.0)
+|   |   |   |   |   |   |   |   spectral_bandwidth_std > 0.434651: FOCUS_ACOUSTIC (6.0/2.0)
+|   |   |   |   spectral_contrast_7_mean > 0.656064
+|   |   |   |   |   mfcc_7_std <= 0.171736: FOCUS_ACOUSTIC (5.0/2.0)
+|   |   |   |   |   mfcc_7_std > 0.171736
+|   |   |   |   |   |   mfcc_1_mean <= 0.396516
+|   |   |   |   |   |   |   mfcc_11_mean <= 0.506036: SAD_BALLAD (18.0)
+|   |   |   |   |   |   |   mfcc_11_mean > 0.506036
+|   |   |   |   |   |   |   |   mfcc_11_mean <= 0.610852: HAPPY_CHILL (4.0)
+|   |   |   |   |   |   |   |   mfcc_11_mean > 0.610852: SAD_BALLAD (10.0/1.0)
+|   |   |   |   |   |   mfcc_1_mean > 0.396516
+|   |   |   |   |   |   |   mfcc_7_std <= 0.518902
+|   |   |   |   |   |   |   |   mfcc_12_mean <= 0.511211: SAD_BALLAD (12.0/1.0)
+|   |   |   |   |   |   |   |   mfcc_12_mean > 0.511211
+|   |   |   |   |   |   |   |   |   spectral_contrast_4_mean <= 0.555882
+|   |   |   |   |   |   |   |   |   |   spectral_contrast_2_mean <= 0.474882: HAPPY_CHILL (8.0/2.0)
+|   |   |   |   |   |   |   |   |   |   spectral_contrast_2_mean > 0.474882: SAD_BALLAD (6.0)
+|   |   |   |   |   |   |   |   |   spectral_contrast_4_mean > 0.555882: HAPPY_CHILL (11.0)
+|   |   |   |   |   |   |   mfcc_7_std > 0.518902: HAPPY_CHILL (13.0)
+|   |   |   spectral_flatness_std > 0.158038
+|   |   |   |   spectral_contrast_7_mean <= 0.709377
+|   |   |   |   |   onset_strength_std <= 0.612494
+|   |   |   |   |   |   mfcc_6_std <= 0.223225: SAD_BALLAD (8.0/2.0)
+|   |   |   |   |   |   mfcc_6_std > 0.223225
+|   |   |   |   |   |   |   spectral_contrast_1_mean <= 0.240861: SAD_BALLAD (12.0)
+|   |   |   |   |   |   |   spectral_contrast_1_mean > 0.240861
+|   |   |   |   |   |   |   |   mfcc_4_std <= 0.480021
+|   |   |   |   |   |   |   |   |   mfcc_13_std <= 0.47699
+|   |   |   |   |   |   |   |   |   |   onset_strength_mean <= 0.606524
+|   |   |   |   |   |   |   |   |   |   |   mfcc_13_mean <= 0.710402: SAD_BALLAD (11.0/1.0)
+|   |   |   |   |   |   |   |   |   |   |   mfcc_13_mean > 0.710402: HAPPY_CHILL (5.0)
+|   |   |   |   |   |   |   |   |   |   onset_strength_mean > 0.606524: HAPPY_CHILL (8.0)
+|   |   |   |   |   |   |   |   |   mfcc_13_std > 0.47699: HAPPY_CHILL (14.0)
+|   |   |   |   |   |   |   |   mfcc_4_std > 0.480021
+|   |   |   |   |   |   |   |   |   zcr_std <= 0.387037
+|   |   |   |   |   |   |   |   |   |   mfcc_6_mean <= 0.569831
+|   |   |   |   |   |   |   |   |   |   |   percussive_harmonic_ratio <= 0.121984: HAPPY_CHILL (5.0)
+|   |   |   |   |   |   |   |   |   |   |   percussive_harmonic_ratio > 0.121984: SAD_BALLAD (13.0/2.0)
+|   |   |   |   |   |   |   |   |   |   mfcc_6_mean > 0.569831: HAPPY_CHILL (7.0)
+|   |   |   |   |   |   |   |   |   zcr_std > 0.387037
+|   |   |   |   |   |   |   |   |   |   mfcc_7_std <= 0.859258: SAD_BALLAD (24.0)
+|   |   |   |   |   |   |   |   |   |   mfcc_7_std > 0.859258: HAPPY_CHILL (5.0/2.0)
+|   |   |   |   |   onset_strength_std > 0.612494: HAPPY_CHILL (6.0/2.0)
+|   |   |   |   spectral_contrast_7_mean > 0.709377: HAPPY_CHILL (19.0/1.0)
+|   |   percussive_harmonic_ratio > 0.450217
+|   |   |   spectral_contrast_5_mean <= 0.103169: FOCUS_ACOUSTIC (5.0)
+|   |   |   spectral_contrast_5_mean > 0.103169
+|   |   |   |   mfcc_10_mean <= 0.544777: SAD_BALLAD (6.0/2.0)
+|   |   |   |   mfcc_10_mean > 0.544777: HAPPY_CHILL (7.0/1.0)
+|   onset_strength_mean > 0.71636
+|   |   spectral_contrast_2_mean <= 0.527205
+|   |   |   mfcc_8_mean <= 0.302132: FOCUS_ACOUSTIC (6.0/3.0)
+|   |   |   mfcc_8_mean > 0.302132
+|   |   |   |   spectral_contrast_4_mean <= 0.2134: FOCUS_ACOUSTIC (8.0/2.0)
+|   |   |   |   spectral_contrast_4_mean > 0.2134
+|   |   |   |   |   spectral_rolloff_std <= 0.28446: ENERGETIC (11.0/1.0)
+|   |   |   |   |   spectral_rolloff_std > 0.28446
+|   |   |   |   |   |   percussive_harmonic_ratio <= 0.59873: HAPPY_CHILL (64.0/4.0)
+|   |   |   |   |   |   percussive_harmonic_ratio > 0.59873: ENERGETIC (5.0)
+|   |   spectral_contrast_2_mean > 0.527205
+|   |   |   spectral_bandwidth_std <= 0.428832: SAD_BALLAD (4.0/1.0)
+|   |   |   spectral_bandwidth_std > 0.428832: FOCUS_ACOUSTIC (15.0/2.0)
+spectral_rolloff_mean > 0.486994
+|   percussive_rms_mean <= 0.1864
+|   |   chroma_stft_mean <= 0.39664
+|   |   |   spectral_flatness_mean <= 0.290361
+|   |   |   |   spectral_contrast_2_mean <= 0.691725
+|   |   |   |   |   spectral_bandwidth_mean <= 0.729084
+|   |   |   |   |   |   percussive_rms_mean <= 0.130737
+|   |   |   |   |   |   |   spectral_contrast_4_mean <= 0.576595: SAD_BALLAD (9.0)
+|   |   |   |   |   |   |   spectral_contrast_4_mean > 0.576595: HAPPY_CHILL (8.0/2.0)
+|   |   |   |   |   |   percussive_rms_mean > 0.130737: HAPPY_CHILL (9.0)
+|   |   |   |   |   spectral_bandwidth_mean > 0.729084: HAPPY_CHILL (22.0)
+|   |   |   |   spectral_contrast_2_mean > 0.691725: SAD_BALLAD (16.0/2.0)
+|   |   |   spectral_flatness_mean > 0.290361: ENERGETIC (5.0/1.0)
+|   |   chroma_stft_mean > 0.39664
+|   |   |   mfcc_13_std <= 0.152156: FOCUS_ACOUSTIC (5.0)
+|   |   |   mfcc_13_std > 0.152156
+|   |   |   |   tempo <= 0.079365: HAPPY_CHILL (4.0/2.0)
+|   |   |   |   tempo > 0.079365: ENERGETIC (12.0/1.0)
+|   percussive_rms_mean > 0.1864
+|   |   spectral_contrast_5_mean <= 0.128976
+|   |   |   spectral_centroid_std <= 0.620885
+|   |   |   |   onset_strength_std <= 0.585522
+|   |   |   |   |   mfcc_4_std <= 0.159465
+|   |   |   |   |   |   spectral_contrast_7_mean <= 0.583851
+|   |   |   |   |   |   |   onset_strength_std <= 0.196299: FOCUS_ACOUSTIC (5.0/2.0)
+|   |   |   |   |   |   |   onset_strength_std > 0.196299: ENERGETIC (6.0)
+|   |   |   |   |   |   spectral_contrast_7_mean > 0.583851: FOCUS_ACOUSTIC (13.0/1.0)
+|   |   |   |   |   mfcc_4_std > 0.159465: FOCUS_ACOUSTIC (120.0/3.0)
+|   |   |   |   onset_strength_std > 0.585522: ENERGETIC (4.0/1.0)
+|   |   |   spectral_centroid_std > 0.620885
+|   |   |   |   mfcc_13_std <= 0.304277: ENERGETIC (19.0)
+|   |   |   |   mfcc_13_std > 0.304277
+|   |   |   |   |   mfcc_10_mean <= 0.74835: ENERGETIC (6.0)
+|   |   |   |   |   mfcc_10_mean > 0.74835: FOCUS_ACOUSTIC (5.0)
+|   |   spectral_contrast_5_mean > 0.128976
+|   |   |   mfcc_6_mean <= 0.830286
+|   |   |   |   spectral_contrast_2_mean <= 0.369302
+|   |   |   |   |   spectral_contrast_4_mean <= 0.370969
+|   |   |   |   |   |   harmonic_rms_mean <= 0.743293
+|   |   |   |   |   |   |   spectral_contrast_7_mean <= 0.463157: ENERGETIC (215.0/15.0)
+|   |   |   |   |   |   |   spectral_contrast_7_mean > 0.463157
+|   |   |   |   |   |   |   |   rms_std <= 0.814671
+|   |   |   |   |   |   |   |   |   spectral_contrast_5_mean <= 0.171793
+|   |   |   |   |   |   |   |   |   |   spectral_contrast_7_mean <= 0.550957
+|   |   |   |   |   |   |   |   |   |   |   spectral_contrast_1_mean <= 0.251057: FOCUS_ACOUSTIC (8.0/1.0)
+|   |   |   |   |   |   |   |   |   |   |   spectral_contrast_1_mean > 0.251057: ENERGETIC (13.0/3.0)
+|   |   |   |   |   |   |   |   |   |   spectral_contrast_7_mean > 0.550957: FOCUS_ACOUSTIC (14.0/1.0)
+|   |   |   |   |   |   |   |   |   spectral_contrast_5_mean > 0.171793
+|   |   |   |   |   |   |   |   |   |   chroma_stft_mean <= 0.552465
+|   |   |   |   |   |   |   |   |   |   |   spectral_contrast_3_mean <= 0.201091
+|   |   |   |   |   |   |   |   |   |   |   |   percussive_rms_mean <= 0.272777: ENERGETIC (6.0)
+|   |   |   |   |   |   |   |   |   |   |   |   percussive_rms_mean > 0.272777: FOCUS_ACOUSTIC (6.0/2.0)
+|   |   |   |   |   |   |   |   |   |   |   spectral_contrast_3_mean > 0.201091: ENERGETIC (70.0/1.0)
+|   |   |   |   |   |   |   |   |   |   chroma_stft_mean > 0.552465
+|   |   |   |   |   |   |   |   |   |   |   mfcc_2_std <= 0.460728
+|   |   |   |   |   |   |   |   |   |   |   |   mfcc_4_std <= 0.433159
+|   |   |   |   |   |   |   |   |   |   |   |   |   rms_mean <= 0.59335
+|   |   |   |   |   |   |   |   |   |   |   |   |   |   mfcc_8_mean <= 0.670258: ENERGETIC (16.0/1.0)
+|   |   |   |   |   |   |   |   |   |   |   |   |   |   mfcc_8_mean > 0.670258: FOCUS_ACOUSTIC (4.0/1.0)
+|   |   |   |   |   |   |   |   |   |   |   |   |   rms_mean > 0.59335: FOCUS_ACOUSTIC (4.0)
+|   |   |   |   |   |   |   |   |   |   |   |   mfcc_4_std > 0.433159: FOCUS_ACOUSTIC (7.0)
+|   |   |   |   |   |   |   |   |   |   |   mfcc_2_std > 0.460728: ENERGETIC (12.0)
+|   |   |   |   |   |   |   |   rms_std > 0.814671: FOCUS_ACOUSTIC (11.0)
+|   |   |   |   |   |   harmonic_rms_mean > 0.743293
+|   |   |   |   |   |   |   mfcc_4_std <= 0.336773
+|   |   |   |   |   |   |   |   spectral_centroid_mean <= 0.572906: HAPPY_CHILL (5.0)
+|   |   |   |   |   |   |   |   spectral_centroid_mean > 0.572906: ENERGETIC (13.0/1.0)
+|   |   |   |   |   |   |   mfcc_4_std > 0.336773: FOCUS_ACOUSTIC (6.0)
+|   |   |   |   |   spectral_contrast_4_mean > 0.370969
+|   |   |   |   |   |   mfcc_1_mean <= 0.619978
+|   |   |   |   |   |   |   onset_strength_std <= 0.657443: HAPPY_CHILL (4.0)
+|   |   |   |   |   |   |   onset_strength_std > 0.657443: ENERGETIC (4.0/1.0)
+|   |   |   |   |   |   mfcc_1_mean > 0.619978
+|   |   |   |   |   |   |   onset_strength_std <= 0.280183
+|   |   |   |   |   |   |   |   zcr_mean <= 0.482244: HAPPY_CHILL (4.0/1.0)
+|   |   |   |   |   |   |   |   zcr_mean > 0.482244: ENERGETIC (10.0)
+|   |   |   |   |   |   |   onset_strength_std > 0.280183: ENERGETIC (46.0)
+|   |   |   |   spectral_contrast_2_mean > 0.369302
+|   |   |   |   |   mfcc_4_mean <= 0.583152
+|   |   |   |   |   |   zcr_mean <= 0.348173: HAPPY_CHILL (18.0/2.0)
+|   |   |   |   |   |   zcr_mean > 0.348173
+|   |   |   |   |   |   |   mfcc_6_std <= 0.59762: ENERGETIC (25.0/1.0)
+|   |   |   |   |   |   |   mfcc_6_std > 0.59762: HAPPY_CHILL (4.0)
+|   |   |   |   |   mfcc_4_mean > 0.583152
+|   |   |   |   |   |   tempo <= 0.408163: FOCUS_ACOUSTIC (6.0)
+|   |   |   |   |   |   tempo > 0.408163: ENERGETIC (4.0)
+|   |   |   mfcc_6_mean > 0.830286
+|   |   |   |   zcr_mean <= 0.269722: HAPPY_CHILL (5.0)
+|   |   |   |   zcr_mean > 0.269722
+|   |   |   |   |   chroma_stft_mean <= 0.519515: ENERGETIC (8.0/1.0)
+|   |   |   |   |   chroma_stft_mean > 0.519515: FOCUS_ACOUSTIC (28.0/1.0)
+
+Number of Leaves  : 	93
+
+Size of the tree : 	185
+
+
+Time taken to build model: 0.27 seconds
+
+Time taken to test model on training data: 0.04 seconds
+
+=== Error on training data ===
+
+Correctly Classified Instances        1503               93.9375 %
+Incorrectly Classified Instances        97                6.0625 %
+Kappa statistic                          0.9173
+Mean absolute error                      0.0504
+Root mean squared error                  0.1587
+Relative absolute error                 13.7219 %
+Root relative squared error             37.0441 %
+Total Number of Instances             1600     
+
+
+=== Detailed Accuracy By Class ===
+
+                 TP Rate  FP Rate  Precision  Recall   F-Measure  MCC      ROC Area  PRC Area  Class
+                 0.964    0.025    0.945      0.964    0.954      0.934    0.991     0.971     ENERGETIC
+                 0.903    0.018    0.922      0.903    0.912      0.893    0.990     0.960     HAPPY_CHILL
+                 0.966    0.019    0.958      0.966    0.962      0.945    0.996     0.988     SAD_BALLAD
+                 0.890    0.019    0.914      0.890    0.902      0.880    0.982     0.936     FOCUS_ACOUSTIC
+Weighted Avg.    0.939    0.021    0.939      0.939    0.939      0.919    0.991     0.968     
+
+
+=== Confusion Matrix ===
+
+   a   b   c   d   <-- classified as
+ 482   6   2  10 |   a = ENERGETIC
+   6 271  13  10 |   b = HAPPY_CHILL
+   2  10 483   5 |   c = SAD_BALLAD
+  20   7   6 267 |   d = FOCUS_ACOUSTIC
+
+Time taken to perform cross-validation: 0.76 seconds
+
+
+=== Stratified cross-validation ===
+
+Correctly Classified Instances        1157               72.3125 %
+Incorrectly Classified Instances       443               27.6875 %
+Kappa statistic                          0.6222
+Mean absolute error                      0.1489
+Root mean squared error                  0.3508
+Relative absolute error                 40.558  %
+Root relative squared error             81.8618 %
+Total Number of Instances             1600     
+
+
+=== Detailed Accuracy By Class ===
+
+                 TP Rate  FP Rate  Precision  Recall   F-Measure  MCC      ROC Area  PRC Area  Class
+                 0.796    0.099    0.785      0.796    0.790      0.694    0.880     0.727     ENERGETIC
+                 0.527    0.099    0.551      0.527    0.538      0.435    0.763     0.456     HAPPY_CHILL
+                 0.822    0.092    0.803      0.822    0.812      0.726    0.894     0.761     SAD_BALLAD
+                 0.633    0.080    0.646      0.633    0.640      0.558    0.816     0.523     FOCUS_ACOUSTIC
+Weighted Avg.    0.723    0.093    0.721      0.723    0.722      0.630    0.850     0.648     
+
+
+=== Confusion Matrix ===
+
+   a   b   c   d   <-- classified as
+ 398  28   3  71 |   a = ENERGETIC
+  31 158  87  24 |   b = HAPPY_CHILL
+   5  75 411   9 |   c = SAD_BALLAD
+  73  26  11 190 |   d = FOCUS_ACOUSTIC
+

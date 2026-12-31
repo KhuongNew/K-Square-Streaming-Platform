@@ -75,7 +75,9 @@ def _parse_feature_schema(
     if isinstance(parsed, list):
         feature_names = [str(item).strip() for item in parsed if str(item).strip()]
     elif isinstance(parsed, dict):
-        raw_names = parsed.get("feature_names") or parsed.get("features") or FEATURE_NAMES
+        raw_names = parsed.get("feature_names") or parsed.get("features")
+        if raw_names is None:
+            raw_names = list(FEATURE_NAMES)
         if not isinstance(raw_names, list) or not raw_names:
             raise SmartMoodError(
                 400, "INVALID_FEATURE_SCHEMA", "feature_schema_json must contain feature_names"
@@ -88,8 +90,11 @@ def _parse_feature_schema(
         )
         if isinstance(raw_bounds, dict):
             for fname, bounds in raw_bounds.items():
-                if isinstance(bounds, dict) and "low" in bounds and "high" in bounds:
-                    clip_bounds[str(fname)] = (float(bounds["low"]), float(bounds["high"]))
+                if isinstance(bounds, dict):
+                    low = bounds.get("low", bounds.get("q01"))
+                    high = bounds.get("high", bounds.get("q99"))
+                    if low is not None and high is not None:
+                        clip_bounds[str(fname)] = (float(low), float(high))
                 elif isinstance(bounds, (list, tuple)) and len(bounds) == 2:
                     clip_bounds[str(fname)] = (float(bounds[0]), float(bounds[1]))
     else:
@@ -115,7 +120,52 @@ def _infer_algorithm_name(model: Any) -> str:
     if cls_name == "SVC":
         kernel = str(getattr(estimator, "kernel", "rbf")).upper()
         return f"SVM_{kernel}"
+    if cls_name == "VotingClassifier":
+        return "MULTISCALE_SVM_ENSEMBLE"
     return cls_name
+
+
+HIGH_IMPORTANCE_FEATURES = frozenset({
+    "tempo",
+    "onset_strength_mean",
+    "onset_strength_std",
+    "rms_mean",
+    "percussive_rms_mean",
+    "percussive_harmonic_ratio",
+})
+
+VALENCE_HARMONIC_FEATURES = frozenset({
+    "harmonic_rms_mean",
+    "spectral_centroid_mean",
+    "spectral_rolloff_mean",
+    "spectral_flatness_mean",
+    "chroma_stft_mean",
+    "spectral_contrast_2_mean",
+    "spectral_contrast_3_mean",
+    "spectral_contrast_4_mean",
+    "spectral_contrast_5_mean",
+    "spectral_contrast_6_mean",
+    "spectral_contrast_7_mean",
+    "mfcc_1_mean",
+    "mfcc_2_mean",
+})
+
+
+def _build_psychoacoustic_weights(feature_names: tuple[str, ...], dim: int) -> np.ndarray:
+    """Assign higher weights to emotion-discriminative arousal/valence features and attenuate noisy frame stds."""
+    if len(feature_names) != dim:
+        return np.ones(dim, dtype=np.float64)
+    weights = np.ones(dim, dtype=np.float64)
+    for idx, fname in enumerate(feature_names):
+        if fname in HIGH_IMPORTANCE_FEATURES:
+            weights[idx] = 2.4
+        elif fname in VALENCE_HARMONIC_FEATURES:
+            weights[idx] = 1.9
+        elif fname.endswith("_std"):
+            weights[idx] = 0.35
+        else:
+            weights[idx] = 1.0
+    return weights
 
 
 def _coerce_feature_vector(
@@ -367,18 +417,49 @@ class SmartMoodRuntime:
             matrix = np.vstack([v for _, v in same_dim])
             ref_vec = np.average(matrix, axis=0, weights=weights)
 
+        feature_weights = _build_psychoacoustic_weights(
+            state.feature_names, int(ref_vec.shape[0])
+        )
+        weight_sum = float(np.sum(feature_weights))
+        sqrt_w = np.sqrt(feature_weights)
+        ref_weighted = ref_vec * sqrt_w
+        ref_norm = float(np.linalg.norm(ref_weighted))
+
         scored: list[dict[str, Any]] = []
         for cand, vec in parsed_candidates:
             if vec.shape[0] != ref_vec.shape[0]:
                 continue
-            dist = float(np.linalg.norm(vec - ref_vec))
-            similarity_score = round(100.0 / (1.0 + dist), 2)
+            diff = vec - ref_vec
+            raw_euclid = float(np.linalg.norm(diff))
+            weighted_rmse = float(
+                np.sqrt(np.sum(feature_weights * (diff ** 2)) / max(weight_sum, 1e-9))
+            )
+            if raw_euclid <= 1e-12:
+                similarity_score = 100.0
+            else:
+                vec_weighted = vec * sqrt_w
+                vec_norm = float(np.linalg.norm(vec_weighted))
+                if ref_norm > 1e-12 and vec_norm > 1e-12:
+                    cos_sim = float(
+                        np.clip(
+                            np.dot(vec_weighted, ref_weighted) / (vec_norm * ref_norm),
+                            0.0,
+                            1.0,
+                        )
+                    )
+                else:
+                    cos_sim = 0.0
+                # Dimension-invariant weighted exponential RBF + weighted cosine alignment
+                rbf_sim = float(np.exp(-2.35 * weighted_rmse))
+                similarity_score = round(100.0 * (0.68 * rbf_sim + 0.32 * cos_sim), 2)
+
             scored.append(
                 {
                     "media_id": int(cand.get("media_id", cand.get("id", 0))),
                     "mood_label": cand.get("mood_label"),
                     "mood_confidence": float(cand.get("mood_confidence") or 0.0),
-                    "euclidean_distance": round(dist, 6),
+                    "euclidean_distance": round(raw_euclid, 6),
+                    "weighted_distance": round(weighted_rmse, 6),
                     "similarity_score": similarity_score,
                 }
             )

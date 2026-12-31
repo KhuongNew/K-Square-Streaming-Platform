@@ -10,6 +10,7 @@ const service = require('../src/services/recommendation.service');
 
 const originals = {
   recentHistory: repository.recentHistory,
+  userFeedbackSignals: repository.userFeedbackSignals,
   candidates: repository.candidates,
   findSeedMediaById: repository.findSeedMediaById,
   upsertInteraction: repository.upsertInteraction,
@@ -80,6 +81,7 @@ function candidate(id, overrides = {}) {
 
 function restore() {
   repository.recentHistory = originals.recentHistory;
+  repository.userFeedbackSignals = originals.userFeedbackSignals;
   repository.candidates = originals.candidates;
   repository.findSeedMediaById = originals.findSeedMediaById;
   repository.upsertInteraction = originals.upsertInteraction;
@@ -95,6 +97,7 @@ test.afterEach(restore);
 
 test('returns authenticated personalized recommendations with explainable scores', async () => {
   repository.recentHistory = async () => [history()];
+  repository.userFeedbackSignals = async () => [];
   repository.candidates = async () => [
     candidate(20, { artist_ids: '2', artist_names: 'Preferred Artist' }),
     candidate(21, { genre_ids: '3', genre_names: 'Preferred Genre' })
@@ -109,8 +112,30 @@ test('returns authenticated personalized recommendations with explainable scores
   assert.deepEqual(result.items[0].reasons, ['PREFERRED_ARTIST', 'PREFERRED_MEDIA_TYPE']);
 });
 
+test('personalized recommendations exclude disliked tracks and boost liked mood/artist feedback', async () => {
+  repository.recentHistory = async () => [history()];
+  repository.userFeedbackSignals = async () => [
+    { media_item_id: 22, feedback_type: 'DISLIKE', mood_label: 'ENERGETIC', artist_ids: '9' },
+    { media_item_id: 99, feedback_type: 'LIKE', mood_label: 'SAD_BALLAD', artist_ids: '5' }
+  ];
+  repository.candidates = async () => [
+    candidate(22, { mood_label: 'ENERGETIC', artist_ids: '9' }),
+    candidate(23, { mood_label: 'SAD_BALLAD', artist_ids: '5', artist_names: 'Liked Artist' }),
+    candidate(24, { mood_label: 'HAPPY_CHILL', artist_ids: '8' })
+  ];
+  entitlementClient.getCurrentUserEntitlements = async () => ({ premium: false });
+
+  const result = await service.recommendations({ limit: 3 }, headers());
+  assert.equal(result.strategy, 'PERSONALIZED');
+  assert.equal(result.items.some((item) => item.id === 22), false);
+  assert.equal(result.items[0].id, 23);
+  assert.ok(result.items[0].reasons.includes('LIKED_MOOD_FEEDBACK'));
+  assert.ok(result.items[0].reasons.includes('LIKED_ARTIST_FEEDBACK'));
+});
+
 test('uses deterministic cold-start knowledge override for guests and users without history', async () => {
   repository.recentHistory = async () => [];
+  repository.userFeedbackSignals = async () => [];
   repository.candidates = async () => [
     candidate(30, { popularity_score: 50 }),
     candidate(29, { popularity_score: 20 })
@@ -313,6 +338,7 @@ test('uses only the authenticated user id for history and interactions', async (
     historyUserId = userId;
     return [];
   };
+  repository.userFeedbackSignals = async () => [];
   repository.candidates = async () => [];
   repository.upsertInteraction = async (userId, mediaId, interaction) => {
     interactionUserId = userId;

@@ -1,0 +1,35 @@
+WARNING: core mtj jar files are not available as resources to this classloader (jdk.internal.loader.ClassLoaders$AppClassLoader@11a4022a)
+
+
+=== Attribute Selection on all input data ===
+
+Search Method:
+	Best first.
+	Start set: no attributes
+	Search direction: forward
+	Stale search after 5 node expansions
+	Total number of subsets evaluated: 861
+	Merit of best subset found:    0.519
+
+Attribute Subset Evaluator (supervised, Class (nominal): 54 mood_label):
+	CFS Subset Evaluator
+	Including locally predictive attributes
+
+Selected attributes: 2,4,6,10,12,14,17,18,20,21,23,26,28,29,35,37 : 16
+                     onset_strength_mean
+                     rms_mean
+                     zcr_mean
+                     spectral_bandwidth_mean
+                     spectral_rolloff_mean
+                     spectral_flatness_mean
+                     percussive_rms_mean
+                     percussive_harmonic_ratio
+                     spectral_contrast_2_mean
+                     spectral_contrast_3_mean
+                     spectral_contrast_5_mean
+                     chroma_stft_mean
+                     mfcc_1_mean
+                     mfcc_2_mean
+                     mfcc_8_mean
+                     mfcc_10_mean
+

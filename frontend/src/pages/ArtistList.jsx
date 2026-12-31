@@ -1,27 +1,32 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
+import useAuthStore from '../store/authStore';
+import { useToast } from '../components/ToastProvider';
 import { listPublicArtists, normalizeArtist } from '../services/catalogApi';
+import {
+  followArtist,
+  getFollowedArtistIds,
+  unfollowArtist
+} from '../services/userLibraryApi';
 import { getCached, setCached } from '../utils/pageCache';
 import { scrollToTop } from '../utils/scroll';
 import '../assets/css/artist.css';
 
-const USE_MOCK = false;
-
-const MOCK_ARTISTS = [
-  { id: 1, name: 'The Weeknd', avatarUrl: 'https://picsum.photos/150/150?random=11', coverUrl: 'https://picsum.photos/600/300?random=11', bio: 'Canadian singer, songwriter, and record producer.', mediaCount: 145, albumCount: 5 },
-  { id: 2, name: 'Taylor Swift', avatarUrl: 'https://picsum.photos/150/150?random=12', coverUrl: 'https://picsum.photos/600/300?random=12', bio: 'American singer-songwriter.', mediaCount: 210, albumCount: 10 }
-];
-
-function useArtistList() {
+function useArtistList(sort) {
   const [page, setPage] = useState(1);
-  const initialCached = getCached(`artists_p_${page}`, 120000);
+  const initialKey = `artists_p_${sort}_${page}`;
+  const initialCached = getCached(initialKey, 120000);
   const [artists, setArtists] = useState(() => initialCached?.artists || []);
   const [loading, setLoading] = useState(() => !initialCached);
   const [error, setError] = useState(null);
   const [totalPages, setTotalPages] = useState(() => initialCached?.totalPages || 1);
 
+  useEffect(() => {
+    setPage(1);
+  }, [sort]);
+
   const load = useCallback(async () => {
-    const cacheKey = `artists_p_${page}`;
+    const cacheKey = `artists_p_${sort}_${page}`;
     const cached = getCached(cacheKey, 120000);
     if (cached) {
       setArtists(cached.artists);
@@ -32,7 +37,7 @@ function useArtistList() {
     }
     setError(null);
     try {
-      const result = await listPublicArtists({ page, limit: 12 });
+      const result = await listPublicArtists({ page, limit: 12, sort });
       const items = (result.items || result.artists || []).map(normalizeArtist);
       const total = result.pagination?.total || result.total || items.length;
       const pages = Math.max(1, Math.ceil(total / 12));
@@ -44,9 +49,9 @@ function useArtistList() {
     } finally {
       setLoading(false);
     }
-  }, [page]);
+  }, [page, sort]);
 
-  useEffect(() => { load(); }, [load, page]);
+  useEffect(() => { load(); }, [load]);
   const goToPage = useCallback((nextOrUpdater) => {
     setPage((prev) => {
       const next = typeof nextOrUpdater === 'function' ? nextOrUpdater(prev) : nextOrUpdater;
@@ -54,19 +59,14 @@ function useArtistList() {
     });
     scrollToTop('smooth');
   }, []);
-  return { artists, loading, error, refetch: load, page, setPage: goToPage, totalPages };
+  return { artists, setArtists, loading, error, refetch: load, page, setPage: goToPage, totalPages };
 }
 
-function ArtistCard({ artist }) {
+function ArtistCard({ artist, isFollowing, onToggleFollow }) {
   const navigate = useNavigate();
 
   const handleViewArtist = () => {
     navigate(`/artists/${artist.id}`);
-  };
-
-  const handleNavigateSection = (e, hash) => {
-    e.stopPropagation();
-    navigate(`/artists/${artist.id}${hash}`);
   };
 
   return (
@@ -76,6 +76,7 @@ function ArtistCard({ artist }) {
           src={artist.coverUrl}
           alt={artist.name}
           className="art-card__cover"
+          loading="lazy"
           onError={(event) => {
             event.currentTarget.onerror = null;
             event.currentTarget.src = '/home.jpg';
@@ -88,6 +89,7 @@ function ArtistCard({ artist }) {
           src={artist.avatarUrl}
           alt={artist.name}
           className="art-card__avatar"
+          loading="lazy"
           onError={(event) => {
             event.currentTarget.onerror = null;
             event.currentTarget.src = '/default_user_image.svg';
@@ -96,6 +98,10 @@ function ArtistCard({ artist }) {
 
         <h3 className="art-card__title" title={artist.name}>{artist.name}</h3>
 
+        <div className="art-card__followers">
+          <strong>{Number(artist.followerCount || 0).toLocaleString('vi-VN')}</strong> người theo dõi
+        </div>
+
         <div className="art-card__stats">
           <span>{artist.mediaCount || 0} Bài hát</span>
           <span>•</span>
@@ -103,22 +109,21 @@ function ArtistCard({ artist }) {
         </div>
 
         <p className="art-card__bio">
-          {artist.bio ? (artist.bio.length > 50 ? artist.bio.substring(0, 50) + '...' : artist.bio) : 'Chưa có tiểu sử.'}
+          {artist.bio ? (artist.bio.length > 64 ? artist.bio.substring(0, 64) + '...' : artist.bio) : 'Nghệ sĩ trên nền tảng K-Square.'}
         </p>
 
         <div className="art-card__actions">
           <button
             type="button"
-            className="art-btn art-btn--pink"
-            onClick={(e) => { e.stopPropagation(); handleViewArtist(); }}
+            className={`art-btn ${isFollowing ? 'art-btn--following' : 'art-btn--pink'}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleFollow(artist);
+            }}
             style={{ width: '100%' }}
           >
-            Xem Nghệ sĩ
+            {isFollowing ? '✓ Đang theo dõi' : '+ Theo dõi'}
           </button>
-          <div style={{ display: 'flex', gap: '8px', marginTop: '8px', width: '100%' }}>
-            <button type="button" className="art-btn art-btn--outline" style={{ flex: 1 }} onClick={(e) => handleNavigateSection(e, '#media')}>Bài hát</button>
-            <button type="button" className="art-btn art-btn--outline" style={{ flex: 1 }} onClick={(e) => handleNavigateSection(e, '#albums')}>Album</button>
-          </div>
         </div>
       </div>
     </div>
@@ -150,12 +155,80 @@ const EmptyBlock = () => (
 );
 
 export default function ArtistList() {
-  const { artists, loading, error, refetch, page, setPage, totalPages } = useArtistList();
+  const navigate = useNavigate();
+  const { notify } = useToast();
+  const user = useAuthStore((s) => s.user);
+  const [sort, setSort] = useState('popular');
+  const { artists, setArtists, loading, error, refetch, page, setPage, totalPages } = useArtistList(sort);
+  const [followedIds, setFollowedIds] = useState(() => new Set());
+
+  useEffect(() => {
+    if (!user) {
+      setFollowedIds(new Set());
+      return;
+    }
+    getFollowedArtistIds()
+      .then((ids) => setFollowedIds(new Set(ids.map(Number))))
+      .catch(() => {});
+  }, [user]);
+
+  const handleToggleFollow = async (artist) => {
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+    const artistId = Number(artist.id);
+    const wasFollowing = followedIds.has(artistId);
+    const nextSet = new Set(followedIds);
+    if (wasFollowing) nextSet.delete(artistId);
+    else nextSet.add(artistId);
+    setFollowedIds(nextSet);
+
+    setArtists((prev) => prev.map((a) => (
+      Number(a.id) === artistId
+        ? { ...a, followerCount: Math.max(0, Number(a.followerCount || 0) + (wasFollowing ? -1 : 1)) }
+        : a
+    )));
+
+    try {
+      const res = wasFollowing ? await unfollowArtist(artistId) : await followArtist(artistId);
+      setArtists((prev) => prev.map((a) => (
+        Number(a.id) === artistId ? { ...a, followerCount: res.followerCount } : a
+      )));
+      notify(
+        wasFollowing ? `Đã bỏ theo dõi ${artist.name}` : `Đang theo dõi ${artist.name}`,
+        'success'
+      );
+    } catch (err) {
+      setFollowedIds(followedIds);
+      notify(err?.message || 'Không cập nhật được trạng thái theo dõi', 'error');
+    }
+  };
 
   return (
     <div className="art-list-page">
       <div className="art-section">
-        <h1 className="art-section__title">Khám Phá <span style={{ color: 'var(--primary-pink)' }}>Nghệ Sĩ</span></h1>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '24px' }}>
+          <h1 className="art-section__title" style={{ margin: 0 }}>
+            Khám Phá <span style={{ color: 'var(--primary-pink)' }}>Nghệ Sĩ</span>
+          </h1>
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <button
+              type="button"
+              className={`art-btn ${sort === 'popular' ? 'art-btn--pink' : 'art-btn--outline'}`}
+              onClick={() => setSort('popular')}
+            >
+              Theo dõi nhiều nhất
+            </button>
+            <button
+              type="button"
+              className={`art-btn ${sort === 'name' ? 'art-btn--pink' : 'art-btn--outline'}`}
+              onClick={() => setSort('name')}
+            >
+              Tên A–Z
+            </button>
+          </div>
+        </div>
 
         {loading && (
           <div className="art-grid">
@@ -170,8 +243,13 @@ export default function ArtistList() {
         {!loading && !error && artists.length > 0 && (
           <>
             <div className="art-grid">
-              {artists.map(artist => (
-                <ArtistCard key={artist.id} artist={artist} />
+              {artists.map((artist) => (
+                <ArtistCard
+                  key={artist.id}
+                  artist={artist}
+                  isFollowing={followedIds.has(Number(artist.id))}
+                  onToggleFollow={handleToggleFollow}
+                />
               ))}
             </div>
 
@@ -181,7 +259,7 @@ export default function ArtistList() {
                   type="button"
                   className="art-btn art-btn--outline"
                   disabled={page === 1}
-                  onClick={() => setPage(p => p - 1)}
+                  onClick={() => setPage((p) => p - 1)}
                 >
                   Trang trước
                 </button>
@@ -190,7 +268,7 @@ export default function ArtistList() {
                   type="button"
                   className="art-btn art-btn--outline"
                   disabled={page >= totalPages}
-                  onClick={() => setPage(p => p + 1)}
+                  onClick={() => setPage((p) => p + 1)}
                 >
                   Trang sau
                 </button>

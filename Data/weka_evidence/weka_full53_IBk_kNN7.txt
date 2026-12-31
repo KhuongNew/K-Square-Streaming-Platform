@@ -1,0 +1,77 @@
+WARNING: core mtj jar files are not available as resources to this classloader (jdk.internal.loader.ClassLoaders$AppClassLoader@11a4022a)
+
+Options: -K 7 -I -W 0 
+
+=== Classifier model (full training set) ===
+
+IB1 instance-based classifier
+using 7 inverse-distance-weighted nearest neighbour(s) for classification
+
+
+Time taken to build model: 0.1 seconds
+
+Time taken to test model on training data: 0.48 seconds
+
+=== Error on training data ===
+
+Correctly Classified Instances        1600              100      %
+Incorrectly Classified Instances         0                0      %
+Kappa statistic                          1     
+Mean absolute error                      0.0056
+Root mean squared error                  0.0113
+Relative absolute error                  1.5338 %
+Root relative squared error              2.6487 %
+Total Number of Instances             1600     
+
+
+=== Detailed Accuracy By Class ===
+
+                 TP Rate  FP Rate  Precision  Recall   F-Measure  MCC      ROC Area  PRC Area  Class
+                 1.000    0.000    1.000      1.000    1.000      1.000    1.000     1.000     ENERGETIC
+                 1.000    0.000    1.000      1.000    1.000      1.000    1.000     1.000     HAPPY_CHILL
+                 1.000    0.000    1.000      1.000    1.000      1.000    1.000     1.000     SAD_BALLAD
+                 1.000    0.000    1.000      1.000    1.000      1.000    1.000     1.000     FOCUS_ACOUSTIC
+Weighted Avg.    1.000    0.000    1.000      1.000    1.000      1.000    1.000     1.000     
+
+
+=== Confusion Matrix ===
+
+   a   b   c   d   <-- classified as
+ 500   0   0   0 |   a = ENERGETIC
+   0 300   0   0 |   b = HAPPY_CHILL
+   0   0 500   0 |   c = SAD_BALLAD
+   0   0   0 300 |   d = FOCUS_ACOUSTIC
+
+Time taken to perform cross-validation: 0.39 seconds
+
+
+=== Stratified cross-validation ===
+
+Correctly Classified Instances        1286               80.375  %
+Incorrectly Classified Instances       314               19.625  %
+Kappa statistic                          0.73  
+Mean absolute error                      0.1351
+Root mean squared error                  0.2598
+Relative absolute error                 36.7915 %
+Root relative squared error             60.6342 %
+Total Number of Instances             1600     
+
+
+=== Detailed Accuracy By Class ===
+
+                 TP Rate  FP Rate  Precision  Recall   F-Measure  MCC      ROC Area  PRC Area  Class
+                 0.936    0.093    0.821      0.936    0.875      0.816    0.978     0.940     ENERGETIC
+                 0.633    0.069    0.679      0.633    0.655      0.579    0.919     0.739     HAPPY_CHILL
+                 0.878    0.079    0.835      0.878    0.856      0.788    0.971     0.929     SAD_BALLAD
+                 0.630    0.027    0.844      0.630    0.721      0.678    0.941     0.868     FOCUS_ACOUSTIC
+Weighted Avg.    0.804    0.072    0.803      0.804    0.799      0.737    0.958     0.885     
+
+
+=== Confusion Matrix ===
+
+   a   b   c   d   <-- classified as
+ 468   7   1  24 |   a = ENERGETIC
+  24 190  76  10 |   b = HAPPY_CHILL
+   1  59 439   1 |   c = SAD_BALLAD
+  77  24  10 189 |   d = FOCUS_ACOUSTIC
+

@@ -1,0 +1,283 @@
+{
+  "similar_song_50_seeds": {
+    "seeds_tested": 50,
+    "total_recommended_pairs": 300,
+    "ai_knn_execution_rate_pct": 92.0,
+    "same_mood_precision_at_6_pct": 92.67,
+    "same_genre_precision_at_6_pct": 93.67,
+    "same_artist_precision_at_6_pct": 9.0,
+    "mean_acoustic_similarity_pct": 85.36
+  },
+  "vietnamese_prompt_8_cases": {
+    "intent_accuracy_pct": 100.0,
+    "mood_precision_at_8_pct": 100.0,
+    "cases": [
+      {
+        "prompt": "nhạc buồn trời mưa đêm khuya thất tình",
+        "expected_mood": "SAD_BALLAD",
+        "detected_mood": "SAD_BALLAD",
+        "strategy": "AI_PROACTIVE_KNN",
+        "matched_top8": "8/8"
+      },
+      {
+        "prompt": "nhạc tập gym chạy bộ cực cháy remix",
+        "expected_mood": "ENERGETIC",
+        "detected_mood": "ENERGETIC",
+        "strategy": "AI_PROACTIVE_KNN",
+        "matched_top8": "8/8"
+      },
+      {
+        "prompt": "nhạc chill cuối tuần quán cà phê vui vẻ",
+        "expected_mood": "HAPPY_CHILL",
+        "detected_mood": "HAPPY_CHILL",
+        "strategy": "AI_PROACTIVE_KNN",
+        "matched_top8": "8/8"
+      },
+      {
+        "prompt": "nhạc học bài làm việc tập trung acoustic nhẹ nhàng",
+        "expected_mood": "FOCUS_ACOUSTIC",
+        "detected_mood": "FOCUS_ACOUSTIC",
+        "strategy": "AI_PROACTIVE_KNN",
+        "matched_top8": "8/8"
+      },
+      {
+        "prompt": "tâm trạng cô đơn sâu lắng nhớ người yêu cũ",
+        "expected_mood": "SAD_BALLAD",
+        "detected_mood": "SAD_BALLAD",
+        "strategy": "AI_PROACTIVE_KNN",
+        "matched_top8": "8/8"
+      },
+      {
+        "prompt": "quẩy hết mình sôi động tiệc tùng EDM",
+        "expected_mood": "ENERGETIC",
+        "detected_mood": "ENERGETIC",
+        "strategy": "AI_PROACTIVE_KNN",
+        "matched_top8": "8/8"
+      },
+      {
+        "prompt": "lái xe ngắm hoàng hôn thư giãn chữa lành",
+        "expected_mood": "HAPPY_CHILL",
+        "detected_mood": "HAPPY_CHILL",
+        "strategy": "AI_PROACTIVE_KNN",
+        "matched_top8": "8/8"
+      },
+      {
+        "prompt": "đọc sách viết code yên tĩnh không lời piano",
+        "expected_mood": "FOCUS_ACOUSTIC",
+        "detected_mood": "FOCUS_ACOUSTIC",
+        "strategy": "AI_PROACTIVE_KNN",
+        "matched_top8": "8/8"
+      }
+    ]
+  },
+  "concrete_samples": {
+    "1446": {
+      "seed_title": "TRÁI TIM NÀY CŨNG ĐÃ LÀNH VẾT THƯƠNG",
+      "seed_mood": "HAPPY_CHILL",
+      "strategy": "AI_PROACTIVE_KNN",
+      "top5": [
+        {
+          "id": 1305,
+          "title": "Shabang",
+          "artists": "Drake",
+          "mood": "HAPPY_CHILL",
+          "similarity_score": 87.17,
+          "hybrid_score": 70.82,
+          "explanation": "Tương đồng âm thanh AI (87.17%) · cùng tâm trạng Thư giãn"
+        },
+        {
+          "id": 2069,
+          "title": "MỘNG YU",
+          "artists": "AMEE, MCK",
+          "mood": "HAPPY_CHILL",
+          "similarity_score": 87.1,
+          "hybrid_score": 70.78,
+          "explanation": "Tương đồng âm thanh AI (87.1%) · cùng tâm trạng Thư giãn"
+        },
+        {
+          "id": 1456,
+          "title": "thế giới của anh",
+          "artists": "Dangrangto",
+          "mood": "HAPPY_CHILL",
+          "similarity_score": 85.97,
+          "hybrid_score": 70.14,
+          "explanation": "Tương đồng âm thanh AI (85.97%) · cùng tâm trạng Thư giãn"
+        },
+        {
+          "id": 1331,
+          "title": "i think about you all the time",
+          "artists": "Deftones",
+          "mood": "HAPPY_CHILL",
+          "similarity_score": 85.74,
+          "hybrid_score": 70.01,
+          "explanation": "Tương đồng âm thanh AI (85.74%) · cùng tâm trạng Thư giãn"
+        },
+        {
+          "id": 1051,
+          "title": "Đưa Nhau Đi Trốn",
+          "artists": "Đen Vâu",
+          "mood": "HAPPY_CHILL",
+          "similarity_score": 85.67,
+          "hybrid_score": 69.98,
+          "explanation": "Tương đồng âm thanh AI (85.67%) · cùng tâm trạng Thư giãn"
+        }
+      ]
+    },
+    "1001": {
+      "seed_title": "Chạy Ngay Đi",
+      "seed_mood": "ENERGETIC",
+      "strategy": "AI_PROACTIVE_KNN",
+      "top5": [
+        {
+          "id": 1461,
+          "title": "SUPERCAR",
+          "artists": "Sơn Tùng M-TP",
+          "mood": "ENERGETIC",
+          "similarity_score": 85.39,
+          "hybrid_score": 91.82,
+          "explanation": "Tương đồng âm thanh AI (85.39%) · cùng tâm trạng Sôi động · V-Pop"
+        },
+        {
+          "id": 1005,
+          "title": "Không Phải Dạng Vừa Đâu",
+          "artists": "Sơn Tùng M-TP",
+          "mood": "ENERGETIC",
+          "similarity_score": 82.12,
+          "hybrid_score": 89.99,
+          "explanation": "Tương đồng âm thanh AI (82.12%) · cùng tâm trạng Sôi động · V-Pop"
+        },
+        {
+          "id": 1008,
+          "title": "Chăm Hoa",
+          "artists": "MONO",
+          "mood": "ENERGETIC",
+          "similarity_score": 86.33,
+          "hybrid_score": 85.34,
+          "explanation": "Tương đồng âm thanh AI (86.33%) · cùng tâm trạng Sôi động · V-Pop"
+        },
+        {
+          "id": 1009,
+          "title": "Ngủ Một Mình",
+          "artists": "HIEUTHUHAI, Negav, Kewtiie",
+          "mood": "ENERGETIC",
+          "similarity_score": 79.78,
+          "hybrid_score": 81.68,
+          "explanation": "Tương đồng âm thanh AI (79.78%) · cùng tâm trạng Sôi động · V-Pop"
+        },
+        {
+          "id": 1907,
+          "title": "Chân Thành",
+          "artists": "Quang Hùng MasterD, RHYDER, WEAN, Ali Hoàng Dương, Captain",
+          "mood": "ENERGETIC",
+          "similarity_score": 78.36,
+          "hybrid_score": 80.88,
+          "explanation": "Tương đồng âm thanh AI (78.36%) · cùng tâm trạng Sôi động · V-Pop"
+        }
+      ]
+    },
+    "2101": {
+      "seed_title": "Yes! 東京",
+      "seed_mood": "HAPPY_CHILL",
+      "strategy": "AI_PROACTIVE_KNN",
+      "top5": [
+        {
+          "id": 2217,
+          "title": "雲を抜け風下へ私だけ",
+          "artists": "Yorushika",
+          "mood": "HAPPY_CHILL",
+          "similarity_score": 87.19,
+          "hybrid_score": 85.83,
+          "explanation": "Tương đồng âm thanh AI (87.19%) · cùng tâm trạng Thư giãn · J-Pop"
+        },
+        {
+          "id": 2261,
+          "title": "蕾(つぼみ)",
+          "artists": "KOBUKURO",
+          "mood": "HAPPY_CHILL",
+          "similarity_score": 86.35,
+          "hybrid_score": 85.36,
+          "explanation": "Tương đồng âm thanh AI (86.35%) · cùng tâm trạng Thư giãn · J-Pop"
+        },
+        {
+          "id": 2297,
+          "title": "Make you happy",
+          "artists": "NiziU",
+          "mood": "HAPPY_CHILL",
+          "similarity_score": 85.74,
+          "hybrid_score": 85.01,
+          "explanation": "Tương đồng âm thanh AI (85.74%) · cùng tâm trạng Thư giãn · J-Pop"
+        },
+        {
+          "id": 2273,
+          "title": "ワタリドリ",
+          "artists": "[Alexandros]",
+          "mood": "HAPPY_CHILL",
+          "similarity_score": 85.26,
+          "hybrid_score": 84.75,
+          "explanation": "Tương đồng âm thanh AI (85.26%) · cùng tâm trạng Thư giãn · J-Pop"
+        },
+        {
+          "id": 2169,
+          "title": "インフェルノ",
+          "artists": "Mrs. GREEN APPLE",
+          "mood": "HAPPY_CHILL",
+          "similarity_score": 84.75,
+          "hybrid_score": 84.46,
+          "explanation": "Tương đồng âm thanh AI (84.75%) · cùng tâm trạng Thư giãn · J-Pop"
+        }
+      ]
+    },
+    "2328": {
+      "seed_title": "Dear You (그대가 해준 말)",
+      "seed_mood": "SAD_BALLAD",
+      "strategy": "AI_PROACTIVE_KNN",
+      "top5": [
+        {
+          "id": 2330,
+          "title": "My Love",
+          "artists": "Lee Hi (이하이)",
+          "mood": "SAD_BALLAD",
+          "similarity_score": 83.45,
+          "hybrid_score": 90.73,
+          "explanation": "Tương đồng âm thanh AI (83.45%) · cùng tâm trạng Lắng đọng · K-Pop"
+        },
+        {
+          "id": 1793,
+          "title": "How can I love the heartbreak, you're the one",
+          "artists": "AKMU",
+          "mood": "SAD_BALLAD",
+          "similarity_score": 85.04,
+          "hybrid_score": 84.62,
+          "explanation": "Tương đồng âm thanh AI (85.04%) · cùng tâm trạng Lắng đọng · K-Pop"
+        },
+        {
+          "id": 2085,
+          "title": "Umbrella (feat. Younha)",
+          "artists": "Epik High, Younha",
+          "mood": "SAD_BALLAD",
+          "similarity_score": 84.93,
+          "hybrid_score": 84.56,
+          "explanation": "Tương đồng âm thanh AI (84.93%) · cùng tâm trạng Lắng đọng · K-Pop"
+        },
+        {
+          "id": 2184,
+          "title": "空も飛べるはず",
+          "artists": "SPITZ",
+          "mood": "SAD_BALLAD",
+          "similarity_score": 88.33,
+          "hybrid_score": 71.46,
+          "explanation": "Tương đồng âm thanh AI (88.33%) · cùng tâm trạng Lắng đọng"
+        },
+        {
+          "id": 2220,
+          "title": "だから僕は音楽を辞めた",
+          "artists": "Yorushika",
+          "mood": "SAD_BALLAD",
+          "similarity_score": 86.7,
+          "hybrid_score": 70.55,
+          "explanation": "Tương đồng âm thanh AI (86.7%) · cùng tâm trạng Lắng đọng"
+        }
+      ]
+    }
+  }
+}

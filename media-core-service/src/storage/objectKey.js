@@ -69,7 +69,7 @@ function buildCatalogImageObjectKey({
 }
 
 function sanitizeOriginalName(value) {
-  const baseName = path.basename(String(value || 'upload'))
+  const baseName = path.basename(String(value || 'upload').replace(/\\/g, '/'))
     .replace(/[\u0000-\u001f\u007f]/g, '')
     .replace(/[<>:"/\\|?*]+/g, '_')
     .replace(/\s+/g, ' ')

@@ -1,0 +1,431 @@
+{
+  "schema_version": "1.1.0-day16-final",
+  "dataset_sources": [
+    "DEAM (MediaEval Database for Emotional Analysis in Music - Aljanaki et al., 2017)",
+    "4Q Russell Audio Emotion Dataset (MER_audio_taffc_dataset - Panda et al., IEEE TAFFC 2018)"
+  ],
+  "total_independent_tracks": 1600,
+  "class_distribution": {
+    "ENERGETIC": 500,
+    "SAD_BALLAD": 500,
+    "HAPPY_CHILL": 300,
+    "FOCUS_ACOUSTIC": 300
+  },
+  "mood_classes": [
+    "ENERGETIC",
+    "HAPPY_CHILL",
+    "SAD_BALLAD",
+    "FOCUS_ACOUSTIC"
+  ],
+  "audio_extraction": {
+    "library": "librosa==0.10.2.post1",
+    "sample_rate": 22050,
+    "mono": true,
+    "window_seconds": 30.0,
+    "offset_formula": "max(0.0, (duration - 30.0) / 2.0)"
+  },
+  "preprocessing": {
+    "outlier_clip_quantiles": [
+      0.01,
+      0.99
+    ],
+    "scaler": "MinMaxScaler(feature_range=(0, 1))",
+    "sklearn_version": "1.5.2"
+  },
+  "feature_count": 53,
+  "feature_names": [
+    "tempo",
+    "onset_strength_mean",
+    "onset_strength_std",
+    "rms_mean",
+    "rms_std",
+    "zcr_mean",
+    "zcr_std",
+    "spectral_centroid_mean",
+    "spectral_centroid_std",
+    "spectral_bandwidth_mean",
+    "spectral_bandwidth_std",
+    "spectral_rolloff_mean",
+    "spectral_rolloff_std",
+    "spectral_flatness_mean",
+    "spectral_flatness_std",
+    "harmonic_rms_mean",
+    "percussive_rms_mean",
+    "percussive_harmonic_ratio",
+    "spectral_contrast_1_mean",
+    "spectral_contrast_2_mean",
+    "spectral_contrast_3_mean",
+    "spectral_contrast_4_mean",
+    "spectral_contrast_5_mean",
+    "spectral_contrast_6_mean",
+    "spectral_contrast_7_mean",
+    "chroma_stft_mean",
+    "chroma_stft_std",
+    "mfcc_1_mean",
+    "mfcc_2_mean",
+    "mfcc_3_mean",
+    "mfcc_4_mean",
+    "mfcc_5_mean",
+    "mfcc_6_mean",
+    "mfcc_7_mean",
+    "mfcc_8_mean",
+    "mfcc_9_mean",
+    "mfcc_10_mean",
+    "mfcc_11_mean",
+    "mfcc_12_mean",
+    "mfcc_13_mean",
+    "mfcc_1_std",
+    "mfcc_2_std",
+    "mfcc_3_std",
+    "mfcc_4_std",
+    "mfcc_5_std",
+    "mfcc_6_std",
+    "mfcc_7_std",
+    "mfcc_8_std",
+    "mfcc_9_std",
+    "mfcc_10_std",
+    "mfcc_11_std",
+    "mfcc_12_std",
+    "mfcc_13_std"
+  ],
+  "backup_a_top14_features": [
+    "onset_strength_mean",
+    "onset_strength_std",
+    "rms_mean",
+    "spectral_centroid_mean",
+    "spectral_rolloff_mean",
+    "spectral_flatness_mean",
+    "percussive_rms_mean",
+    "spectral_contrast_2_mean",
+    "spectral_contrast_3_mean",
+    "spectral_contrast_4_mean",
+    "spectral_contrast_5_mean",
+    "spectral_contrast_7_mean",
+    "chroma_stft_mean",
+    "mfcc_1_mean"
+  ],
+  "clip_bounds": {
+    "tempo": {
+      "q01": 89.102909,
+      "q99": 172.265625
+    },
+    "onset_strength_mean": {
+      "q01": 0.362104,
+      "q99": 3.246599
+    },
+    "onset_strength_std": {
+      "q01": 0.248769,
+      "q99": 3.986929
+    },
+    "rms_mean": {
+      "q01": 0.017112,
+      "q99": 0.210303
+    },
+    "rms_std": {
+      "q01": 0.007639,
+      "q99": 0.078454
+    },
+    "zcr_mean": {
+      "q01": 0.020769,
+      "q99": 0.196536
+    },
+    "zcr_std": {
+      "q01": 0.006304,
+      "q99": 0.106739
+    },
+    "spectral_centroid_mean": {
+      "q01": 474.877689,
+      "q99": 3402.188994
+    },
+    "spectral_centroid_std": {
+      "q01": 73.632852,
+      "q99": 1280.218821
+    },
+    "spectral_bandwidth_mean": {
+      "q01": 480.586356,
+      "q99": 3044.383354
+    },
+    "spectral_bandwidth_std": {
+      "q01": 73.928892,
+      "q99": 843.363752
+    },
+    "spectral_rolloff_mean": {
+      "q01": 691.675818,
+      "q99": 7015.69466
+    },
+    "spectral_rolloff_std": {
+      "q01": 122.286059,
+      "q99": 2695.230863
+    },
+    "spectral_flatness_mean": {
+      "q01": 4e-06,
+      "q99": 0.069782
+    },
+    "spectral_flatness_std": {
+      "q01": 2.9e-05,
+      "q99": 0.067769
+    },
+    "harmonic_rms_mean": {
+      "q01": 0.015001,
+      "q99": 0.16809
+    },
+    "percussive_rms_mean": {
+      "q01": 0.002047,
+      "q99": 0.085196
+    },
+    "percussive_harmonic_ratio": {
+      "q01": 0.07026,
+      "q99": 1.140318
+    },
+    "spectral_contrast_1_mean": {
+      "q01": 14.84543,
+      "q99": 27.328384
+    },
+    "spectral_contrast_2_mean": {
+      "q01": 12.03168,
+      "q99": 23.120065
+    },
+    "spectral_contrast_3_mean": {
+      "q01": 14.006582,
+      "q99": 28.4651
+    },
+    "spectral_contrast_4_mean": {
+      "q01": 14.04471,
+      "q99": 28.506394
+    },
+    "spectral_contrast_5_mean": {
+      "q01": 14.438771,
+      "q99": 30.647408
+    },
+    "spectral_contrast_6_mean": {
+      "q01": 15.216673,
+      "q99": 37.343378
+    },
+    "spectral_contrast_7_mean": {
+      "q01": 39.89077,
+      "q99": 58.437455
+    },
+    "chroma_stft_mean": {
+      "q01": 0.191287,
+      "q99": 0.608897
+    },
+    "chroma_stft_std": {
+      "q01": 0.236529,
+      "q99": 0.324533
+    },
+    "mfcc_1_mean": {
+      "q01": -748.047947,
+      "q99": -342.447279
+    },
+    "mfcc_2_mean": {
+      "q01": 44.29573,
+      "q99": 221.388346
+    },
+    "mfcc_3_mean": {
+      "q01": -77.040198,
+      "q99": 65.010241
+    },
+    "mfcc_4_mean": {
+      "q01": -21.041235,
+      "q99": 78.397808
+    },
+    "mfcc_5_mean": {
+      "q01": -33.638546,
+      "q99": 32.992181
+    },
+    "mfcc_6_mean": {
+      "q01": -32.598053,
+      "q99": 43.785023
+    },
+    "mfcc_7_mean": {
+      "q01": -28.458952,
+      "q99": 16.496323
+    },
+    "mfcc_8_mean": {
+      "q01": -19.690243,
+      "q99": 31.077079
+    },
+    "mfcc_9_mean": {
+      "q01": -30.877724,
+      "q99": 11.235029
+    },
+    "mfcc_10_mean": {
+      "q01": -19.58749,
+      "q99": 16.626971
+    },
+    "mfcc_11_mean": {
+      "q01": -19.128721,
+      "q99": 8.919473
+    },
+    "mfcc_12_mean": {
+      "q01": -19.755471,
+      "q99": 12.66095
+    },
+    "mfcc_13_mean": {
+      "q01": -17.97945,
+      "q99": 8.665516
+    },
+    "mfcc_1_std": {
+      "q01": 17.194722,
+      "q99": 124.27931
+    },
+    "mfcc_2_std": {
+      "q01": 10.059595,
+      "q99": 52.16424
+    },
+    "mfcc_3_std": {
+      "q01": 7.858949,
+      "q99": 39.991795
+    },
+    "mfcc_4_std": {
+      "q01": 6.296252,
+      "q99": 26.865716
+    },
+    "mfcc_5_std": {
+      "q01": 5.795635,
+      "q99": 22.674274
+    },
+    "mfcc_6_std": {
+      "q01": 4.982778,
+      "q99": 20.15358
+    },
+    "mfcc_7_std": {
+      "q01": 4.983659,
+      "q99": 17.462102
+    },
+    "mfcc_8_std": {
+      "q01": 4.866933,
+      "q99": 16.267133
+    },
+    "mfcc_9_std": {
+      "q01": 4.65391,
+      "q99": 16.150313
+    },
+    "mfcc_10_std": {
+      "q01": 4.575542,
+      "q99": 14.619535
+    },
+    "mfcc_11_std": {
+      "q01": 4.60589,
+      "q99": 14.813961
+    },
+    "mfcc_12_std": {
+      "q01": 4.496552,
+      "q99": 14.600891
+    },
+    "mfcc_13_std": {
+      "q01": 4.483864,
+      "q99": 14.189271
+    }
+  },
+  "scaler_data_min": {
+    "tempo": 89.102909,
+    "onset_strength_mean": 0.362104,
+    "onset_strength_std": 0.248769,
+    "rms_mean": 0.017112,
+    "rms_std": 0.007639,
+    "zcr_mean": 0.020769,
+    "zcr_std": 0.006304,
+    "spectral_centroid_mean": 474.877689,
+    "spectral_centroid_std": 73.632852,
+    "spectral_bandwidth_mean": 480.586356,
+    "spectral_bandwidth_std": 73.928892,
+    "spectral_rolloff_mean": 691.675818,
+    "spectral_rolloff_std": 122.286059,
+    "spectral_flatness_mean": 4e-06,
+    "spectral_flatness_std": 2.9e-05,
+    "harmonic_rms_mean": 0.015001,
+    "percussive_rms_mean": 0.002047,
+    "percussive_harmonic_ratio": 0.07026,
+    "spectral_contrast_1_mean": 14.84543,
+    "spectral_contrast_2_mean": 12.03168,
+    "spectral_contrast_3_mean": 14.006582,
+    "spectral_contrast_4_mean": 14.04471,
+    "spectral_contrast_5_mean": 14.438771,
+    "spectral_contrast_6_mean": 15.216673,
+    "spectral_contrast_7_mean": 39.89077,
+    "chroma_stft_mean": 0.191287,
+    "chroma_stft_std": 0.236529,
+    "mfcc_1_mean": -748.047947,
+    "mfcc_2_mean": 44.29573,
+    "mfcc_3_mean": -77.040198,
+    "mfcc_4_mean": -21.041235,
+    "mfcc_5_mean": -33.638546,
+    "mfcc_6_mean": -32.598053,
+    "mfcc_7_mean": -28.458952,
+    "mfcc_8_mean": -19.690243,
+    "mfcc_9_mean": -30.877724,
+    "mfcc_10_mean": -19.58749,
+    "mfcc_11_mean": -19.128721,
+    "mfcc_12_mean": -19.755471,
+    "mfcc_13_mean": -17.97945,
+    "mfcc_1_std": 17.194722,
+    "mfcc_2_std": 10.059595,
+    "mfcc_3_std": 7.858949,
+    "mfcc_4_std": 6.296252,
+    "mfcc_5_std": 5.795635,
+    "mfcc_6_std": 4.982778,
+    "mfcc_7_std": 4.983659,
+    "mfcc_8_std": 4.866933,
+    "mfcc_9_std": 4.65391,
+    "mfcc_10_std": 4.575542,
+    "mfcc_11_std": 4.60589,
+    "mfcc_12_std": 4.496552,
+    "mfcc_13_std": 4.483864
+  },
+  "scaler_data_max": {
+    "tempo": 172.265625,
+    "onset_strength_mean": 3.246599,
+    "onset_strength_std": 3.986929,
+    "rms_mean": 0.210303,
+    "rms_std": 0.078454,
+    "zcr_mean": 0.196536,
+    "zcr_std": 0.106739,
+    "spectral_centroid_mean": 3402.188994,
+    "spectral_centroid_std": 1280.218821,
+    "spectral_bandwidth_mean": 3044.383354,
+    "spectral_bandwidth_std": 843.363752,
+    "spectral_rolloff_mean": 7015.69466,
+    "spectral_rolloff_std": 2695.230863,
+    "spectral_flatness_mean": 0.069782,
+    "spectral_flatness_std": 0.067769,
+    "harmonic_rms_mean": 0.16809,
+    "percussive_rms_mean": 0.085196,
+    "percussive_harmonic_ratio": 1.140318,
+    "spectral_contrast_1_mean": 27.328384,
+    "spectral_contrast_2_mean": 23.120065,
+    "spectral_contrast_3_mean": 28.4651,
+    "spectral_contrast_4_mean": 28.506394,
+    "spectral_contrast_5_mean": 30.647408,
+    "spectral_contrast_6_mean": 37.343378,
+    "spectral_contrast_7_mean": 58.437455,
+    "chroma_stft_mean": 0.608897,
+    "chroma_stft_std": 0.324533,
+    "mfcc_1_mean": -342.447279,
+    "mfcc_2_mean": 221.388346,
+    "mfcc_3_mean": 65.010241,
+    "mfcc_4_mean": 78.397808,
+    "mfcc_5_mean": 32.992181,
+    "mfcc_6_mean": 43.785023,
+    "mfcc_7_mean": 16.496323,
+    "mfcc_8_mean": 31.077079,
+    "mfcc_9_mean": 11.235029,
+    "mfcc_10_mean": 16.626971,
+    "mfcc_11_mean": 8.919473,
+    "mfcc_12_mean": 12.66095,
+    "mfcc_13_mean": 8.665516,
+    "mfcc_1_std": 124.27931,
+    "mfcc_2_std": 52.16424,
+    "mfcc_3_std": 39.991795,
+    "mfcc_4_std": 26.865716,
+    "mfcc_5_std": 22.674274,
+    "mfcc_6_std": 20.15358,
+    "mfcc_7_std": 17.462102,
+    "mfcc_8_std": 16.267133,
+    "mfcc_9_std": 16.150313,
+    "mfcc_10_std": 14.619535,
+    "mfcc_11_std": 14.813961,
+    "mfcc_12_std": 14.600891,
+    "mfcc_13_std": 14.189271
+  }
+}

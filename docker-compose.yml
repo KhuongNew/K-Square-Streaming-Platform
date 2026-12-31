@@ -153,7 +153,7 @@ services:
       retries: 10
       start_period: 10s
     volumes:
-      - media_core_uploads:/app/storage/uploads
+      - ./media-core-service/storage/uploads:/app/storage/uploads
 
   minio:
     image: pgsty/minio:latest

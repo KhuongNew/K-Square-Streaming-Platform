@@ -69,15 +69,21 @@ test('favorite and unfavorite are idempotent and use only trusted user identity'
   repository.removeFavorite = async (userId, mediaId) => {
     favorites.delete(`${userId}:${mediaId}`);
   };
+  repository.countMediaFavorites = async (mediaId) => (
+    [...favorites].filter((entry) => entry.endsWith(`:${mediaId}`)).length
+  );
 
+  const fav1 = await service.favorite(12, headers(7));
   await service.favorite(12, headers(7));
-  await service.favorite(12, headers(7));
-  await service.favorite(12, headers(8));
+  const fav2 = await service.favorite(12, headers(8));
   assert.deepEqual([...favorites].sort(), ['7:12', '8:12']);
+  assert.equal(fav1.favoriteCount, 1);
+  assert.equal(fav2.favoriteCount, 2);
 
-  await service.unfavorite(12, headers(7));
+  const unfav = await service.unfavorite(12, headers(7));
   await service.unfavorite(12, headers(7));
   assert.deepEqual([...favorites], ['8:12']);
+  assert.equal(unfav.favoriteCount, 1);
 });
 
 test('favorites reject missing or non-public media', async () => {
@@ -129,8 +135,10 @@ test('another user cannot discover private playlists or modify public playlists'
 
   repository.findPlaylistById = async (id) => playlist(id, 8, { visibility: 'PUBLIC' });
   repository.playlistItems = async () => [];
+  repository.isPlaylistSaved = async () => false;
   const readable = await service.getPlaylist(1, headers(7));
   assert.equal(readable.isOwner, false);
+  assert.equal(readable.isSaved, false);
   await assert.rejects(
     () => service.updatePlaylist(1, { name: 'Hijacked' }, headers(7)),
     (error) => error.statusCode === 403 && error.code === 'FORBIDDEN'
@@ -198,6 +206,8 @@ test('migration declares cascade cleanup for playlist and media deletion', () =>
   );
   assert.match(schema, /fk_playlist_items_playlist[\s\S]*ON DELETE CASCADE/);
   assert.match(schema, /fk_playlist_items_media[\s\S]*ON DELETE CASCADE/);
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS album_favorites/);
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS user_artist_follows/);
 });
 
 test('repository reorder shifts sparse positions beyond the current maximum', async () => {

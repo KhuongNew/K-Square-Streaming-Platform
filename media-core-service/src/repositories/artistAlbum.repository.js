@@ -2,6 +2,7 @@ const pool = require('../config/db');
 
 const mediaSelect = `m.id, m.title, m.slug, m.description, m.media_type, m.album_id, m.cover_url,
   m.duration_seconds, m.release_date, m.visibility, m.status, m.access_tier,
+  m.mood_label, m.mood_confidence, m.mood_model_version,
   m.play_count, m.created_at, m.updated_at,
   (SELECT GROUP_CONCAT(ar.id ORDER BY ma2.display_order, ar.name SEPARATOR ',')
    FROM media_artists ma2
@@ -29,22 +30,26 @@ async function uniqueSlug(table, base, excludeId = null) {
   return `${base}-${suffix}`;
 }
 
-async function listArtists({ page, limit, query }) {
+async function listArtists({ page, limit, query, sort = 'popular' }) {
   const params = [];
   const search = query ? 'AND (a.name LIKE ? OR a.slug LIKE ?)' : '';
   if (query) params.push(`%${query}%`, `%${query}%`);
+  const orderSql = sort === 'name'
+    ? 'a.name, a.id'
+    : 'followerCount DESC, mediaCount DESC, a.name, a.id';
   const [rows] = await pool.execute(
     `SELECT a.id, a.name, a.slug, a.biography AS bio, a.image_url AS avatarUrl,
        a.cover_url AS coverUrl, a.status,
        COUNT(DISTINCT CASE WHEN m.status='ACTIVE' AND m.visibility='PUBLIC' THEN ma.media_item_id END) AS mediaCount,
-       COUNT(DISTINCT CASE WHEN al.status='ACTIVE' THEN aa.album_id END) AS albumCount
+       COUNT(DISTINCT CASE WHEN al.status='ACTIVE' THEN aa.album_id END) AS albumCount,
+       (SELECT COUNT(*) FROM user_artist_follows uaf WHERE uaf.artist_id=a.id) AS followerCount
      FROM artists a
      LEFT JOIN media_artists ma ON ma.artist_id=a.id
      LEFT JOIN media_items m ON m.id=ma.media_item_id
      LEFT JOIN album_artists aa ON aa.artist_id=a.id
      LEFT JOIN albums al ON al.id=aa.album_id
      WHERE a.status='ACTIVE' ${search}
-     GROUP BY a.id ORDER BY a.name, a.id LIMIT ${limit} OFFSET ${(page - 1) * limit}`,
+     GROUP BY a.id ORDER BY ${orderSql} LIMIT ${limit} OFFSET ${(page - 1) * limit}`,
     params
   );
   const [count] = await pool.execute(
@@ -62,6 +67,7 @@ async function findArtist(id, publicOnly = true) {
         ON m.id=ma.media_item_id WHERE ma.artist_id=a.id AND m.status='ACTIVE' AND m.visibility='PUBLIC') mediaCount,
        (SELECT COUNT(DISTINCT aa.album_id) FROM album_artists aa JOIN albums al
         ON al.id=aa.album_id WHERE aa.artist_id=a.id AND al.status='ACTIVE') albumCount,
+       (SELECT COUNT(*) FROM user_artist_follows uaf WHERE uaf.artist_id=a.id) followerCount,
        (SELECT COALESCE(SUM(pm.popularity_score),0)
         FROM media_items mi JOIN media_popularity_metrics pm ON pm.media_item_id=mi.id
         WHERE mi.status='ACTIVE' AND mi.visibility='PUBLIC'

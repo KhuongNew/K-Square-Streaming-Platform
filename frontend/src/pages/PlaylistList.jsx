@@ -5,109 +5,59 @@ import usePlayerStore from '../store/usePlayerStore';
 import { useToast } from '../components/ToastProvider';
 import PlaylistFormModal from '../components/PlaylistFormModal';
 import { resolveApiUrl } from '../services/apiClient';
+import { normalizeMediaItem } from '../services/catalogApi';
 import {
   addPlaylistItem,
   createPlaylist,
   deletePlaylist,
+  getPlaylist,
   listMyPlaylists,
+  listSavedPlaylists,
+  unsavePublicPlaylist,
   updatePlaylist
 } from '../services/userLibraryApi';
 import { scrollToTop } from '../utils/scroll';
 import '../assets/css/playlistList.css';
 
-const USE_MOCK = false;
-
-const MOCK_PLAYLISTS = [
-  {
-    id: 1,
-    name: 'My Workout Mix',
-    description: 'High energy songs for gym and fitness',
-    cover: 'https://picsum.photos/300/300?random=301',
-    itemCount: 42,
-    visibility: 'PRIVATE',
-    updatedAt: '2024-12-15T10:30:00Z',
-    firstTrack: { id: 1, title: 'Blinding Lights', artist: 'The Weeknd', cover: 'https://picsum.photos/100/100?random=1', duration: 200, isPremium: false }
-  },
-  {
-    id: 2,
-    name: 'Chill Vibes',
-    description: 'Relaxing music for studying and work',
-    cover: 'https://picsum.photos/300/300?random=302',
-    itemCount: 28,
-    visibility: 'PUBLIC',
-    updatedAt: '2024-12-14T14:20:00Z',
-    firstTrack: { id: 2, title: 'Thinking Out Loud', artist: 'Ed Sheeran', cover: 'https://picsum.photos/100/100?random=201', duration: 242, isPremium: false }
-  }
-];
-
-function usePlaylistList() {
-  const [playlists, setPlaylists] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      if (USE_MOCK) {
-        await new Promise(r => setTimeout(r, 400));
-        setPlaylists(MOCK_PLAYLISTS);
-        setTotalPages(1);
-      } else {
-        const result = await listMyPlaylists({ page, limit: 12, offset: (page - 1) * 12 });
-        setPlaylists((result.items || []).map((playlist) => ({
-          ...playlist,
-          cover: resolveApiUrl(playlist.coverUrl) || '/album.svg',
-          firstTrack: null
-        })));
-        setTotalPages(result.pagination?.totalPages || 1);
-      }
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setLoading(false);
-    }
-  }, [page]);
-
-  useEffect(() => { load(); }, [load]);
-  return { playlists, loading, error, page, setPage, totalPages, refetch: load };
-}
-
-function PlaylistCard({ playlist, onEdit, onDelete, onOpen }) {
+function PlaylistCard({ playlist, isSavedTab = false, onEdit, onDelete, onUnsave, onOpen }) {
+  const navigate = useNavigate();
   const { notify } = useToast();
-  const user = useAuthStore(s => s.user);
+  const user = useAuthStore((s) => s.user);
   const { currentSong, isPlaying, playSong, setPlaying } = usePlayerStore();
+  const [loadingPlay, setLoadingPlay] = useState(false);
 
-  const handlePlayClick = (e) => {
+  const isThisPlaylistActive = String(currentSong?.playlistId) === String(playlist.id);
+  const isThisPlaylistPlaying = isThisPlaylistActive && isPlaying;
+
+  const handlePlayClick = async (e) => {
     e.stopPropagation();
-
-    if (!playlist.firstTrack) {
-      onOpen();
-      return;
-    }
-
-    const hasPremiumAccess = user?.isPremium || user?.role === 'ADMIN';
-    if (playlist.firstTrack.isPremium && !hasPremiumAccess) {
-      notify('Bạn cần nâng cấp để phát bài hát này', 'info');
-      return;
-    }
-
-    const isCurrentTrack = currentSong?.id === playlist.firstTrack.id;
-
-    if (isCurrentTrack) {
+    if (isThisPlaylistActive) {
       setPlaying(!isPlaying);
-    } else {
-      playSong({
-        id: playlist.firstTrack.id,
-        title: playlist.firstTrack.title,
-        artist: playlist.firstTrack.artist,
-        cover: playlist.firstTrack.cover,
-        duration: playlist.firstTrack.duration,
-        isPremium: playlist.firstTrack.isPremium,
+      return;
+    }
+    if (loadingPlay) return;
+    setLoadingPlay(true);
+    try {
+      const data = await getPlaylist(playlist.id);
+      const tracks = (data.items || []).map((item) => ({
+        ...normalizeMediaItem(item.mediaItem || item),
         playlistId: playlist.id
-      });
+      }));
+      if (!tracks.length) {
+        notify('Playlist này hiện chưa có bài hát nào.', 'info');
+        return;
+      }
+      const hasPremium = Boolean(user?.isPremium || user?.role === 'ADMIN');
+      const playable = tracks.filter((t) => !t.isPremium || hasPremium);
+      if (!playable.length) {
+        navigate('/plans');
+        return;
+      }
+      playSong(playable[0], playable);
+    } catch (err) {
+      notify(err?.message || 'Không thể phát playlist này.', 'error');
+    } finally {
+      setLoadingPlay(false);
     }
   };
 
@@ -118,29 +68,33 @@ function PlaylistCard({ playlist, onEdit, onDelete, onOpen }) {
           src={playlist.cover}
           alt={playlist.name}
           className="pl-card__cover"
+          loading="lazy"
           onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/album.svg'; }}
         />
         <div className="pl-card__overlay" />
         <button
           type="button"
           className="pl-card__play-btn"
-          title="Mở Playlist"
-          aria-label={`Mở ${playlist.name}`}
-          onClick={(e) => { e.stopPropagation(); onOpen(); }}
+          title={isThisPlaylistPlaying ? 'Tạm dừng' : 'Phát Playlist'}
+          aria-label={isThisPlaylistPlaying ? `Tạm dừng ${playlist.name}` : `Phát ${playlist.name}`}
+          onClick={handlePlayClick}
+          disabled={loadingPlay}
         >
-          <img src="/Play.svg" alt="" />
+          <img src={isThisPlaylistPlaying ? '/Pause.svg' : '/Play.svg'} alt="" />
         </button>
       </div>
 
       <div className="pl-card__body">
-        <h3 className="pl-card__name" title={playlist.name} onClick={onOpen} style={{ cursor: 'pointer' }}>{playlist.name}</h3>
-        <p className="pl-card__desc">{playlist.description}</p>
+        <h3 className="pl-card__name" title={playlist.name} onClick={onOpen} style={{ cursor: 'pointer' }}>
+          {playlist.name}
+        </h3>
+        <p className="pl-card__desc">{playlist.description || 'Danh sách phát trên K-Square'}</p>
 
         <div className="pl-card__meta">
           <span className="pl-card__visibility">
             {playlist.visibility === 'PRIVATE' ? 'Riêng tư' : 'Công khai'}
           </span>
-          <span className="pl-card__count">{playlist.itemCount} bài</span>
+          <span className="pl-card__count">{playlist.itemCount || 0} bài</span>
         </div>
 
         <p className="pl-card__updated">
@@ -148,18 +102,27 @@ function PlaylistCard({ playlist, onEdit, onDelete, onOpen }) {
         </p>
 
         <div className="pl-card__actions">
-          <button type="button" className="pl-action-btn" title="Phát" onClick={handlePlayClick}>
-            <img src="/Play.svg" alt="" style={{ width: '16px', height: '16px' }} />
-            Phát
+          <button type="button" className="pl-action-btn" title="Phát" onClick={handlePlayClick} disabled={loadingPlay}>
+            <img src={isThisPlaylistPlaying ? '/Pause.svg' : '/Play.svg'} alt="" style={{ width: '16px', height: '16px' }} />
+            {isThisPlaylistPlaying ? 'Dừng' : 'Phát'}
           </button>
-          <button type="button" className="pl-action-btn" title="Sửa" onClick={onEdit}>
-            <img src="/admin/admin-edit.svg" alt="" style={{ width: '16px', height: '16px' }} />
-            Sửa
-          </button>
-          <button type="button" className="pl-action-btn pl-action-btn--danger" title="Xóa" onClick={onDelete}>
-            <img src="/trash.svg" alt="" style={{ width: '16px', height: '16px' }} />
-            Xóa
-          </button>
+          {!isSavedTab ? (
+            <>
+              <button type="button" className="pl-action-btn" title="Sửa" onClick={onEdit}>
+                <img src="/admin/admin-edit.svg" alt="" style={{ width: '16px', height: '16px' }} />
+                Sửa
+              </button>
+              <button type="button" className="pl-action-btn pl-action-btn--danger" title="Xóa" onClick={onDelete}>
+                <img src="/trash.svg" alt="" style={{ width: '16px', height: '16px' }} />
+                Xóa
+              </button>
+            </>
+          ) : (
+            <button type="button" className="pl-action-btn pl-action-btn--danger" title="Bỏ lưu" onClick={onUnsave}>
+              <img src="/trash.svg" alt="" style={{ width: '16px', height: '16px' }} />
+              Bỏ lưu
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -179,41 +142,54 @@ function SkeletonCard() {
   );
 }
 
-function ErrorBlock({ message, onRetry }) {
-  return (
-    <div className="pl-state pl-state--error">
-      <img src="/info.svg" alt="" className="pl-state__icon-img" />
-      <p className="pl-state__text">Lỗi tải dữ liệu: {message}</p>
-      <button type="button" className="pl-btn pl-btn--pink" onClick={onRetry}>Thử lại</button>
-    </div>
-  );
-}
-
-function EmptyBlock({ onCreateClick }) {
-  return (
-    <div className="pl-state pl-state--empty">
-      <img src="/playlist.svg" alt="" className="pl-state__icon-img" />
-      <p className="pl-state__text">Bạn chưa tạo playlist nào.</p>
-      <button type="button" className="pl-btn pl-btn--pink" onClick={onCreateClick}>
-        Tạo Playlist Đầu Tiên
-      </button>
-    </div>
-  );
-}
-
 export default function PlaylistList() {
   const navigate = useNavigate();
   const location = useLocation();
   const { notify } = useToast();
-  const user = useAuthStore(s => s.user);
-
+  const user = useAuthStore((s) => s.user);
   const addSongId = location.state?.addSongId;
 
-  const { playlists, loading, error, page, setPage, totalPages, refetch } = usePlaylistList();
-  const [showFormModal, setShowFormModal] = useState(false);
+  const [activeTab, setActiveTab] = useState(location.state?.tab === 'saved' ? 'saved' : 'mine');
+  const [playlists, setPlaylists] = useState([]);
+  const [savedPlaylists, setSavedPlaylists] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+
+  const [showFormModal, setShowFormModal] = useState(Boolean(location.state?.openCreate));
   const [editingPlaylist, setEditingPlaylist] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
   const [isSavingPlaylist, setIsSavingPlaylist] = useState(false);
+
+  const load = useCallback(async () => {
+    if (!user) return;
+    setLoading(true);
+    setError(null);
+    try {
+      if (activeTab === 'mine') {
+        const result = await listMyPlaylists({ page, limit: 12, offset: (page - 1) * 12 });
+        setPlaylists((result.items || []).map((pl) => ({
+          ...pl,
+          cover: resolveApiUrl(pl.coverUrl) || '/album.svg'
+        })));
+        setTotalPages(result.pagination?.totalPages || 1);
+      } else {
+        const result = await listSavedPlaylists({ page, limit: 12, offset: (page - 1) * 12 });
+        setSavedPlaylists((result.items || []).map((pl) => ({
+          ...pl,
+          cover: resolveApiUrl(pl.coverUrl) || '/album.svg'
+        })));
+        setTotalPages(result.pagination?.totalPages || 1);
+      }
+    } catch (e) {
+      setError(e.message || 'Không tải được danh sách playlist');
+    } finally {
+      setLoading(false);
+    }
+  }, [user, activeTab, page]);
+
+  useEffect(() => { load(); }, [load]);
 
   if (!user) {
     return (
@@ -223,11 +199,7 @@ export default function PlaylistList() {
             <img src="/lock.svg" alt="" className="pl-state__icon-img" />
             <h2>Vui lòng đăng nhập</h2>
             <p>Để quản lý danh sách playlist của bạn</p>
-            <button
-              type="button"
-              className="pl-btn pl-btn--pink"
-              onClick={() => navigate('/login')}
-            >
+            <button type="button" className="pl-btn pl-btn--pink" onClick={() => navigate('/login')}>
               Đăng nhập
             </button>
           </div>
@@ -243,21 +215,17 @@ export default function PlaylistList() {
         await updatePlaylist(editingPlaylist.id, data);
         setShowFormModal(false);
         setEditingPlaylist(null);
-        await refetch();
+        await load();
         notify('Đã cập nhật thông tin playlist', 'success');
       } else {
         const newPlaylist = await createPlaylist(data);
-        const newPlaylistId = newPlaylist.id;
-
         if (addSongId) {
-          await addPlaylistItem(newPlaylistId, Number(addSongId));
+          await addPlaylistItem(newPlaylist.id, Number(addSongId));
         }
-
         setShowFormModal(false);
-        refetch();
+        await load();
         notify('Đã tạo playlist mới', 'success');
-
-        navigate(`/playlists/${newPlaylistId}`, {
+        navigate(`/playlists/${newPlaylist.id}`, {
           state: { newPlaylist: true, songJustAdded: Boolean(addSongId) }
         });
       }
@@ -269,85 +237,119 @@ export default function PlaylistList() {
   };
 
   const handleDeletePlaylist = async (id) => {
-    if (window.confirm('Bạn chắc chắn muốn xóa playlist này?')) {
-      setDeletingId(id);
-      try {
-        await deletePlaylist(id);
-        await refetch();
-        notify('Đã xóa playlist', 'success');
-      } catch (err) {
-        notify(err.message || 'Xóa playlist thất bại', 'error');
-      } finally {
-        setDeletingId(null);
-      }
+    if (!window.confirm('Bạn chắc chắn muốn xóa playlist này?')) return;
+    setDeletingId(id);
+    try {
+      await deletePlaylist(id);
+      await load();
+      notify('Đã xóa playlist', 'success');
+    } catch (err) {
+      notify(err.message || 'Xóa playlist thất bại', 'error');
+    } finally {
+      setDeletingId(null);
     }
   };
 
-  const handleOpenCreate = () => {
-    setEditingPlaylist(null);
-    setShowFormModal(true);
+  const handleUnsavePlaylist = async (id) => {
+    try {
+      await unsavePublicPlaylist(id);
+      setSavedPlaylists((prev) => prev.filter((p) => p.id !== id));
+      notify('Đã bỏ lưu playlist', 'success');
+    } catch (err) {
+      notify(err.message || 'Không bỏ lưu được playlist', 'error');
+    }
   };
 
-  const handleEditPlaylist = (playlist) => {
-    setEditingPlaylist(playlist);
-    setShowFormModal(true);
-  };
-
-  const handleOpenPlaylist = (id) => {
-    navigate(`/playlists/${id}`);
-  };
-
-  const filteredPlaylists = playlists.filter(p => p.id !== deletingId);
+  const displayedList = (activeTab === 'mine' ? playlists : savedPlaylists).filter((p) => p.id !== deletingId);
 
   return (
     <div className="pl-page">
       <div className="pl-container">
         <div className="pl-header">
           <div>
-            <h1 className="pl-page-title">Playlist Của Tôi</h1>
-            <p className="pl-page-subtitle">Tạo và quản lý danh sách nhạc yêu thích</p>
+            <h1 className="pl-page-title">Danh Sách Phát</h1>
+            <p className="pl-page-subtitle">Tạo, phát và lưu trữ các playlist yêu thích của bạn</p>
             {addSongId && (
-              <p className="pl-page-info">
-                Tạo playlist mới để lưu bài hát vừa chọn
-              </p>
+              <p className="pl-page-info">Tạo playlist mới để lưu bài hát vừa chọn</p>
             )}
           </div>
           <button
             type="button"
             className="pl-btn pl-btn--pink"
-            onClick={handleOpenCreate}
+            onClick={() => { setEditingPlaylist(null); setShowFormModal(true); }}
             disabled={isSavingPlaylist}
           >
             + Tạo Playlist
           </button>
         </div>
 
+        <div style={{ display: 'flex', gap: '10px', marginBottom: '22px' }}>
+          <button
+            type="button"
+            className={`pl-btn ${activeTab === 'mine' ? 'pl-btn--pink' : 'pl-btn--outline'}`}
+            onClick={() => { setActiveTab('mine'); setPage(1); }}
+          >
+            Playlist của tôi
+          </button>
+          <button
+            type="button"
+            className={`pl-btn ${activeTab === 'saved' ? 'pl-btn--pink' : 'pl-btn--outline'}`}
+            onClick={() => { setActiveTab('saved'); setPage(1); }}
+          >
+            Playlist đã lưu
+          </button>
+        </div>
+
         {loading && (
           <div className="pl-grid">
-            {Array(6).fill(0).map((_, i) => (
-              <SkeletonCard key={i} />
-            ))}
+            {Array(6).fill(0).map((_, i) => <SkeletonCard key={i} />)}
           </div>
         )}
 
         {error && !loading && (
-          <ErrorBlock message={error} onRetry={refetch} />
+          <div className="pl-state pl-state--error">
+            <img src="/info.svg" alt="" className="pl-state__icon-img" />
+            <p className="pl-state__text">Lỗi tải dữ liệu: {error}</p>
+            <button type="button" className="pl-btn pl-btn--pink" onClick={load}>Thử lại</button>
+          </div>
         )}
 
-        {!loading && !error && filteredPlaylists.length === 0 && (
-          <EmptyBlock onCreateClick={handleOpenCreate} />
+        {!loading && !error && displayedList.length === 0 && (
+          <div className="pl-state pl-state--empty">
+            <img src="/playlist.svg" alt="" className="pl-state__icon-img" />
+            <p className="pl-state__text">
+              {activeTab === 'mine'
+                ? 'Bạn chưa tạo playlist nào.'
+                : 'Bạn chưa lưu playlist công khai nào. Hãy khám phá hoặc tìm kiếm playlist để lưu!'}
+            </p>
+            {activeTab === 'mine' ? (
+              <button
+                type="button"
+                className="pl-btn pl-btn--pink"
+                onClick={() => { setEditingPlaylist(null); setShowFormModal(true); }}
+              >
+                Tạo Playlist Đầu Tiên
+              </button>
+            ) : (
+              <button type="button" className="pl-btn pl-btn--pink" onClick={() => navigate('/search?q=chill')}>
+                Khám phá Playlist công khai
+              </button>
+            )}
+          </div>
         )}
 
-        {!loading && !error && filteredPlaylists.length > 0 && (
+        {!loading && !error && displayedList.length > 0 && (
           <>
             <div className="pl-grid">
-              {filteredPlaylists.map(playlist => (
+              {displayedList.map((playlist) => (
                 <PlaylistCard
                   key={playlist.id}
                   playlist={playlist}
-                  onOpen={() => handleOpenPlaylist(playlist.id)}
-                  onEdit={() => handleEditPlaylist(playlist)}
+                  isSavedTab={activeTab === 'saved'}
+                  onOpen={() => navigate(`/playlists/${playlist.id}`)}
+                  onEdit={() => { setEditingPlaylist(playlist); setShowFormModal(true); }}
                   onDelete={() => handleDeletePlaylist(playlist.id)}
+                  onUnsave={() => handleUnsavePlaylist(playlist.id)}
                 />
               ))}
             </div>
@@ -358,18 +360,16 @@ export default function PlaylistList() {
                   type="button"
                   className="pl-btn pl-btn--outline"
                   disabled={page === 1}
-                  onClick={() => { setPage(p => p - 1); scrollToTop('smooth'); }}
+                  onClick={() => { setPage((p) => p - 1); scrollToTop('smooth'); }}
                 >
                   Trang trước
                 </button>
-                <span className="pl-pagination__text">
-                  Trang {page} / {totalPages}
-                </span>
+                <span className="pl-pagination__text">Trang {page} / {totalPages}</span>
                 <button
                   type="button"
                   className="pl-btn pl-btn--outline"
                   disabled={page >= totalPages}
-                  onClick={() => { setPage(p => p + 1); scrollToTop('smooth'); }}
+                  onClick={() => { setPage((p) => p + 1); scrollToTop('smooth'); }}
                 >
                   Trang sau
                 </button>

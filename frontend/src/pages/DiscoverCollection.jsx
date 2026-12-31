@@ -9,7 +9,7 @@ import {
   normalizeMediaItem
 } from '../services/catalogApi';
 import { resolveApiUrl } from '../services/apiClient';
-import { addMediaToDefaultPlaylist } from '../services/userLibraryApi';
+import { addMediaToDefaultPlaylist, getFavoriteIds } from '../services/userLibraryApi';
 import '../assets/css/album.css';
 import '../assets/css/Discover.css';
 
@@ -23,6 +23,15 @@ export default function DiscoverCollection() {
   const [collection, setCollection] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [favoritedIds, setFavoritedIds] = useState([]);
+
+  useEffect(() => {
+    if (!user) {
+      setFavoritedIds([]);
+      return;
+    }
+    getFavoriteIds().then((ids) => setFavoritedIds(ids.map(Number))).catch(() => {});
+  }, [user]);
 
   useEffect(() => {
     let cancelled = false;
@@ -155,6 +164,7 @@ export default function DiscoverCollection() {
           songs={collection.tracks}
           currentTrackId={currentSong?.id}
           isPlaying={isPlaying}
+          initialFavoritedIds={favoritedIds}
           onAddPlaylist={handleAddToPlaylist}
           onViewDetail={(t) => navigate(`/media/${t.id}`)}
           tableClassName="st"

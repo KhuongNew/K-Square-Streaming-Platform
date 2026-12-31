@@ -1,7 +1,16 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import '../../assets/css/admin.css';
-import { listAdminAlbums, listAdminArtists, listAdminMedia, unwrapItems } from '../../services/adminApi';
+import '../../assets/css/smartMood.css';
+import {
+  getAiSegmentStats,
+  listAdminAlbums,
+  listAdminArtists,
+  listAdminMedia,
+  listAiModels,
+  unwrapItems
+} from '../../services/adminApi';
+import { formatPercent } from '../../constants/smartMood';
 import { listPopularMedia, listTrendingMedia } from '../../services/mediaApi';
 import { resolveApiUrl } from '../../services/apiClient';
 /**
@@ -70,18 +79,27 @@ function AdminDashboard() {
     setLoading(true);
     setError(null);
     try {
-      const [mediaResult, draftResult, activeResult, artistsResult, albumsResult, popularResult, trendingResult] = await Promise.all([
+      const [mediaResult, draftResult, activeResult, artistsResult, albumsResult, popularResult, trendingResult, aiModelsRes, aiStatsRes] = await Promise.all([
         listAdminMedia({ limit: 100, offset: 0 }),
         listAdminMedia({ limit: 100, offset: 0, status: 'DRAFT' }),
         listAdminMedia({ limit: 100, offset: 0, status: 'ACTIVE' }),
         listAdminArtists({ limit: 100 }),
         listAdminAlbums({ limit: 100 }),
         listPopularMedia({ limit: 5 }).catch(() => ({ items: [] })),
-        listTrendingMedia({ limit: 5 }).catch(() => ({ items: [] }))
+        listTrendingMedia({ limit: 5 }).catch(() => ({ items: [] })),
+        listAiModels().catch(() => null),
+        getAiSegmentStats().catch(() => null)
       ]);
       const mediaItems = unwrapItems(mediaResult);
       const artists = unwrapItems(artistsResult);
       const albums = unwrapItems(albumsResult);
+      const aiModels = aiModelsRes?.items || [];
+      const activeAiModel = aiModels.find((m) => m.is_active) || aiModels[0] || null;
+      const aiCleanFb = aiStatsRes?.segments
+        ? aiStatsRes.segments.reduce((sum, s) => sum + Number(s.likes || 0) + Number(s.dislikes || 0), 0)
+        : 0;
+      const aiPoisonFb = aiStatsRes?.poisoning?.total_suspects
+        ?? (aiStatsRes?.segments ? aiStatsRes.segments.reduce((sum, s) => sum + Number(s.poison_suspects || 0), 0) : 0);
       const toMediaCard = (item) => ({
         id: item.id,
         title: item.title,
@@ -95,11 +113,18 @@ function AdminDashboard() {
         totalAlbums: albumsResult.pagination?.total || albumsResult.pagination?.count || albums.length,
         draftMedia: draftResult.pagination?.total || draftResult.pagination?.count || unwrapItems(draftResult).length,
         activeMedia: activeResult.pagination?.total || activeResult.pagination?.count || unwrapItems(activeResult).length,
+        aiSummary: {
+          activeModel: activeAiModel,
+          modelCount: aiModels.length,
+          cleanFeedback: aiCleanFb,
+          poisonFeedback: aiPoisonFb
+        },
         popularMedia: unwrapItems(popularResult).map(toMediaCard),
         popularArtists: artists.slice(0, 5).map((artist) => ({
           id: artist.id,
           name: artist.name,
-          followers: Number(artist.mediaCount || artist.media_count || 0),
+          followers: Number(artist.followerCount ?? artist.follower_count ?? 0),
+          mediaCount: Number(artist.mediaCount || artist.media_count || 0),
           image: resolveApiUrl(artist.avatarUrl || artist.image_url) || '/default_user_image.svg'
         })),
         popularAlbums: albums.slice(0, 5).map((album) => ({
@@ -148,48 +173,95 @@ function AdminDashboard() {
   return (
     <div>
       {/* Page Header */}
-      <div style={{ marginBottom: '32px' }}>
-        <h1 className="admin-page-title">Welcome to Admin Dashboard</h1>
-        <p className="admin-page-subtitle">Manage and organize your music library</p>
+      <div style={{ marginBottom: '28px' }}>
+        <h1 className="admin-page-title">Bảng Điều Khiển Quản Trị K-Square</h1>
+        <p className="admin-page-subtitle">Theo dõi kho nhạc, người theo dõi nghệ sĩ và hệ thống gợi ý thông minh Smart Mood AI</p>
       </div>
 
       {/* Quick Actions */}
       <div style={{
         display: 'flex',
         gap: '12px',
-        marginBottom: '32px',
+        marginBottom: '28px',
         flexWrap: 'wrap',
       }}>
         <button 
           className="admin-btn admin-btn-primary"
           onClick={() => navigate('/admin/media/new')}
         >
-          <img src="/admin/admin-create.svg" className="admin-btn-icon" /> Create Media
+          <img src="/admin/admin-create.svg" className="admin-btn-icon" alt="" /> Thêm bài hát
         </button>
         <button 
           className="admin-btn admin-btn-primary"
           onClick={() => navigate('/admin/artists/new')}
         >
-          <img src="/admin/admin-create.svg" className="admin-btn-icon" /> Create Artist
+          <img src="/admin/admin-create.svg" className="admin-btn-icon" alt="" /> Thêm nghệ sĩ
         </button>
         <button 
           className="admin-btn admin-btn-primary"
           onClick={() => navigate('/admin/albums/new')}
         >
-          <img src="/admin/admin-create.svg" className="admin-btn-icon" /> Create Album
+          <img src="/admin/admin-create.svg" className="admin-btn-icon" alt="" /> Thêm album
         </button>
         <button 
           className="admin-btn admin-btn-secondary"
-          onClick={() => navigate('/admin/media')}
+          onClick={() => navigate('/admin/ai-models')}
         >
-          <img src="/admin/admin-manage-track.svg" className="admin-btn-icon" /> Manage Media
+          <img src="/admin/admin-ai-model.svg" className="admin-btn-icon" alt="" /> Quản trị Smart Mood AI
         </button>
         <button 
           className="admin-btn admin-btn-secondary"
           onClick={loadDashboard}
         >
-          <span>↻</span> Refresh dashboard
+          <span>↻</span> Làm mới
         </button>
+      </div>
+
+      {/* Smart Mood AI Live Banner */}
+      <div className="aim-overview-banner" style={{ marginBottom: '28px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '14px' }}>
+          <div>
+            <strong style={{ fontSize: '16px', color: '#fff', display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+              <img src="/admin/admin-ai-model.svg" alt="" style={{ width: '18px', height: '18px', filter: 'brightness(0) invert(1)' }} />
+              Trạng thái Hệ thống Thông minh (Smart Mood AI)
+            </strong>
+            <div style={{ fontSize: '12.5px', color: 'rgba(255,255,255,0.65)', marginTop: '2px' }}>
+              Mô hình phân loại cảm xúc 4 phân khúc &amp; bộ lọc chống đầu độc phản hồi người dùng
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+            <button type="button" className="admin-btn admin-btn-primary" onClick={() => navigate('/admin/ai-models')}>
+              Quản lý mô hình .sav
+            </button>
+            <button type="button" className="admin-btn admin-btn-secondary" onClick={() => navigate('/admin/ai-models?tab=stats')}>
+              Xem thống kê 4 phân khúc
+            </button>
+          </div>
+        </div>
+        <div className="aim-overview-kpis" style={{ marginBottom: 0 }}>
+          <div className="aim-kpi">
+            <span className="aim-kpi__label">Phiên bản đang chạy</span>
+            <span className="aim-kpi__value">{stats?.aiSummary?.activeModel?.version || '—'}</span>
+            <span className="aim-kpi__sub">{stats?.aiSummary?.activeModel?.algorithm_name || 'Chưa kích hoạt'}</span>
+          </div>
+          <div className="aim-kpi">
+            <span className="aim-kpi__label">Độ chính xác (Accuracy)</span>
+            <span className="aim-kpi__value">
+              {stats?.aiSummary?.activeModel ? formatPercent(stats.aiSummary.activeModel.accuracy, 2) : '—'}
+            </span>
+            <span className="aim-kpi__sub">{stats?.aiSummary?.modelCount || 0} phiên bản .sav đã lưu</span>
+          </div>
+          <div className="aim-kpi">
+            <span className="aim-kpi__label">Phản hồi gợi ý sạch</span>
+            <span className="aim-kpi__value">{stats?.aiSummary?.cleanFeedback ?? 0}</span>
+            <span className="aim-kpi__sub">Đủ điều kiện tái huấn luyện</span>
+          </div>
+          <div className="aim-kpi">
+            <span className="aim-kpi__label">Mẫu nghi đầu độc đã chặn</span>
+            <span className="aim-kpi__value">{stats?.aiSummary?.poisonFeedback ?? 0}</span>
+            <span className="aim-kpi__sub">Tự động cách ly bởi bộ lọc</span>
+          </div>
+        </div>
       </div>
 
       {/* Stats Cards */}
@@ -368,7 +440,7 @@ function AdminDashboard() {
                     fontSize: '12px',
                     color: 'var(--text-light)',
                   }}>
-                    {artist.followers.toLocaleString()} followers
+                    {artist.followers.toLocaleString('vi-VN')} người theo dõi • {artist.mediaCount} bài hát
                   </div>
                 </div>
               </div>

@@ -18,8 +18,11 @@ import {
 import {
   addMediaToDefaultPlaylist,
   favoriteMedia,
+  followArtist,
   getFavoriteIds,
-  unfavoriteMedia
+  getFollowedArtistIds,
+  unfavoriteMedia,
+  unfollowArtist
 } from '../services/userLibraryApi';
 import {
   formatDate,
@@ -73,7 +76,40 @@ const MediaDetail = () => {
   const [isFavorite, setIsFavorite] = useState(false);
   const [favoriteCount, setFavoriteCount] = useState(0);
   const lyricsScrollRef = useRef(null);
+  const similarSectionRef = useRef(null);
   const [similar, setSimilar] = useState({ status: 'idle', data: null });
+  const [followedArtistIds, setFollowedArtistIds] = useState(() => new Set());
+
+  useEffect(() => {
+    if (!user) {
+      setFollowedArtistIds(new Set());
+      return;
+    }
+    getFollowedArtistIds()
+      .then((ids) => setFollowedArtistIds(new Set(ids.map(Number))))
+      .catch(() => {});
+  }, [user]);
+
+  const handleToggleArtistFollow = async (artist) => {
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+    const artistId = Number(artist.id);
+    const wasFollowing = followedArtistIds.has(artistId);
+    const next = new Set(followedArtistIds);
+    if (wasFollowing) next.delete(artistId);
+    else next.add(artistId);
+    setFollowedArtistIds(next);
+    try {
+      if (wasFollowing) await unfollowArtist(artistId);
+      else await followArtist(artistId);
+      notify(wasFollowing ? `Đã bỏ theo dõi ${artist.name}` : `Đang theo dõi ${artist.name}`, 'success');
+    } catch (err) {
+      setFollowedArtistIds(followedArtistIds);
+      notify(err?.message || 'Không cập nhật được trạng thái theo dõi', 'error');
+    }
+  };
 
   const fetchMediaData = async () => {
     setLoading(true);
@@ -133,8 +169,21 @@ const MediaDetail = () => {
   };
 
   useEffect(() => {
-    setSimilar({ status: 'idle', data: null });
+    setSimilar({ status: 'loading', data: null });
     fetchMediaData();
+    let cancelled = false;
+    if (mediaId) {
+      listSimilarMedia(mediaId, { limit: 7 })
+        .then((data) => {
+          if (!cancelled) setSimilar({ status: 'done', data });
+        })
+        .catch(() => {
+          if (!cancelled) setSimilar({ status: 'idle', data: null });
+        });
+    }
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mediaId]);
 
@@ -263,10 +312,17 @@ const MediaDetail = () => {
   };
 
   const handleFindSimilar = async () => {
+    if (similar.status === 'done' && similarSectionRef.current) {
+      similarSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
     setSimilar({ status: 'loading', data: null });
     try {
-      const data = await listSimilarMedia(media.id, { limit: 8 });
+      const data = await listSimilarMedia(media.id, { limit: 7 });
       setSimilar({ status: 'done', data });
+      setTimeout(() => {
+        similarSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 80);
     } catch (err) {
       setSimilar({ status: 'idle', data: null });
       notify(err.message || 'Không tìm được bài tương đồng', 'error');
@@ -381,66 +437,93 @@ const MediaDetail = () => {
             <div className="sidebar-card">
               <h3>Nghệ sĩ</h3>
               <div className="media-artists-grid">
-                {media.artistLinks.map((artist, idx) => (
-                  artist.id ? (
-                    <Link
-                      key={`artist-${artist.id}-${idx}`}
-                      to={`/artists/${artist.id}`}
-                      className="media-artist-card"
-                      title={`Xem trang nghệ sĩ ${artist.name}`}
-                    >
-                      <div className="media-artist-avatar-wrap">
-                        <img
-                          src={resolveApiUrl(`/api/media/artists/${artist.id}/avatar`)}
-                          alt={artist.name}
-                          className="media-artist-avatar"
-                          onError={(e) => {
-                            e.currentTarget.onerror = null;
-                            e.currentTarget.src = '/default_user_image.svg';
-                          }}
-                        />
-                      </div>
-                      <span className="media-artist-name">{artist.name}</span>
-                    </Link>
-                  ) : (
-                    <div key={`artist-name-${idx}`} className="media-artist-card">
-                      <div className="media-artist-avatar-wrap">
-                        <img src="/default_user_image.svg" alt={artist.name} className="media-artist-avatar" />
-                      </div>
-                      <span className="media-artist-name">{artist.name}</span>
+                {media.artistLinks.map((artist, idx) => {
+                  const isFol = artist.id ? followedArtistIds.has(Number(artist.id)) : false;
+                  return (
+                    <div key={artist.id ? `artist-${artist.id}-${idx}` : `artist-name-${idx}`} className="media-artist-card">
+                      {artist.id ? (
+                        <Link
+                          to={`/artists/${artist.id}`}
+                          className="media-artist-link-block"
+                          title={`Xem trang nghệ sĩ ${artist.name}`}
+                        >
+                          <div className="media-artist-avatar-wrap">
+                            <img
+                              src={resolveApiUrl(`/api/media/artists/${artist.id}/avatar`)}
+                              alt={artist.name}
+                              className="media-artist-avatar"
+                              onError={(e) => {
+                                e.currentTarget.onerror = null;
+                                e.currentTarget.src = '/default_user_image.svg';
+                              }}
+                            />
+                          </div>
+                          <span className="media-artist-name">{artist.name}</span>
+                        </Link>
+                      ) : (
+                        <div className="media-artist-link-block">
+                          <div className="media-artist-avatar-wrap">
+                            <img src="/default_user_image.svg" alt={artist.name} className="media-artist-avatar" />
+                          </div>
+                          <span className="media-artist-name">{artist.name}</span>
+                        </div>
+                      )}
+                      {artist.id && (
+                        <button
+                          type="button"
+                          className={`home-follow-btn ${isFol ? 'is-following' : ''}`}
+                          style={{ marginTop: '6px', padding: '4px 12px', fontSize: '11.5px' }}
+                          onClick={() => handleToggleArtistFollow(artist)}
+                        >
+                          {isFol ? 'Đang theo dõi' : 'Theo dõi'}
+                        </button>
+                      )}
                     </div>
-                  )
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
 
           <div className="sidebar-card sm-detail-card">
-            <h3>Smart <span className="text-pink">Mood</span></h3>
+            <h3>Smart <span className="text-pink">Mood AI</span></h3>
             {getMoodMeta(media.mood_label) ? (
               <>
                 <div className="sm-detail-row">
                   <MoodBadge mood={media.mood_label} confidence={media.mood_confidence} showConfidence size="md" />
                 </div>
                 <p className="sm-detail-muted">
-                  {getMoodMeta(media.mood_label).label}
-                  {media.mood_model_version ? ` · model ${media.mood_model_version}` : ''}
+                  {getMoodMeta(media.mood_label).hint || getMoodMeta(media.mood_label).label}
                 </p>
+                {Number.isFinite(Number(media.mood_confidence)) && (
+                  <div className="sm-conf-meter" style={{ '--mood-color': getMoodMeta(media.mood_label).color }}>
+                    <div className="sm-conf-meter__head">
+                      <span>Độ tin cậy phân loại AI</span>
+                      <strong>{formatPercent(media.mood_confidence)}</strong>
+                    </div>
+                    <div className="sm-conf-meter__bar">
+                      <div
+                        className="sm-conf-meter__fill"
+                        style={{ width: `${Math.min(100, Math.max(5, Math.round(Number(media.mood_confidence) * 100)))}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
                 {isLowConfidence(media.mood_confidence) && (
                   <p className="sm-detail-warn">
                     Độ tin cậy {formatPercent(media.mood_confidence)} thấp hơn ngưỡng {formatPercent(MOOD_CONFIDENCE_THRESHOLD)}:
-                    nhãn chỉ mang tính tham khảo, bài này sẽ không được dùng cho gợi ý AI.
+                    nhãn chỉ mang tính tham khảo.
                   </p>
                 )}
                 <button type="button" className="btn-outline-rounded sm-similar__btn" onClick={handleFindSimilar} disabled={similar.status === 'loading'}>
-                  {similar.status === 'loading' ? 'Đang tìm…' : 'Tìm bài tương đồng'}
+                  {similar.status === 'loading' ? 'AI đang tìm bài cùng tâm trạng…' : 'Tìm bài hát tương đồng'}
                 </button>
               </>
             ) : (
               <>
                 <p className="sm-detail-muted">Bài hát này chưa được AI phân tích tâm trạng.</p>
                 <button type="button" className="btn-outline-rounded sm-similar__btn" onClick={handleFindSimilar} disabled={similar.status === 'loading'}>
-                  {similar.status === 'loading' ? 'Đang tìm…' : 'Tìm bài tương đồng'}
+                  {similar.status === 'loading' ? 'AI đang tìm…' : 'Tìm bài hát tương đồng'}
                 </button>
               </>
             )}
@@ -504,7 +587,7 @@ const MediaDetail = () => {
       </div>
 
       {similar.status === 'done' && (
-        <section className="sm-similar">
+        <section className="sm-similar" ref={similarSectionRef}>
           <h3 className="section-title">Bài hát <span className="text-pink">Tương đồng</span></h3>
           <RecommendationNotice
             strategy={similar.data?.strategy}
@@ -514,8 +597,8 @@ const MediaDetail = () => {
           {(similar.data?.items || []).filter((x) => Number(x.id) !== Number(media.id)).length === 0 ? (
             <p className="sm-detail-muted">Chưa có bài tương đồng.</p>
           ) : (
-            <div className="music-grid">
-              {similar.data.items.filter((x) => Number(x.id) !== Number(media.id)).map((item) => (
+            <div className="home-grid-6">
+              {similar.data.items.filter((x) => Number(x.id) !== Number(media.id)).slice(0, 6).map((item) => (
                 <MediaCard
                   key={item.id}
                   media={item}

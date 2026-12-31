@@ -1,222 +1,250 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { resolveApiUrl } from '../services/apiClient';
+import {
+  getPublicAlbumTracks,
+  listPublicAlbums,
+  listPublicArtists,
+  normalizeAlbum,
+  normalizeArtist,
+  normalizeMediaItem
+} from '../services/catalogApi';
 import {
   listMedia,
   listPopularMedia,
   listRecommendations,
   listTrendingMedia
 } from '../services/mediaApi';
-import { addMediaToDefaultPlaylist, getFavoriteIds } from '../services/userLibraryApi';
-import { listPublicArtists, normalizeArtist, normalizeMediaItem } from '../services/catalogApi';
+import {
+  addMediaToDefaultPlaylist,
+  followArtist,
+  getFavoriteIds,
+  getFollowedArtistIds,
+  unfollowArtist
+} from '../services/userLibraryApi';
 import useAuthStore from '../store/authStore';
 import usePlayerStore from '../store/usePlayerStore';
 import { useToast } from '../components/ToastProvider';
 import { getCached, setCached } from '../utils/pageCache';
 import MediaCard from '../components/MediaCard';
-import RecommendationNotice from '../components/smartmood/RecommendationNotice';
 import SongTable from '../components/SongTable';
+import ArtistLinks from '../components/ArtistLinks';
+import RecommendationNotice from '../components/smartmood/RecommendationNotice';
+import { MOOD_LABELS, MOOD_META } from '../constants/smartMood';
 import '../assets/css/home.css';
 import '../assets/css/song-table.css';
-
-// ─────────────────────────────────────────────
-// MOCK DATA (Fallback khi không có backend)
-// ─────────────────────────────────────────────
-const MOCK_HOME_DATA = {
-  topSongs: [
-    { id: 1, title: 'Starboy', artists: [{ name: 'The Weeknd' }], cover_url: 'https://picsum.photos/300/300?random=1', access_tier: 'FREE' },
-    { id: 2, title: 'Blinding Lights', artists: [{ name: 'The Weeknd' }], cover_url: 'https://picsum.photos/300/300?random=2', access_tier: 'FREE' },
-    { id: 3, title: 'Anti-Hero', artists: [{ name: 'Taylor Swift' }], cover_url: 'https://picsum.photos/300/300?random=3', access_tier: 'FREE' },
-    { id: 4, title: 'Shape of You', artists: [{ name: 'Ed Sheeran' }], cover_url: 'https://picsum.photos/300/300?random=4', access_tier: 'FREE' },
-    { id: 5, title: 'As It Was', artists: [{ name: 'Harry Styles' }], cover_url: 'https://picsum.photos/300/300?random=5', access_tier: 'FREE' },
-    { id: 6, title: 'Flowers', artists: [{ name: 'Miley Cyrus' }], cover_url: 'https://picsum.photos/300/300?random=6', access_tier: 'FREE' },
-    { id: 7, title: 'Levitating', artists: [{ name: 'Dua Lipa' }], cover_url: 'https://picsum.photos/300/300?random=7', access_tier: 'FREE' },
-  ],
-  newReleases: [
-    { id: 21, title: 'Uptown Funk', artists: [{ name: 'Mark Ronson' }, { name: 'Bruno Mars' }], cover_url: 'https://picsum.photos/300/300?random=21', access_tier: 'FREE', release_date: '2024-01-15' },
-    { id: 22, title: 'One Dance', artists: [{ name: 'Drake' }], cover_url: 'https://picsum.photos/300/300?random=22', access_tier: 'FREE', release_date: '2024-01-10' },
-    { id: 23, title: 'Cruel Summer', artists: [{ name: 'Taylor Swift' }], cover_url: 'https://picsum.photos/300/300?random=23', access_tier: 'PREMIUM', release_date: '2024-01-05' },
-    { id: 24, title: 'Good 4 U', artists: [{ name: 'Olivia Rodrigo' }], cover_url: 'https://picsum.photos/300/300?random=24', access_tier: 'FREE', release_date: '2023-12-28' },
-    { id: 25, title: 'Heat Waves', artists: [{ name: 'Glass Animals' }], cover_url: 'https://picsum.photos/300/300?random=25', access_tier: 'FREE', release_date: '2023-12-20' },
-  ],
-  trendingSongs: [
-    { id: 41, title: 'Starboy', artists: [{ name: 'The Weeknd' }], cover_url: 'https://picsum.photos/300/300?random=41', rank: 1, reason: { playbackStarts: 1200 }, release_date: '2024-01-20' },
-    { id: 42, title: 'Blinding Lights', artists: [{ name: 'The Weeknd' }], cover_url: 'https://picsum.photos/300/300?random=42', rank: 2, reason: { playbackStarts: 1100 }, release_date: '2024-01-19' },
-    { id: 43, title: 'Anti-Hero', artists: [{ name: 'Taylor Swift' }], cover_url: 'https://picsum.photos/300/300?random=43', rank: 3, reason: { playbackStarts: 1050 }, release_date: '2024-01-18' },
-    { id: 44, title: 'Flowers', artists: [{ name: 'Miley Cyrus' }], cover_url: 'https://picsum.photos/300/300?random=44', rank: 4, reason: { playbackStarts: 950 }, release_date: '2024-01-17' },
-    { id: 45, title: 'Levitating', artists: [{ name: 'Dua Lipa' }], cover_url: 'https://picsum.photos/300/300?random=45', rank: 5, reason: { playbackStarts: 900 }, release_date: '2024-01-16' },
-    { id: 46, title: 'As It Was', artists: [{ name: 'Harry Styles' }], cover_url: 'https://picsum.photos/300/300?random=46', rank: 6, reason: { playbackStarts: 850 }, release_date: '2024-01-15' },
-  ],
-  videos: [
-    { id: 61, title: 'Blinding Lights (Official Video)', artists: [{ name: 'The Weeknd' }], cover_url: 'https://picsum.photos/300/300?random=61', media_type: 'VIDEO' },
-    { id: 62, title: 'Anti-Hero (Official Music Video)', artists: [{ name: 'Taylor Swift' }], cover_url: 'https://picsum.photos/300/300?random=62', media_type: 'VIDEO' },
-    { id: 63, title: 'Flowers (Official Video)', artists: [{ name: 'Miley Cyrus' }], cover_url: 'https://picsum.photos/300/300?random=63', media_type: 'VIDEO' },
-  ],
-  artists: [
-    { id: 101, name: 'The Weeknd', cover_url: 'https://picsum.photos/150/150?random=101' },
-    { id: 102, name: 'Taylor Swift', cover_url: 'https://picsum.photos/150/150?random=102' },
-    { id: 103, name: 'Ed Sheeran', cover_url: 'https://picsum.photos/150/150?random=103' },
-    { id: 104, name: 'Dua Lipa', cover_url: 'https://picsum.photos/150/150?random=104' },
-    { id: 105, name: 'Harry Styles', cover_url: 'https://picsum.photos/150/150?random=105' },
-    { id: 106, name: 'Miley Cyrus', cover_url: 'https://picsum.photos/150/150?random=106' },
-  ],
-  albums: [
-    { id: 201, album_id: 201, album_title: 'Starboy', artists: [{ name: 'The Weeknd' }], cover_url: 'https://picsum.photos/300/300?random=201' },
-    { id: 202, album_id: 202, album_title: 'Reputation', artists: [{ name: 'Taylor Swift' }], cover_url: 'https://picsum.photos/300/300?random=202' },
-    { id: 203, album_id: 203, album_title: 'After Hours', artists: [{ name: 'The Weeknd' }], cover_url: 'https://picsum.photos/300/300?random=203' },
-    { id: 204, album_id: 204, album_title: 'Lover', artists: [{ name: 'Taylor Swift' }], cover_url: 'https://picsum.photos/300/300?random=204' },
-    { id: 205, album_id: 205, album_title: '÷', artists: [{ name: 'Ed Sheeran' }], cover_url: 'https://picsum.photos/300/300?random=205' },
-  ]
-};
+import '../assets/css/smartMood.css';
 
 const EMPTY_HOME_DATA = {
   topSongs: [],
   newReleases: [],
   trendingSongs: [],
   artists: [],
-  videos: [],
   albums: []
 };
 
-const getPlaceholderImage = () => '/album.svg';
-
-function artistLabel(item) {
-  if (Array.isArray(item.artists) && item.artists.length) {
-    return item.artists.map((artist) => artist.name).filter(Boolean).join(', ');
+const MOOD_STATIONS = [
+  {
+    code: 'ENERGETIC',
+    title: 'Năng Lượng & Sôi Động',
+    desc: 'Nhịp điệu bùng nổ cho tập gym, chạy bộ và khởi đầu ngày mới.',
+    gradient: 'linear-gradient(135deg, #f97316 0%, #db2777 100%)'
+  },
+  {
+    code: 'HAPPY_CHILL',
+    title: 'Vui Vẻ & Thư Giãn',
+    desc: 'Giai điệu nhẹ nhàng, tươi sáng cho buổi chiều cafe cuối tuần.',
+    gradient: 'linear-gradient(135deg, #10b981 0%, #0ea5e9 100%)'
+  },
+  {
+    code: 'SAD_BALLAD',
+    title: 'Lắng Đọng & Ballad',
+    desc: 'Những bản tình ca sâu lắng chạm cảm xúc trong đêm mưa.',
+    gradient: 'linear-gradient(135deg, #6366f1 0%, #3b82f6 100%)'
+  },
+  {
+    code: 'FOCUS_ACOUSTIC',
+    title: 'Tập Trung & Acoustic',
+    desc: 'Âm thanh mộc mạc, êm dịu giúp học bài và làm việc hiệu quả.',
+    gradient: 'linear-gradient(135deg, #8b5cf6 0%, #ec4899 100%)'
   }
-  return item.artist_names || item.artist || 'Unknown artist';
+];
+
+function formatFollowers(count) {
+  const n = Number(count || 0);
+  if (n >= 1000000) return `${(n / 1000000).toFixed(1)}M người theo dõi`;
+  if (n >= 1000) return `${(n / 1000).toFixed(1)}K người theo dõi`;
+  return `${n.toLocaleString('vi-VN')} người theo dõi`;
 }
 
-function coverUrl(item, seed) {
-  return resolveApiUrl(item.cover_url) || item.image || getPlaceholderImage(seed);
-}
+// ==================== SUB-COMPONENTS ====================
 
-function formattedDate(value) {
-  if (!value) return 'Không có thông tin';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString('vi-VN');
-}
-
-function mapSong(item) {
-  const normalized = normalizeMediaItem(item);
-  return {
-    ...normalized,
-    image: normalized.image,
-    cover: normalized.cover,
-    duration: normalized.duration || 180,
-    to: `/media/${normalized.id}`,
-    rawItem: normalized
-  };
-}
-
-function mapTrendingSong(item, index) {
-  return {
-    ...mapSong(item, index),
-    rank: item.rank || index + 1,
-    plays: item.reason?.playbackStarts ?? item.score ?? 0,
-    date: formattedDate(item.reason?.mostRecentInteractionAt || item.release_date)
-  };
-}
-
-function uniqueArtists(items) {
-  const seen = new Set();
-  const artists = [];
-
-  for (const item of items) {
-    for (const artist of item.artists || []) {
-      if (!artist?.name || seen.has(artist.name)) continue;
-      seen.add(artist.name);
-      artists.push({
-        id: artist.id || artist.name,
-        name: artist.name,
-        image: coverUrl(item, artist.id || artists.length + 1)
-      });
-      if (artists.length >= 6) return artists;
-    }
-  }
-  return artists;
-}
-
-function uniqueAlbums(items) {
-  const seen = new Set();
-  const albums = [];
-
-  for (const item of items) {
-    if (!item.album_id || !item.album_title || seen.has(item.album_id)) continue;
-    seen.add(item.album_id);
-    albums.push({
-      id: item.album_id,
-      title: item.album_title,
-      artist: artistLabel(item),
-      image: coverUrl(item, item.album_id)
-    });
-    if (albums.length >= 5) return albums;
-  }
-  return albums;
-}
-
-// ==================== COMPONENTS ====================
-
-function HeroSection({ onDiscoverClick }) {
+function HeroSection({ onPlayRecommended, onOpenSmartMood, hasRecommended }) {
   return (
-    <section className="hero-section">
-      <div className="hero-background" style={{ backgroundImage: "url('/home.jpg')" }} />
-      <div className="hero-overlay" />
-      <div className="hero-content">
-        <h1 className="hero-title">
-          All the <span className="text-pink">Best Songs</span>
-          <br />in One Place
+    <section className="hero-section hero-section--v2">
+      <div className="hero-v2-overlay" />
+      <div className="hero-content hero-content--v2">
+        <span className="hero-eyebrow">K-SQUARE · SMART MOOD STREAMING</span>
+        <h1 className="hero-title hero-title--v2">
+          Âm nhạc chạm đúng <span className="text-pink">cảm xúc của bạn</span>
         </h1>
-        <p className="hero-description">
-          Tận hưởng trải nghiệm âm nhạc không giới hạn tuyệt vời nhất ngay trên trình duyệt của bạn với kho bài hát cập nhật liên tục từng giây.
+        <p className="hero-description hero-description--v2">
+          Kho hơn 1.300 ca khúc chuẩn chất lượng cao cùng hệ thống AI Smart Mood tự động phân tích 53 đặc trưng âm thanh, thấu hiểu tâm trạng và gu nghe nhạc riêng của bạn.
         </p>
         <div className="hero-buttons">
-          <button className="btn-discover" type="button" onClick={onDiscoverClick}>
-            Khám phá ngay
+          <button
+            type="button"
+            className="btn-hero-primary"
+            onClick={onPlayRecommended}
+            disabled={!hasRecommended}
+          >
+            <img src="/Play.svg" alt="" className="hero-btn-icon" />
+            <span>Phát Gợi Ý AI Ngay</span>
           </button>
-          <Link className="btn-playlist" to="/library">Mở thư viện</Link>
+          <button type="button" className="btn-hero-secondary" onClick={onOpenSmartMood}>
+            Khám phá Smart Mood
+          </button>
+        </div>
+        <div className="hero-stat-pills">
+          <span>1.300+ Bài hát</span>
+          <span>700+ Nghệ sĩ</span>
+          <span>4 Phân khúc AI Smart Mood</span>
         </div>
       </div>
     </section>
   );
 }
 
-function MusicGrid({ title, songs, showViewAll = true, viewAllTo = '/discover', notice = null, recommendation = null }) {
-  if (!songs.length) return null;
-
-  const words = title.split(' ');
-  const lastWord = words.pop();
-
+function SmartRecommendationSection({
+  sectionRef,
+  songs,
+  recMeta,
+  activeMood,
+  loadingMood,
+  favoritedIds,
+  onSelectMood,
+  onPlayAll
+}) {
   return (
-    <section className="music-grid-section">
-      <div className="section-header">
-        <h2 className="section-title">
-          {words.join(' ')} <span className="text-pink">{lastWord}</span>
-        </h2>
+    <section className="home-block home-smart-block" ref={sectionRef}>
+      <div className="home-section-head">
+        <div>
+          <h2 className="section-title">
+            Gợi Ý <span className="text-pink">Cá Nhân Hóa AI</span>
+          </h2>
+          <p className="home-section-sub">
+            Chọn tâm trạng hoặc đánh giá Hợp gu / Chưa hợp để AI học nhanh gu nhạc của bạn
+          </p>
+        </div>
+        <div className="home-section-head-actions">
+          {songs.length > 0 && (
+            <button type="button" className="home-pill-play-btn" onClick={onPlayAll}>
+              <img src="/Play.svg" alt="" />
+              <span>Phát tất cả</span>
+            </button>
+          )}
+          <Link className="home-see-all-link" to="/discover">
+            Mở Smart Mood đầy đủ →
+          </Link>
+        </div>
       </div>
-      {notice && <div className="sm-home-notice">{notice}</div>}
-      <div className="music-grid">
-        {songs.map((song) => (
-          <MediaCard
-            key={song.id}
-            media={song.rawItem || song}
-            queue={songs.map((item) => item.rawItem || item)}
-            recommendation={recommendation}
-          />
-        ))}
+
+      <div className="home-mood-pills" role="group" aria-label="Lọc nhanh theo tâm trạng AI">
+        <button
+          type="button"
+          className={`home-mood-pill ${!activeMood ? 'is-active' : ''}`}
+          onClick={() => onSelectMood('')}
+          disabled={loadingMood}
+        >
+          <span>Dành cho bạn</span>
+        </button>
+        {MOOD_LABELS.map((code) => {
+          const meta = MOOD_META[code];
+          const isActive = activeMood === code;
+          return (
+            <button
+              key={code}
+              type="button"
+              className={`home-mood-pill ${isActive ? 'is-active' : ''}`}
+              style={{ '--pill-color': meta.color }}
+              onClick={() => onSelectMood(code)}
+              disabled={loadingMood}
+            >
+              <span>{meta.short}</span>
+            </button>
+          );
+        })}
       </div>
-      {showViewAll && (
-        <div className="view-all-container">
-          <Link className="btn-view-all" to={viewAllTo}>Xem tất cả</Link>
+
+      {recMeta && (
+        <RecommendationNotice
+          strategy={recMeta.strategy}
+          overrideReason={recMeta.overrideReason}
+          targetMood={recMeta.targetMood || activeMood}
+          className="sm-home-notice"
+        />
+      )}
+
+      {loadingMood ? (
+        <div className="home-grid-6">
+          {Array(6).fill(0).map((_, idx) => (
+            <div key={idx} className="home-card-skeleton" />
+          ))}
+        </div>
+      ) : songs.length > 0 ? (
+        <div className="home-grid-6">
+          {songs.slice(0, 6).map((song) => (
+            <MediaCard
+              key={song.id}
+              media={song}
+              queue={songs}
+              initialFavorited={favoritedIds.includes(Number(song.id))}
+              recommendation={{
+                strategy: recMeta?.strategy || 'PERSONALIZED',
+                moodContext: recMeta?.targetMood || activeMood || song.mood_label
+              }}
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="home-empty-inline">
+          Chưa có bài hát gợi ý cho tâm trạng này. Hãy thử chọn tâm trạng khác nhé.
         </div>
       )}
     </section>
   );
 }
 
-function TrendingSection({ trendingRef, songs, favoritedIds = [] }) {
+function NewReleasesSection({ songs, favoritedIds }) {
   if (!songs.length) return null;
+  return (
+    <section className="home-block">
+      <div className="home-section-head">
+        <div>
+          <h2 className="section-title">
+            Bài Hát <span className="text-pink">Mới Phát Hành</span>
+          </h2>
+          <p className="home-section-sub">Cập nhật liên tục các bản thu mới và nổi bật nhất</p>
+        </div>
+        <Link className="home-see-all-link" to="/home/media/new-releases">
+          Xem tất cả →
+        </Link>
+      </div>
+      <div className="home-grid-6">
+        {songs.slice(0, 6).map((song) => (
+          <MediaCard
+            key={song.id}
+            media={song}
+            queue={songs}
+            initialFavorited={favoritedIds.includes(Number(song.id))}
+          />
+        ))}
+      </div>
+    </section>
+  );
+}
 
+function TrendingSection({ songs, favoritedIds = [] }) {
+  if (!songs.length) return null;
   const navigate = useNavigate();
   const { notify } = useToast();
   const user = useAuthStore((state) => state.user);
@@ -243,11 +271,17 @@ function TrendingSection({ trendingRef, songs, favoritedIds = [] }) {
   };
 
   return (
-    <section className="trending-section" ref={trendingRef}>
-      <div className="section-header">
-        <h2 className="section-title">
-          Bài hát <span className="text-pink">Xu hướng</span>
-        </h2>
+    <section className="home-block">
+      <div className="home-section-head">
+        <div>
+          <h2 className="section-title">
+            Bảng Xếp Hạng <span className="text-pink">Thịnh Hành</span>
+          </h2>
+          <p className="home-section-sub">Những ca khúc được nghe nhiều nhất tuần qua</p>
+        </div>
+        <Link className="home-see-all-link" to="/home/media/trending">
+          Xem tất cả →
+        </Link>
       </div>
 
       <SongTable
@@ -260,115 +294,182 @@ function TrendingSection({ trendingRef, songs, favoritedIds = [] }) {
         tableClassName="st"
         showArtistColumn={true}
       />
-
-      <div className="view-all-container">
-        <Link className="btn-view-all" to="/home/media/trending">Xem tất cả</Link>
-      </div>
     </section>
   );
 }
 
-function ArtistsSection({ artists }) {
+function ArtistsSection({ artists, followedIds, onToggleFollow }) {
   if (!artists.length) return null;
   const navigate = useNavigate();
 
   return (
-    <section>
-      <div className="section-header">
-        <h2 className="section-title">
-          Nghệ sĩ <span className="text-pink">Nổi tiếng</span>
-        </h2>
+    <section className="home-block">
+      <div className="home-section-head">
+        <div>
+          <h2 className="section-title">
+            Nghệ Sĩ <span className="text-pink">Được Theo Dõi Nhiều</span>
+          </h2>
+          <p className="home-section-sub">Theo dõi nghệ sĩ yêu thích để không bỏ lỡ sản phẩm mới</p>
+        </div>
+        <Link className="home-see-all-link" to="/artists">
+          Xem tất cả →
+        </Link>
       </div>
-      <div className="artists-grid">
-        {artists.map((artist) => (
-          <div key={artist.id} className="artist-card" onClick={() => navigate(`/artists/${artist.id}`)} style={{ cursor: 'pointer' }}>
-            <img
-              src={artist.avatarUrl || artist.image || '/default_user_image.svg'}
-              alt={artist.name}
-              className="artist-avatar"
-              onError={(event) => { event.currentTarget.src = '/default_user_image.svg'; }}
-            />
-            <h3 className="artist-name">{artist.name}</h3>
-          </div>
-        ))}
-      </div>
-      <div className="view-all-container">
-        <Link className="btn-view-all" to="/artists">Xem tất cả</Link>
-      </div>
-    </section>
-  );
-}
-
-function VideosSection({ videos }) {
-  if (!videos.length) return null;
-
-  return (
-    <section>
-      <div className="section-header">
-        <h2 className="section-title">
-          Video <span className="text-pink">Âm nhạc</span>
-        </h2>
-      </div>
-      <div className="videos-grid">
-        {videos.map((video) => (
-          <Link key={video.id} className="video-card" to={video.to}>
-            <img src={video.image} alt={video.title} className="video-thumbnail" />
-            <div className="video-card-content">
-              <h3 className="video-title">{video.title}</h3>
-              <p className="video-artist">{video.artist}</p>
+      <div className="home-artists-grid-6">
+        {artists.slice(0, 6).map((artist) => {
+          const isFollowing = followedIds.has(Number(artist.id));
+          return (
+            <div
+              key={artist.id}
+              className="home-artist-card"
+              onClick={() => navigate(`/artists/${artist.id}`)}
+            >
+              <div className="home-artist-avatar-wrap">
+                <img
+                  src={artist.avatarUrl || '/default_user_image.svg'}
+                  alt={artist.name}
+                  className="home-artist-avatar"
+                  loading="lazy"
+                  onError={(event) => {
+                    event.currentTarget.onerror = null;
+                    event.currentTarget.src = '/default_user_image.svg';
+                  }}
+                />
+              </div>
+              <h3 className="home-artist-name" title={artist.name}>{artist.name}</h3>
+              <p className="home-artist-followers">{formatFollowers(artist.followerCount)}</p>
+              <button
+                type="button"
+                className={`home-follow-btn ${isFollowing ? 'is-following' : ''}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleFollow(artist);
+                }}
+              >
+                {isFollowing ? 'Đang theo dõi' : '+ Theo dõi'}
+              </button>
             </div>
-          </Link>
-        ))}
-      </div>
-      <div className="view-all-container">
-        <Link className="btn-view-all" to="/home/media/videos">Xem tất cả</Link>
+          );
+        })}
       </div>
     </section>
   );
 }
 
-function AlbumsSection({ albums }) {
+function AlbumsSection({ albums, onPlayAlbum }) {
   if (!albums.length) return null;
   const navigate = useNavigate();
+  const { currentSong, isPlaying } = usePlayerStore();
 
   return (
-    <section>
-      <div className="section-header">
-        <h2 className="section-title">
-          Album <span className="text-pink">Hàng đầu</span>
-        </h2>
+    <section className="home-block">
+      <div className="home-section-head">
+        <div>
+          <h2 className="section-title">
+            Album <span className="text-pink">Tuyển Chọn</span>
+          </h2>
+          <p className="home-section-sub">Nghe trọn vẹn các album & tuyển tập nổi bật</p>
+        </div>
+        <Link className="home-see-all-link" to="/albums">
+          Xem tất cả →
+        </Link>
       </div>
-      <div className="albums-grid">
-        {albums.map((album) => (
-          <div key={album.id} className="album-card" onClick={() => navigate(`/albums/${album.id}`)} style={{ cursor: 'pointer' }}>
-            <img src={album.image} alt={album.title} className="album-cover" />
-            <h3 className="album-title">{album.title}</h3>
-            <p className="album-artist">{album.artist}</p>
-          </div>
-        ))}
-      </div>
-      <div className="view-all-container">
-        <Link className="btn-view-all" to="/albums">Xem tất cả</Link>
+      <div className="home-grid-6">
+        {albums.slice(0, 6).map((album) => {
+          const isThisAlbumPlaying = String(currentSong?.albumId || currentSong?.album_id) === String(album.id) && isPlaying;
+          return (
+            <div
+              key={album.id}
+              className="home-album-card"
+              onClick={() => navigate(`/albums/${album.id}`)}
+            >
+              <div className="home-album-cover-wrap">
+                <img
+                  src={album.cover || '/album.svg'}
+                  alt={album.title}
+                  className="home-album-cover"
+                  loading="lazy"
+                  onError={(e) => {
+                    e.currentTarget.onerror = null;
+                    e.currentTarget.src = '/album.svg';
+                  }}
+                />
+                <button
+                  type="button"
+                  className={`media-play-hover-btn ${isThisAlbumPlaying ? 'is-playing' : ''}`}
+                  onClick={(e) => onPlayAlbum(e, album)}
+                  title={isThisAlbumPlaying ? 'Tạm dừng' : `Phát ${album.title}`}
+                  aria-label={isThisAlbumPlaying ? 'Tạm dừng' : `Phát ${album.title}`}
+                >
+                  <img
+                    src={isThisAlbumPlaying ? '/Pause.svg' : '/Play.svg'}
+                    alt=""
+                    style={!isThisAlbumPlaying ? { marginLeft: '2px' } : {}}
+                  />
+                </button>
+              </div>
+              <h3 className="home-album-title" title={album.title}>{album.title}</h3>
+              <p className="home-album-artist" title={album.artists?.join(', ') || ''}>
+                <ArtistLinks artists={album.artistLinks} fallback={album.artists?.join(', ') || 'Nhiều nghệ sĩ'} />
+              </p>
+              <span className="home-album-meta">
+                {album.trackCount > 0 ? `${album.trackCount} bài hát` : 'Album'}
+              </span>
+            </div>
+          );
+        })}
       </div>
     </section>
   );
 }
 
-function CTASection() {
+function MoodStationsSection({ onPickStation }) {
+  return (
+    <section className="home-block">
+      <div className="home-section-head">
+        <div>
+          <h2 className="section-title">
+            Trạm Cảm Xúc <span className="text-pink">Smart Mood</span>
+          </h2>
+          <p className="home-section-sub">Chạm để phát ngay luồng nhạc AI theo đúng không khí bạn muốn</p>
+        </div>
+        <Link className="home-see-all-link" to="/discover">
+          Khám phá thêm →
+        </Link>
+      </div>
+      <div className="home-mood-stations-4">
+        {MOOD_STATIONS.map((st) => (
+          <button
+            key={st.code}
+            type="button"
+            className="home-station-card"
+            style={{ background: st.gradient }}
+            onClick={() => onPickStation(st.code)}
+          >
+            <h3 className="home-station-title">{st.title}</h3>
+            <p className="home-station-desc">{st.desc}</p>
+            <span className="home-station-cta">
+              <img src="/Play.svg" alt="" style={{ width: '12px', height: '12px', filter: 'brightness(0) invert(1)' }} />
+              Nghe theo tâm trạng
+            </span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function GuestCTASection() {
   const navigate = useNavigate();
-  const user = useAuthStore((state) => state.user);
-
-  const handleStartNow = () => {
-    navigate(user ? '/discover' : '/register');
-  };
-
   return (
     <section className="cta-section">
-      <h2 className="cta-title">Gia nhập nền tảng</h2>
+      <h2 className="cta-title">Trải nghiệm nghe nhạc cá nhân hóa cùng K-Square</h2>
       <p className="cta-description">
-        Tạo tài khoản để nghe nhạc, xem gói thành viên và nhận gợi ý nội dung cá nhân hóa.
+        Tạo tài khoản miễn phí để lưu playlist, theo dõi nghệ sĩ yêu thích và để AI Smart Mood học đúng gu nhạc của bạn.
       </p>
-      <button className="cta-button" type="button" onClick={handleStartNow}>Bắt đầu ngay</button>
+      <button className="cta-button" type="button" onClick={() => navigate('/register')}>
+        Đăng ký miễn phí ngay
+      </button>
     </section>
   );
 }
@@ -376,100 +477,105 @@ function CTASection() {
 // ==================== MAIN PAGE ====================
 
 function Home() {
-  const trendingSectionRef = useRef(null);
+  const navigate = useNavigate();
+  const { notify } = useToast();
+  const smartSectionRef = useRef(null);
   const user = useAuthStore((state) => state.user);
-  const cacheKey = `home_data_${user?.id || 'guest'}`;
+  const { currentSong, isPlaying, playSong, setPlaying } = usePlayerStore();
+  const hasPremium = Boolean(user?.isPremium || user?.role === 'ADMIN');
+
+  const cacheKey = `home_data_v2_${user?.id || 'guest'}`;
   const cachedInitial = getCached(cacheKey, 120000);
-  const [homeData, setHomeData] = useState(() => cachedInitial || EMPTY_HOME_DATA);
-  const [recMeta, setRecMeta] = useState(null); // { strategy, overrideReason, targetMood } từ /recommendations
+  const [homeData, setHomeData] = useState(() => cachedInitial?.homeData || EMPTY_HOME_DATA);
+  const [recMeta, setRecMeta] = useState(() => cachedInitial?.recMeta || null);
+  const [activeMood, setActiveMood] = useState('');
+  const [loadingMood, setLoadingMood] = useState(false);
   const [loading, setLoading] = useState(() => !cachedInitial);
   const [error, setError] = useState(null);
-  const [useMockData, setUseMockData] = useState(false);
   const [favoritedIds, setFavoritedIds] = useState([]);
+  const [followedIds, setFollowedIds] = useState(() => new Set());
 
   useEffect(() => {
     if (user) {
-      getFavoriteIds().then(ids => setFavoritedIds(ids)).catch(() => {});
+      getFavoriteIds().then((ids) => setFavoritedIds(ids.map(Number))).catch(() => {});
+      getFollowedArtistIds().then((ids) => setFollowedIds(new Set(ids.map(Number)))).catch(() => {});
     } else {
       setFavoritedIds([]);
+      setFollowedIds(new Set());
     }
   }, [user]);
 
   const loadHomeData = useCallback(async ({ silent = false } = {}) => {
-    if (!silent) {
-      setLoading(true);
-    }
+    if (!silent) setLoading(true);
     setError(null);
-    setUseMockData(false);
-    
+
     try {
-      const [popularResult, trendingResult, releasesResult, videoResult, recommendationsResult, artistsResult] = await Promise.allSettled([
-        listPopularMedia({ limit: 7, mediaType: 'AUDIO' }),
-        listTrendingMedia({ limit: 6, mediaType: 'AUDIO', window: '7d' }),
-        listMedia({ limit: 5, type: 'AUDIO' }),
-        listMedia({ limit: 3, type: 'VIDEO' }),
-        listRecommendations({ limit: 5 }), // khách vẫn gọi được (optionalAuth -> Cold Start)
-        listPublicArtists({ limit: 6 })
+      const [
+        recResult,
+        popularResult,
+        releasesResult,
+        trendingResult,
+        artistsResult,
+        albumsResult
+      ] = await Promise.allSettled([
+        listRecommendations({ limit: 6 }),
+        listPopularMedia({ limit: 6, mediaType: 'AUDIO' }),
+        listMedia({ limit: 6, type: 'AUDIO' }),
+        listTrendingMedia({ limit: 8, mediaType: 'AUDIO', window: '7d' }),
+        listPublicArtists({ limit: 6, sort: 'popular' }),
+        listPublicAlbums({ limit: 6 })
       ]);
 
-      const popularItems = popularResult.status === 'fulfilled' ? popularResult.value.items || [] : [];
-      const trendingItems = trendingResult.status === 'fulfilled' ? trendingResult.value.items || [] : [];
-      const releaseItems = releasesResult.status === 'fulfilled' ? releasesResult.value.items || [] : [];
-      const videoItems = videoResult.status === 'fulfilled' ? videoResult.value.items || [] : [];
-      const recommendationItems = recommendationsResult.status === 'fulfilled' ? recommendationsResult.value.items || [] : [];
-      const artistItems = artistsResult.status === 'fulfilled' ? artistsResult.value.items || [] : [];
-      
-      setRecMeta(recommendationsResult.status === 'fulfilled' && recommendationItems.length
-        ? {
-          strategy: recommendationsResult.value.strategy,
-          overrideReason: recommendationsResult.value.overrideReason,
-          targetMood: recommendationsResult.value.targetMood
-        }
-        : null);
+      const recPayload = recResult.status === 'fulfilled' ? recResult.value : null;
+      const recItems = (recPayload?.items || []).map(normalizeMediaItem);
+      const popularItems = (popularResult.status === 'fulfilled' ? popularResult.value?.items || [] : []).map(normalizeMediaItem);
+      const releaseItems = (releasesResult.status === 'fulfilled' ? releasesResult.value?.items || [] : []).map(normalizeMediaItem);
+      const trendingItems = (trendingResult.status === 'fulfilled' ? trendingResult.value?.items || [] : []).map(normalizeMediaItem);
+      const artistItems = (artistsResult.status === 'fulfilled' ? artistsResult.value?.items || [] : []).map(normalizeArtist);
+      const albumItems = (albumsResult.status === 'fulfilled' ? albumsResult.value?.items || [] : []).map(normalizeAlbum);
 
-      const catalogItems = [...popularItems, ...trendingItems, ...releaseItems, ...videoItems, ...recommendationItems];
+      const topSongs = recItems.length >= 6
+        ? recItems.slice(0, 6)
+        : [...recItems, ...popularItems.filter((p) => !recItems.some((r) => r.id === p.id))].slice(0, 6);
+
+      const nextRecMeta = recPayload
+        ? {
+            strategy: recPayload.strategy,
+            overrideReason: recPayload.overrideReason,
+            targetMood: recPayload.targetMood
+          }
+        : null;
 
       const nextHomeData = {
-        topSongs: (recommendationItems.length ? recommendationItems : popularItems).map(mapSong),
-        newReleases: releaseItems.map(mapSong),
-        trendingSongs: trendingItems.map(mapTrendingSong),
-        artists: artistItems.map(normalizeArtist),
-        videos: videoItems.map(mapSong),
-        albums: uniqueAlbums(catalogItems)
+        topSongs,
+        newReleases: releaseItems.slice(0, 6),
+        trendingSongs: trendingItems.slice(0, 8),
+        artists: artistItems.slice(0, 6),
+        albums: albumItems.slice(0, 6)
       };
 
-      const failedCriticalRequests = [popularResult, trendingResult, releasesResult, videoResult]
-        .filter((result) => result.status === 'rejected');
-
-      if (failedCriticalRequests.length === 4) {
+      const failedCritical = [popularResult, releasesResult, trendingResult].filter((r) => r.status === 'rejected');
+      if (failedCritical.length === 3 && !topSongs.length) {
         throw new Error('Không thể kết nối đến máy chủ');
       }
 
       setHomeData(nextHomeData);
-      setCached(cacheKey, nextHomeData);
+      setRecMeta(nextRecMeta);
+      setCached(cacheKey, { homeData: nextHomeData, recMeta: nextRecMeta });
     } catch (requestError) {
       if (!silent) {
-        setError(requestError.message || 'Network Error');
-        // Fallback: Sử dụng mock data
-        setHomeData({
-          topSongs: MOCK_HOME_DATA.topSongs.map(mapSong),
-          newReleases: MOCK_HOME_DATA.newReleases.map(mapSong),
-          trendingSongs: MOCK_HOME_DATA.trendingSongs.map(mapTrendingSong),
-          artists: MOCK_HOME_DATA.artists,
-          videos: MOCK_HOME_DATA.videos.map(mapSong),
-          albums: uniqueAlbums(MOCK_HOME_DATA.albums)
-        });
-        setUseMockData(true);
+        setError(requestError.message || 'Không thể tải dữ liệu trang chủ.');
       }
     } finally {
       setLoading(false);
     }
-  }, [cacheKey, user]);
+  }, [cacheKey]);
 
   useEffect(() => {
     const cached = getCached(cacheKey, 120000);
     if (cached) {
-      setHomeData(cached);
+      setHomeData(cached.homeData);
+      setRecMeta(cached.recMeta);
       setLoading(false);
       loadHomeData({ silent: true });
     } else {
@@ -477,63 +583,195 @@ function Home() {
     }
   }, [cacheKey, loadHomeData]);
 
+  const handleSelectMood = async (moodCode) => {
+    setActiveMood(moodCode);
+    setLoadingMood(true);
+    try {
+      const payload = await listRecommendations({
+        mood: moodCode || undefined,
+        limit: 6
+      });
+      const items = (payload?.items || []).map(normalizeMediaItem);
+      setHomeData((prev) => ({ ...prev, topSongs: items.slice(0, 6) }));
+      setRecMeta({
+        strategy: payload?.strategy,
+        overrideReason: payload?.overrideReason,
+        targetMood: payload?.targetMood || moodCode || null
+      });
+    } catch (err) {
+      notify(err?.message || 'Không tải được gợi ý theo tâm trạng.', 'error');
+    } finally {
+      setLoadingMood(false);
+    }
+  };
+
+  const handlePlayRecommended = () => {
+    const playable = (homeData.topSongs || []).filter((t) => !t.isPremium || hasPremium);
+    if (!playable.length) {
+      navigate('/plans');
+      return;
+    }
+    playSong(playable[0], playable);
+  };
+
+  const handlePickStation = async (moodCode) => {
+    smartSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setActiveMood(moodCode);
+    setLoadingMood(true);
+    try {
+      const payload = await listRecommendations({ mood: moodCode, limit: 8 });
+      const items = (payload?.items || []).map(normalizeMediaItem);
+      setHomeData((prev) => ({ ...prev, topSongs: items.slice(0, 6) }));
+      setRecMeta({
+        strategy: payload?.strategy,
+        overrideReason: payload?.overrideReason,
+        targetMood: payload?.targetMood || moodCode
+      });
+      const playable = items.filter((t) => !t.isPremium || hasPremium);
+      if (playable.length) {
+        playSong(playable[0], playable);
+      }
+    } catch (err) {
+      notify(err?.message || 'Không phát được trạm cảm xúc.', 'error');
+    } finally {
+      setLoadingMood(false);
+    }
+  };
+
+  const handleToggleFollow = async (artist) => {
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+    const artistId = Number(artist.id);
+    const wasFollowing = followedIds.has(artistId);
+    const nextSet = new Set(followedIds);
+    if (wasFollowing) nextSet.delete(artistId);
+    else nextSet.add(artistId);
+    setFollowedIds(nextSet);
+
+    setHomeData((prev) => ({
+      ...prev,
+      artists: prev.artists.map((a) => (
+        Number(a.id) === artistId
+          ? { ...a, followerCount: Math.max(0, Number(a.followerCount || 0) + (wasFollowing ? -1 : 1)) }
+          : a
+      ))
+    }));
+
+    try {
+      const res = wasFollowing ? await unfollowArtist(artistId) : await followArtist(artistId);
+      setHomeData((prev) => ({
+        ...prev,
+        artists: prev.artists.map((a) => (
+          Number(a.id) === artistId ? { ...a, followerCount: res.followerCount } : a
+        ))
+      }));
+      notify(
+        wasFollowing ? `Đã bỏ theo dõi ${artist.name}` : `Đang theo dõi ${artist.name}`,
+        'success'
+      );
+    } catch (err) {
+      setFollowedIds(followedIds);
+      notify(err?.message || 'Không cập nhật được trạng thái theo dõi', 'error');
+    }
+  };
+
+  const handlePlayAlbum = async (e, album) => {
+    e.stopPropagation();
+    const isLoaded = String(currentSong?.albumId || currentSong?.album_id) === String(album.id);
+    if (isLoaded) {
+      setPlaying(!isPlaying);
+      return;
+    }
+    try {
+      const rawTracks = await getPublicAlbumTracks(album.id);
+      const tracks = (Array.isArray(rawTracks) ? rawTracks : []).map((t) => ({
+        ...normalizeMediaItem(t),
+        albumId: album.id
+      }));
+      const playable = tracks.filter((t) => !t.isPremium || hasPremium);
+      if (!playable.length) {
+        notify('Album này cần gói Premium hoặc chưa có bài khả dụng.', 'info');
+        return;
+      }
+      playSong(playable[0], playable);
+    } catch (err) {
+      notify(err?.message || 'Không thể phát album này.', 'error');
+    }
+  };
+
   const hasContent = useMemo(
     () => Object.values(homeData).some((items) => items.length > 0),
     [homeData]
   );
 
-  const scrollToTrending = () => {
-    trendingSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
-  };
-
   return (
-    <>
-      <HeroSection onDiscoverClick={scrollToTrending} />
-      
+    <div className="home-v2-wrapper">
+      <HeroSection
+        onPlayRecommended={handlePlayRecommended}
+        onOpenSmartMood={() => smartSectionRef.current?.scrollIntoView({ behavior: 'smooth' })}
+        hasRecommended={homeData.topSongs.length > 0}
+      />
+
       {loading && (
-        <div className="empty-state">
-          <h2>Đang tải danh mục âm nhạc...</h2>
+        <div className="home-block">
+          <div className="home-grid-6">
+            {Array(6).fill(0).map((_, idx) => <div key={idx} className="home-card-skeleton" />)}
+          </div>
         </div>
       )}
-      
-      {!loading && error && !useMockData && (
+
+      {!loading && error && !hasContent && (
         <div className="empty-state">
           <h2>Không thể kết nối đến máy chủ</h2>
-          <p>{error || 'Vui lòng kiểm tra lại kết nối đến Backend API Gateway.'}</p>
-          <button className="btn-view-all" type="button" onClick={loadHomeData}>Thử lại</button>
-        </div>
-      )}
- 
-      {!loading && !hasContent && !useMockData && (
-        <div className="empty-state">
-          <h2>Mục này hiện tại chưa có nội dung công khai</h2>
-          <p>Tạo các bản ghi media public từ trang Admin để cập nhật trang chủ.</p>
+          <p>{error}</p>
+          <button className="btn-view-all" type="button" onClick={() => loadHomeData({ silent: false })}>
+            Thử lại
+          </button>
         </div>
       )}
 
       {!loading && hasContent && (
         <>
-          {useMockData && (
-            <div className="empty-state home-mock-banner">
-              <p>Đang hiển thị dữ liệu mẫu do chưa kết nối được máy chủ. <button type="button" className="btn-view-all" onClick={loadHomeData}>Thử lại</button></p>
-            </div>
-          )}
-          <MusicGrid
-            title="Gợi Ý Cho Bạn"
+          <SmartRecommendationSection
+            sectionRef={smartSectionRef}
             songs={homeData.topSongs}
-            viewAllTo="/home/media/weekly-top"
-            notice={recMeta && <RecommendationNotice {...recMeta} />}
-            recommendation={recMeta ? { strategy: recMeta.strategy, moodContext: recMeta.targetMood } : null}
+            recMeta={recMeta}
+            activeMood={activeMood}
+            loadingMood={loadingMood}
+            favoritedIds={favoritedIds}
+            onSelectMood={handleSelectMood}
+            onPlayAll={handlePlayRecommended}
           />
-          <MusicGrid title="Bài Hát Mới Nhất" songs={homeData.newReleases} viewAllTo="/home/media/new-releases" />
-          <TrendingSection trendingRef={trendingSectionRef} songs={homeData.trendingSongs} favoritedIds={favoritedIds} />
-          <ArtistsSection artists={homeData.artists} />
-          <VideosSection videos={homeData.videos} />
-          <AlbumsSection albums={homeData.albums} />
+
+          <NewReleasesSection
+            songs={homeData.newReleases}
+            favoritedIds={favoritedIds}
+          />
+
+          <TrendingSection
+            songs={homeData.trendingSongs}
+            favoritedIds={favoritedIds}
+          />
+
+          <ArtistsSection
+            artists={homeData.artists}
+            followedIds={followedIds}
+            onToggleFollow={handleToggleFollow}
+          />
+
+          <AlbumsSection
+            albums={homeData.albums}
+            onPlayAlbum={handlePlayAlbum}
+          />
+
+          <MoodStationsSection onPickStation={handlePickStation} />
         </>
       )}
-      <CTASection />
-    </>
+
+      {!user && <GuestCTASection />}
+    </div>
   );
 }
 

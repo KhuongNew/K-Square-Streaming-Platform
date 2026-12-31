@@ -6,10 +6,11 @@ import usePlayerStore from '../store/usePlayerStore';
 import { useToast } from '../components/ToastProvider';
 import ArtistLinks from '../components/ArtistLinks';
 import apiClient, { cacheBustedApiUrl } from '../services/apiClient';
-import { normalizeMediaItem } from '../services/catalogApi';
+import { normalizeArtist, normalizeMediaItem } from '../services/catalogApi';
 import { getCurrentUserSubscription } from '../services/paymentApi';
 import {
   listFavorites,
+  listFollowedArtists,
   listMyPlaylists,
   listRecentlyPlayed
 } from '../services/userLibraryApi';
@@ -36,8 +37,9 @@ function Profile() {
   const [working, setWorking] = useState(false);
   const [error, setError] = useState('');
 
-  const [counts, setCounts] = useState({ favorites: 0, recent: 0, playlists: 0 });
+  const [counts, setCounts] = useState({ favorites: 0, recent: 0, playlists: 0, following: 0 });
   const [recentTracks, setRecentTracks] = useState([]);
+  const [followedArtists, setFollowedArtists] = useState([]);
   const [recentLoading, setRecentLoading] = useState(true);
   const [recentError, setRecentError] = useState('');
 
@@ -95,17 +97,21 @@ function Profile() {
     setRecentLoading(true);
     setRecentError('');
     try {
-      const [favRes, plRes, recentRes] = await Promise.all([
+      const [favRes, plRes, recentRes, followRes] = await Promise.all([
         listFavorites({ limit: 1 }).catch(() => ({ pagination: { total: 0 }, total: 0 })),
         listMyPlaylists({ limit: 1 }).catch(() => ({ pagination: { total: 0 }, total: 0 })),
-        listRecentlyPlayed(12)
+        listRecentlyPlayed(12),
+        listFollowedArtists({ limit: 6 }).catch(() => ({ items: [], pagination: { total: 0 } }))
       ]);
       const favTotal = Number(favRes?.pagination?.total ?? favRes?.total ?? (favRes?.items?.length || 0));
       const plTotal = Number(plRes?.pagination?.total ?? plRes?.total ?? (plRes?.items?.length || 0));
       const recItems = (recentRes?.items || []).map(normalizeMediaItem);
       const recTotal = Number(recentRes?.total ?? recItems.length);
-      setCounts({ favorites: favTotal, recent: recTotal, playlists: plTotal });
+      const folItems = (followRes?.items || []).map(normalizeArtist);
+      const folTotal = Number(followRes?.pagination?.total ?? folItems.length);
+      setCounts({ favorites: favTotal, recent: recTotal, playlists: plTotal, following: folTotal });
       setRecentTracks(recItems);
+      setFollowedArtists(folItems);
     } catch (err) {
       setRecentError(err?.message || 'Không thể tải danh sách nghe gần đây.');
     } finally {
@@ -404,7 +410,52 @@ function Profile() {
           </div>
           <span className="pf-quick-arrow" aria-hidden="true">›</span>
         </button>
+
+        <button type="button" className="pf-quick-card" onClick={() => navigate('/library')}>
+          <div className="pf-quick-icon pf-quick-icon--pink">
+            <img src="/artist.svg" alt="" />
+          </div>
+          <div className="pf-quick-text">
+            <strong>Đang theo dõi</strong>
+            <span>{counts.following.toLocaleString('vi-VN')} nghệ sĩ</span>
+          </div>
+          <span className="pf-quick-arrow" aria-hidden="true">›</span>
+        </button>
       </section>
+
+      {followedArtists.length > 0 && (
+        <section className="pf-recent-section" style={{ marginBottom: '28px' }}>
+          <div className="pf-section-head">
+            <h2>Nghệ sĩ đang theo dõi</h2>
+            <button type="button" className="pf-link-btn" onClick={() => navigate('/library')}>
+              Xem tất cả →
+            </button>
+          </div>
+          <div className="home-artists-grid-6">
+            {followedArtists.map((artist) => (
+              <div
+                key={artist.id}
+                className="home-artist-card"
+                onClick={() => navigate(`/artists/${artist.id}`)}
+              >
+                <div className="home-artist-avatar-wrap" style={{ width: '88px', height: '88px' }}>
+                  <img
+                    src={artist.avatarUrl}
+                    alt={artist.name}
+                    className="home-artist-avatar"
+                    loading="lazy"
+                    onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/default_user_image.svg'; }}
+                  />
+                </div>
+                <h3 className="home-artist-name" title={artist.name}>{artist.name}</h3>
+                <p className="home-artist-followers" style={{ marginBottom: 0 }}>
+                  {Number(artist.followerCount || 0).toLocaleString('vi-VN')} người theo dõi
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* ─── HÀNG BÌA BÀI HÁT NGHE GẦN ĐÂY ─── */}
       <section className="pf-recent-section" ref={recentSectionRef}>

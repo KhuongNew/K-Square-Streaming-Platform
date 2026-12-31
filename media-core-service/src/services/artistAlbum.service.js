@@ -18,7 +18,7 @@ function paging(q){const page=q.page===undefined?1:Number(q.page);const limit=q.
 function pagination(rows,total,page,limit){return{items:rows,pagination:{page,limit,total,totalPages:Math.ceil(total/limit)}};}
 async function required(entity){if(!entity)error('Catalog resource not found',404,'NOT_FOUND');return entity;}
 
-async function listArtists(q){const p=paging(q);const r=await repo.listArtists({...p,query:text(q.query,'query',150)});return pagination(r.rows,r.total,p.page,p.limit);}
+async function listArtists(q){const p=paging(q);const sort=q.sort==='name'?'name':'popular';const r=await repo.listArtists({...p,query:text(q.query,'query',150),sort});return pagination(r.rows,r.total,p.page,p.limit);}
 const getArtist=(artistId)=>required(repo.findArtist(id(artistId,'artistId')));
 async function getArtistMedia(artistId){await getArtist(artistId);return repo.artistMedia(id(artistId));}
 async function getArtistAlbums(artistId,q){await getArtist(artistId);const p=paging(q);const r=await repo.listAlbums({...p,artistId:id(artistId),sort:'newest',publicOnly:true});return pagination(r.rows,r.total,p.page,p.limit);}

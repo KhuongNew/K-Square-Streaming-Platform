@@ -32,6 +32,58 @@ export async function unfavoriteAlbum(albumId) {
   return dataOf(response);
 }
 
+export async function getFollowedArtistIds() {
+  const response = await apiClient.get('/api/media/artists/follows/ids');
+  return dataOf(response).artistIds || [];
+}
+
+export async function listFollowedArtists(params = {}) {
+  const response = await apiClient.get('/api/media/artists/following', {
+    params: {
+      limit: params.limit || 24,
+      offset: params.offset || 0,
+      page: params.page || undefined
+    }
+  });
+  return dataOf(response);
+}
+
+export async function followArtist(artistId) {
+  const response = await apiClient.post(`/api/media/artists/${artistId}/follow`);
+  return dataOf(response);
+}
+
+export async function unfollowArtist(artistId) {
+  const response = await apiClient.delete(`/api/media/artists/${artistId}/follow`);
+  return dataOf(response);
+}
+
+export async function getSavedPlaylistIds() {
+  const response = await apiClient.get('/api/media/playlists/saved/ids');
+  return dataOf(response).playlistIds || [];
+}
+
+export async function listSavedPlaylists(params = {}) {
+  const response = await apiClient.get('/api/media/playlists/saved', {
+    params: {
+      limit: params.limit || 20,
+      offset: params.offset || 0,
+      page: params.page || undefined
+    }
+  });
+  return dataOf(response);
+}
+
+export async function savePublicPlaylist(playlistId) {
+  const response = await apiClient.post(`/api/media/playlists/${playlistId}/save`);
+  return dataOf(response);
+}
+
+export async function unsavePublicPlaylist(playlistId) {
+  const response = await apiClient.delete(`/api/media/playlists/${playlistId}/save`);
+  return dataOf(response);
+}
+
 export async function listMyPlaylists(params = {}) {
   const response = await apiClient.get('/api/media/playlists/me', {
     params: {

@@ -14,7 +14,11 @@ import {
   normalizeMediaItem
 } from '../services/catalogApi';
 import {
-  addMediaToDefaultPlaylist
+  addMediaToDefaultPlaylist,
+  followArtist,
+  getFavoriteIds,
+  getFollowedArtistIds,
+  unfollowArtist
 } from '../services/userLibraryApi';
 import '../assets/css/artist.css';
 import '../assets/css/album.css';
@@ -111,6 +115,54 @@ export default function ArtistDetail() {
   const { playSong, currentSong, isPlaying, setPlaying } = usePlayerStore();
   const { artist, media, albums, loading, error, refetch } = useArtistDetail(artistId);
   const [loadingAlbumId, setLoadingAlbumId] = useState(null);
+  const [isFollowing, setIsFollowing] = useState(false);
+  const [followerCount, setFollowerCount] = useState(0);
+  const [followBusy, setFollowBusy] = useState(false);
+  const [favoritedIds, setFavoritedIds] = useState([]);
+
+  useEffect(() => {
+    if (artist) {
+      setFollowerCount(Number(artist.followerCount || 0));
+    }
+  }, [artist]);
+
+  useEffect(() => {
+    if (!user) {
+      setIsFollowing(false);
+      setFavoritedIds([]);
+      return;
+    }
+    getFollowedArtistIds()
+      .then((ids) => setIsFollowing(ids.map(Number).includes(Number(artistId))))
+      .catch(() => {});
+    getFavoriteIds()
+      .then((ids) => setFavoritedIds(ids.map(Number)))
+      .catch(() => {});
+  }, [user, artistId]);
+
+  const handleToggleFollow = async () => {
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+    if (followBusy || !artist) return;
+    setFollowBusy(true);
+    const next = !isFollowing;
+    setIsFollowing(next);
+    setFollowerCount((c) => Math.max(0, c + (next ? 1 : -1)));
+    try {
+      const res = next ? await followArtist(artist.id) : await unfollowArtist(artist.id);
+      setIsFollowing(Boolean(res.isFollowing));
+      setFollowerCount(Number(res.followerCount ?? followerCount));
+      notify(next ? `Đang theo dõi ${artist.name}` : `Đã bỏ theo dõi ${artist.name}`, 'success');
+    } catch (err) {
+      setIsFollowing(!next);
+      setFollowerCount((c) => Math.max(0, c + (next ? -1 : 1)));
+      notify(err?.message || 'Không cập nhật được trạng thái theo dõi', 'error');
+    } finally {
+      setFollowBusy(false);
+    }
+  };
 
   const audioList = media.filter(m => m.type !== 'VIDEO');
   const videoList = media.filter(m => m.type === 'VIDEO');
@@ -227,12 +279,27 @@ export default function ArtistDetail() {
 
           <div className="art-header__meta">
             <h1 className="art-header__title">{artist.name}</h1>
+            <div className="art-header__stats" style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center', margin: '6px 0 12px', fontSize: '14px', color: 'rgba(255,255,255,0.75)' }}>
+              <strong style={{ color: '#fff' }}>{followerCount.toLocaleString('vi-VN')} người theo dõi</strong>
+              <span>•</span>
+              <span>{artist.mediaCount || audioList.length} bài hát</span>
+              <span>•</span>
+              <span>{artist.albumCount || albums.length} album</span>
+            </div>
             <p className="art-header__bio">{artist.bio || 'Chưa có thông tin tiểu sử.'}</p>
 
-            <div className="art-header__actions">
+            <div className="art-header__actions" style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'center' }}>
               <button type="button" className="art-btn art-btn--pink art-btn--large" onClick={handlePlayFirst}>
                 <img src="/Play.svg" alt="" className="btn-inline-icon" />
                 Phát bài đầu tiên
+              </button>
+              <button
+                type="button"
+                className={`art-btn art-btn--large ${isFollowing ? 'art-btn--following' : 'art-btn--outline'}`}
+                onClick={handleToggleFollow}
+                disabled={followBusy}
+              >
+                {isFollowing ? '✓ Đang theo dõi' : '+ Theo dõi'}
               </button>
             </div>
           </div>
@@ -252,6 +319,7 @@ export default function ArtistDetail() {
             songs={audioList}
             currentTrackId={currentSong?.id}
             isPlaying={isPlaying}
+            initialFavoritedIds={favoritedIds}
             onAddPlaylist={handleAddToPlaylist}
             onViewDetail={handleViewDetail}
             tableClassName="st"

@@ -29,15 +29,51 @@ async function recentHistory(userId) {
   return rows;
 }
 
-async function candidates({ limit, premiumAllowed, excludeMediaIds = [] }) {
+async function candidates({
+  limit,
+  premiumAllowed,
+  excludeMediaIds = [],
+  moodLabel = null,
+  seedContext = null
+}) {
   const conditions = ["m.status = 'ACTIVE'", "m.visibility = 'PUBLIC'"];
   const parameters = [];
   if (!premiumAllowed) conditions.push("m.access_tier = 'FREE'");
+  if (moodLabel) {
+    conditions.push('m.mood_label = ?');
+    parameters.push(moodLabel);
+  }
 
   const excluded = excludeMediaIds.slice(0, MAX_EXCLUDED_MEDIA);
   if (excluded.length) {
     conditions.push(`m.id NOT IN (${excluded.map(() => '?').join(', ')})`);
     parameters.push(...excluded);
+  }
+
+  let orderBy = 'COALESCE(m.release_date, DATE(m.created_at)) DESC, m.created_at DESC, m.id DESC';
+  if (seedContext) {
+    const relevanceParts = ['(m.audio_features_json IS NOT NULL) * 4'];
+    const orderParams = [];
+    if (seedContext.moodLabel) {
+      relevanceParts.push('(m.mood_label = ?) * 5');
+      orderParams.push(seedContext.moodLabel);
+    }
+    if (Array.isArray(seedContext.genreIds) && seedContext.genreIds.length) {
+      const gList = seedContext.genreIds.slice(0, 8).map(Number).filter(Number.isSafeInteger);
+      if (gList.length) {
+        relevanceParts.push(`EXISTS(SELECT 1 FROM media_genres smg WHERE smg.media_item_id = m.id AND smg.genre_id IN (${gList.join(',')})) * 4`);
+      }
+    }
+    if (Array.isArray(seedContext.artistIds) && seedContext.artistIds.length) {
+      const aList = seedContext.artistIds.slice(0, 8).map(Number).filter(Number.isSafeInteger);
+      if (aList.length) {
+        relevanceParts.push(`EXISTS(SELECT 1 FROM media_artists sma WHERE sma.media_item_id = m.id AND sma.artist_id IN (${aList.join(',')})) * 3`);
+      }
+    }
+    orderBy = `(${relevanceParts.join(' + ')}) DESC, COALESCE(mpm.popularity_score, 0) DESC, m.play_count DESC, m.id DESC`;
+    parameters.push(...orderParams);
+  } else if (moodLabel) {
+    orderBy = '(m.audio_features_json IS NOT NULL) DESC, COALESCE(mpm.popularity_score, 0) DESC, m.play_count DESC, m.id DESC';
   }
 
   const [rows] = await pool.execute(
@@ -63,8 +99,7 @@ async function candidates({ limit, premiumAllowed, excludeMediaIds = [] }) {
      LEFT JOIN genres g ON g.id = mg.genre_id
      WHERE ${conditions.join(' AND ')}
      GROUP BY m.id
-     ORDER BY COALESCE(m.release_date, DATE(m.created_at)) DESC,
-              m.created_at DESC, m.id DESC
+     ORDER BY ${orderBy}
      LIMIT ${limit}`,
     parameters
   );
@@ -176,10 +211,28 @@ async function insertFeedback(record) {
   return rows[0];
 }
 
+async function userFeedbackSignals(userId) {
+  const [rows] = await pool.execute(
+    `SELECT rf.media_item_id, rf.feedback_type,
+            COALESCE(rf.mood_context, m.mood_label) AS mood_label,
+            GROUP_CONCAT(DISTINCT ma.artist_id ORDER BY ma.artist_id) AS artist_ids
+     FROM recommendation_feedback rf
+     JOIN media_items m ON m.id = rf.media_item_id
+     LEFT JOIN media_artists ma ON ma.media_item_id = m.id
+     WHERE rf.user_id = ? AND rf.is_poison_suspect = 0
+     GROUP BY rf.id, rf.media_item_id, rf.feedback_type, mood_label
+     ORDER BY rf.created_at DESC
+     LIMIT 120`,
+    [userId]
+  );
+  return rows;
+}
+
 module.exports = {
   recentHistory,
   candidates,
   findSeedMediaById,
+  userFeedbackSignals,
   upsertInteraction,
   getRecentFeedbackActivity,
   insertFeedback,

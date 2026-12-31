@@ -1,0 +1,29 @@
+WARNING: core mtj jar files are not available as resources to this classloader (jdk.internal.loader.ClassLoaders$AppClassLoader@11a4022a)
+
+
+=== Attribute Selection on all input data ===
+
+Search Method:
+	Attribute ranking.
+
+Attribute Evaluator (supervised, Class (nominal): 54 mood_label):
+	Information Gain Ranking Filter
+
+Ranked attributes:
+ 0.704   14 spectral_flatness_mean
+ 0.687    8 spectral_centroid_mean
+ 0.671   12 spectral_rolloff_mean
+ 0.633   17 percussive_rms_mean
+ 0.632    2 onset_strength_mean
+ 0.595   28 mfcc_1_mean
+ 0.571   26 chroma_stft_mean
+ 0.571   20 spectral_contrast_2_mean
+ 0.542   18 percussive_harmonic_ratio
+ 0.538   21 spectral_contrast_3_mean
+ 0.535   10 spectral_bandwidth_mean
+ 0.521   29 mfcc_2_mean
+ 0.49     6 zcr_mean
+ 0.483   22 spectral_contrast_4_mean
+
+Selected attributes: 14,8,12,17,2,28,26,20,18,21,10,29,6,22 : 14
+
