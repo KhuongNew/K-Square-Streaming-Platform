@@ -103,11 +103,11 @@ services:
       MEDIA_STORAGE_DRIVER: ${MEDIA_STORAGE_DRIVER:-local}
       MEDIA_STORAGE_LOCAL_ROOT: storage/uploads
       LOCAL_STORAGE_ROOT: storage/uploads
-      MINIO_ENDPOINT: minio
-      MINIO_PORT: 9000
-      MINIO_USE_SSL: "false"
-      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-ksquare_minio_dev}
-      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-ksquare_minio_dev_secret}
+      MINIO_ENDPOINT: ${MINIO_ENDPOINT:-minio}
+      MINIO_PORT: ${MINIO_PORT:-9000}
+      MINIO_USE_SSL: ${MINIO_USE_SSL:-false}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-${MINIO_ROOT_USER:-ksquare_minio_dev}}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-${MINIO_ROOT_PASSWORD:-ksquare_minio_dev_secret}}
       MINIO_BUCKET: ${MINIO_BUCKET:-ksquare-media}
       AUTH_AVATAR_BUCKET: ${AUTH_AVATAR_BUCKET:-profile-assets}
       MINIO_REGION: ${MINIO_REGION:-us-east-1}

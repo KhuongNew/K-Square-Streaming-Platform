@@ -14,7 +14,12 @@ function handler(action, statusCode = 200) {
 module.exports = {
   favorite: handler((req) => service.favorite(req.params.mediaId, req.headers)),
   unfavorite: handler((req) => service.unfavorite(req.params.mediaId, req.headers)),
+  favoriteAlbum: handler((req) => service.favoriteAlbum(req.params.albumId, req.headers)),
+  unfavoriteAlbum: handler((req) => service.unfavoriteAlbum(req.params.albumId, req.headers)),
+  favoriteAlbumIds: handler((req) => service.favoriteAlbumIds(req.headers)),
   listFavorites: handler((req) => service.listFavorites(req.query, req.headers)),
+  listRecentlyPlayed: handler((req) => service.listRecentlyPlayed(req.query, req.headers)),
+  recordPlayHistory: handler((req) => service.recordPlayHistory(req.body, req.headers), 201),
   favoriteIds: handler((req) => service.favoriteIds(req.headers)),
   createPlaylist: handler(
     (req) => service.createPlaylist(req.body, req.headers),

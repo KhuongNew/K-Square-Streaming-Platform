@@ -317,6 +317,70 @@ async function pruneCatalog(payload) {
   };
 }
 
+let trendingCache = null;
+let trendingCacheAt = 0;
+
+function extractTrustedUserId(headers) {
+  const expected = process.env.AUTH_CONTEXT_HEADER_SECRET || 'dev_gateway_internal_secret';
+  const id = Number(headers?.['x-user-id']);
+  if (headers?.['x-gateway-auth'] === 'true' && headers?.['x-auth-context-secret'] === expected && Number.isSafeInteger(id) && id > 0) {
+    return id;
+  }
+  return null;
+}
+
+async function getTrendingKeywords(limit = 8) {
+  const safeLimit = Math.min(Math.max(Number(limit) || 8, 1), 20);
+  if (trendingCache && trendingCache.limit === safeLimit && Date.now() - trendingCacheAt < 60 * 1000) {
+    return trendingCache.items;
+  }
+  const items = await searchRepository.listTrendingKeywords(safeLimit);
+  trendingCache = { limit: safeLimit, items };
+  trendingCacheAt = Date.now();
+  return items;
+}
+
+async function getSearchHistory(headers, limit = 10) {
+  const userId = extractTrustedUserId(headers);
+  if (!userId) return [];
+  return searchRepository.listUserSearchHistory(userId, limit);
+}
+
+async function addSearchHistory(headers, rawQuery) {
+  const text = String(rawQuery || '').replace(/\s+/g, ' ').trim();
+  if (!text || text.length < 1) return { recorded: false };
+  const userId = extractTrustedUserId(headers);
+  const normalized = text.toLowerCase();
+  await searchRepository.recordSearchHistory(userId, text, normalized);
+  trendingCache = null;
+  return { recorded: true, keyword: text };
+}
+
+async function clearSearchHistory(headers) {
+  const userId = extractTrustedUserId(headers);
+  if (!userId) {
+    const err = new Error('Authentication required');
+    err.statusCode = 401;
+    err.code = 'UNAUTHORIZED';
+    throw err;
+  }
+  const deleted = await searchRepository.clearUserSearchHistory(userId);
+  return { deleted };
+}
+
+async function deleteSearchHistoryItem(headers, idValue) {
+  const userId = extractTrustedUserId(headers);
+  if (!userId) {
+    const err = new Error('Authentication required');
+    err.statusCode = 401;
+    err.code = 'UNAUTHORIZED';
+    throw err;
+  }
+  const id = validateMediaId(idValue);
+  const deleted = await searchRepository.deleteUserSearchHistoryItem(userId, id);
+  return { deleted };
+}
+
 module.exports = {
   search,
   suggestions,
@@ -326,6 +390,11 @@ module.exports = {
   indexCatalog,
   deleteCatalog,
   pruneCatalog,
+  getTrendingKeywords,
+  getSearchHistory,
+  addSearchHistory,
+  clearSearchHistory,
+  deleteSearchHistoryItem,
   internals: {
     scoreDocument,
     stableRelevanceSort

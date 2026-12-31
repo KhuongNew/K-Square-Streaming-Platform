@@ -17,6 +17,21 @@ export async function unfavoriteMedia(mediaId) {
   return dataOf(response);
 }
 
+export async function getFavoriteAlbumIds() {
+  const response = await apiClient.get('/api/media/albums/favorites/ids');
+  return dataOf(response).albumIds || [];
+}
+
+export async function favoriteAlbum(albumId) {
+  const response = await apiClient.post(`/api/media/albums/${albumId}/favorite`);
+  return dataOf(response);
+}
+
+export async function unfavoriteAlbum(albumId) {
+  const response = await apiClient.delete(`/api/media/albums/${albumId}/favorite`);
+  return dataOf(response);
+}
+
 export async function listMyPlaylists(params = {}) {
   const response = await apiClient.get('/api/media/playlists/me', {
     params: {
@@ -36,6 +51,16 @@ export async function listFavorites(params = {}) {
       page: params.page || undefined
     }
   });
+  return dataOf(response);
+}
+
+export async function listRecentlyPlayed(limit = 20) {
+  const response = await apiClient.get('/api/media/history/recent', { params: { limit } });
+  return dataOf(response);
+}
+
+export async function recordPlayHistory(mediaId) {
+  const response = await apiClient.post('/api/media/history/recent', { mediaId });
   return dataOf(response);
 }
 

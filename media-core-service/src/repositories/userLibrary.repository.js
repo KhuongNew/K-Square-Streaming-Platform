@@ -3,7 +3,19 @@ const pool = require('../config/db');
 const mediaColumns = `
   m.id, m.title, m.slug, m.description, m.media_type, m.album_id,
   m.cover_url, m.duration_seconds, m.release_date, m.visibility, m.status,
-  m.access_tier, m.play_count, m.last_played_at, m.created_at, m.updated_at
+  m.access_tier, m.play_count, m.last_played_at, m.created_at, m.updated_at,
+  (SELECT GROUP_CONCAT(ar.id ORDER BY ma2.display_order, ar.name SEPARATOR ',')
+   FROM media_artists ma2
+   JOIN artists ar ON ar.id = ma2.artist_id
+   WHERE ma2.media_item_id = m.id) AS artist_ids,
+  (SELECT GROUP_CONCAT(ar.name ORDER BY ma2.display_order, ar.name SEPARATOR '||')
+   FROM media_artists ma2
+   JOIN artists ar ON ar.id = ma2.artist_id
+   WHERE ma2.media_item_id = m.id) AS artist_names,
+  (SELECT GROUP_CONCAT(g.name ORDER BY g.name SEPARATOR ', ')
+   FROM media_genres mg
+   JOIN genres g ON g.id = mg.genre_id
+   WHERE mg.media_item_id = m.id) AS genre_names
 `;
 
 async function withTransaction(callback) {
@@ -35,6 +47,49 @@ async function removeFavorite(userId, mediaId, executor = pool) {
     'DELETE FROM user_favorites WHERE user_id = ? AND media_item_id = ?',
     [userId, mediaId]
   );
+}
+
+async function countMediaFavorites(mediaId, executor = pool) {
+  const [rows] = await executor.execute(
+    'SELECT COUNT(*) AS total FROM user_favorites WHERE media_item_id = ?',
+    [mediaId]
+  );
+  return Number(rows[0]?.total || 0);
+}
+
+async function addAlbumFavorite(userId, albumId, executor = pool) {
+  await executor.execute(
+    `INSERT INTO album_favorites (user_id, album_id)
+     VALUES (?, ?)
+     ON DUPLICATE KEY UPDATE created_at = created_at`,
+    [userId, albumId]
+  );
+}
+
+async function removeAlbumFavorite(userId, albumId, executor = pool) {
+  await executor.execute(
+    'DELETE FROM album_favorites WHERE user_id = ? AND album_id = ?',
+    [userId, albumId]
+  );
+}
+
+async function countAlbumFavorites(albumId, executor = pool) {
+  const [rows] = await executor.execute(
+    'SELECT COUNT(*) AS total FROM album_favorites WHERE album_id = ?',
+    [albumId]
+  );
+  return Number(rows[0]?.total || 0);
+}
+
+async function favoriteAlbumIds(userId) {
+  const [rows] = await pool.execute(
+    `SELECT album_id
+     FROM album_favorites
+     WHERE user_id = ?
+     ORDER BY created_at DESC, id DESC`,
+    [userId]
+  );
+  return rows.map((row) => Number(row.album_id));
 }
 
 async function favoriteIds(userId) {
@@ -72,6 +127,41 @@ async function listFavorites(userId, filters) {
     parameters
   );
   return { items, total: Number(countRows[0]?.total || 0) };
+}
+
+async function listRecentlyPlayed(userId, limit = 20) {
+  const safeLimit = Math.min(Math.max(Number(limit) || 20, 1), 100);
+  const [countRows] = await pool.execute(
+    `SELECT COUNT(DISTINCT ph.media_item_id) AS total
+     FROM play_history ph
+     JOIN media_items m ON m.id = ph.media_item_id
+     WHERE ph.user_id = ? AND m.status = 'ACTIVE' AND m.visibility = 'PUBLIC'`,
+    [userId]
+  );
+  const [items] = await pool.execute(
+    `SELECT ${mediaColumns}, recent.last_played_at AS played_at
+     FROM (
+       SELECT media_item_id, MAX(played_at) AS last_played_at
+       FROM play_history
+       WHERE user_id = ?
+       GROUP BY media_item_id
+       ORDER BY last_played_at DESC
+       LIMIT ${safeLimit}
+     ) recent
+     JOIN media_items m ON m.id = recent.media_item_id
+     WHERE m.status = 'ACTIVE' AND m.visibility = 'PUBLIC'
+     ORDER BY recent.last_played_at DESC`,
+    [userId]
+  );
+  return { items, total: Number(countRows[0]?.total || 0) };
+}
+
+async function recordPlayHistory(userId, mediaId, durationSeconds = null) {
+  await pool.execute(
+    `INSERT INTO play_history (user_id, media_item_id, duration_seconds, progress_seconds, completed)
+     VALUES (?, ?, ?, 0, 0)`,
+    [userId, mediaId, durationSeconds]
+  );
 }
 
 async function countPlaylists(userId, executor = pool) {
@@ -231,8 +321,15 @@ module.exports = {
   withTransaction,
   addFavorite,
   removeFavorite,
+  countMediaFavorites,
+  addAlbumFavorite,
+  removeAlbumFavorite,
+  countAlbumFavorites,
+  favoriteAlbumIds,
   favoriteIds,
   listFavorites,
+  listRecentlyPlayed,
+  recordPlayHistory,
   countPlaylists,
   createPlaylist,
   findPlaylistById,

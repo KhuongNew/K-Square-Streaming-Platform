@@ -340,6 +340,59 @@ async function updatePopularityBatch(metrics) {
   return result.affectedRows;
 }
 
+async function listTrendingKeywords(limit = 8) {
+  const safeLimit = Math.min(Math.max(Number(limit) || 8, 1), 20);
+  const [rows] = await pool.execute(
+    `SELECT MAX(query_text) AS keyword, COUNT(*) AS search_count
+     FROM search_history
+     WHERE searched_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)
+     GROUP BY normalized_query
+     ORDER BY search_count DESC, MAX(searched_at) DESC
+     LIMIT ${safeLimit}`
+  );
+  return rows.map((r) => ({ keyword: r.keyword, count: Number(r.search_count || 0) }));
+}
+
+async function listUserSearchHistory(userId, limit = 10) {
+  const safeLimit = Math.min(Math.max(Number(limit) || 10, 1), 30);
+  const [rows] = await pool.execute(
+    `SELECT MAX(id) AS id, MAX(query_text) AS keyword, MAX(searched_at) AS searched_at
+     FROM search_history
+     WHERE user_id = ?
+     GROUP BY normalized_query
+     ORDER BY searched_at DESC
+     LIMIT ${safeLimit}`,
+    [userId]
+  );
+  return rows.map((r) => ({ id: Number(r.id), keyword: r.keyword, searchedAt: r.searched_at }));
+}
+
+async function recordSearchHistory(userId, queryText, normalizedQuery) {
+  await pool.execute(
+    `INSERT INTO search_history (user_id, query_text, normalized_query)
+     VALUES (?, ?, ?)`,
+    [userId || null, queryText.slice(0, 200), normalizedQuery.slice(0, 200)]
+  );
+}
+
+async function clearUserSearchHistory(userId) {
+  const [res] = await pool.execute('DELETE FROM search_history WHERE user_id = ?', [userId]);
+  return res.affectedRows;
+}
+
+async function deleteUserSearchHistoryItem(userId, historyId) {
+  const [rows] = await pool.execute(
+    'SELECT normalized_query FROM search_history WHERE id = ? AND user_id = ? LIMIT 1',
+    [historyId, userId]
+  );
+  if (!rows[0]) return 0;
+  const [res] = await pool.execute(
+    'DELETE FROM search_history WHERE user_id = ? AND normalized_query = ?',
+    [userId, rows[0].normalized_query]
+  );
+  return res.affectedRows;
+}
+
 module.exports = {
   searchDocuments,
   countDocuments,
@@ -354,4 +407,9 @@ module.exports = {
   ,findCatalogDocument
   ,deleteCatalogDocument
   ,pruneCatalogDocuments
+  ,listTrendingKeywords
+  ,listUserSearchHistory
+  ,recordSearchHistory
+  ,clearUserSearchHistory
+  ,deleteUserSearchHistoryItem
 };

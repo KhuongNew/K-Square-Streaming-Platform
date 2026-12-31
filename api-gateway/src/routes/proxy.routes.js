@@ -163,6 +163,7 @@ router.post('/api/payment/orders/:id/mock-fail', requireAuth);
 router.post('/api/payment/orders/:id/vnpay-url', requireAuth);
 router.get('/api/payment/users/me/subscription', requireAuth);
 router.get('/api/payment/users/me/entitlements', requireAuth);
+router.get('/api/payment/users/me/history', requireAuth);
 
 const requireAdmin = [requireAuth, requireRole('ADMIN')];
 const mediaCoreProxy = createServiceProxy({
@@ -176,6 +177,11 @@ router.post('/api/media/:id/interactions', requireAuth);
 router.post('/api/media/:id/recommendation-feedback', requireAuth);
 router.get('/api/media/favorites/ids', requireAuth);
 router.get('/api/media/favorites', requireAuth);
+router.get('/api/media/history/recent', requireAuth);
+router.post('/api/media/history/recent', requireAuth);
+router.get('/api/media/albums/favorites/ids', requireAuth);
+router.post('/api/media/albums/:albumId/favorite', requireAuth);
+router.delete('/api/media/albums/:albumId/favorite', requireAuth);
 router.post('/api/media/:mediaId/favorite', requireAuth);
 router.delete('/api/media/:mediaId/favorite', requireAuth);
 router.post('/api/media/playlists', requireAuth);
@@ -240,6 +246,10 @@ router.get('/api/media/:id/files', optionalAuth);
 router.get('/api/media/files/:fileId/download', optionalAuth);
 
 router.use('/api/admin', ...requireAdmin);
+router.get('/api/search/history', optionalAuth);
+router.post('/api/search/history', optionalAuth);
+router.delete('/api/search/history', requireAuth);
+router.delete('/api/search/history/:id', requireAuth);
 router.post('/api/search/index/media', ...requireAdmin);
 router.post('/api/search/index/media/popularity', ...requireAdmin);
 router.delete('/api/search/index/media/:mediaId', ...requireAdmin);

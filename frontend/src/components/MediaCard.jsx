@@ -3,6 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import useAuthStore from '../store/authStore';
 import usePlayerStore from '../store/usePlayerStore';
 import { useToast } from './ToastProvider';
+import ArtistLinks from './ArtistLinks';
 import { resolveApiUrl } from '../services/apiClient';
 import { normalizeMediaItem } from '../services/catalogApi';
 import {
@@ -144,7 +145,9 @@ const MediaCard = ({ media, onPlayOverride, queue = [] }) => {
             {item.title || 'Chưa có tiêu đề'}
           </Link>
         </h3>
-        <p className="media-card-artist" title={item.artist || ''}>{item.artist || 'Nghệ sĩ'}</p>
+        <p className="media-card-artist" title={item.artist || ''}>
+          <ArtistLinks artists={item.artistLinks} fallback={item.artist || 'Nghệ sĩ'} />
+        </p>
         <div className="media-card-meta-info">
           {Number(item.duration_seconds) > 0 ? (
             <span className="media-card-duration">{formatDuration(item.duration_seconds)}</span>

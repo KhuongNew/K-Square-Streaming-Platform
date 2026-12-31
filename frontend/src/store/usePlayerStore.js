@@ -28,6 +28,8 @@ const usePlayerStore = create((set, get) => ({
   shuffle: false,
   playbackTime: 0,
   playbackDuration: 0,
+  isFullscreen: false,
+  seekRequest: null,
 
   playSong(song, queue) {
     if (!song?.id) return;
@@ -67,6 +69,26 @@ const usePlayerStore = create((set, get) => ({
       playbackTime: Number.isFinite(playbackTime) ? playbackTime : 0,
       playbackDuration: Number.isFinite(playbackDuration) ? playbackDuration : 0
     });
+  },
+
+  setFullscreen(isFullscreen) {
+    set({ isFullscreen: Boolean(isFullscreen) });
+  },
+
+  toggleFullscreen() {
+    set((state) => ({ isFullscreen: !state.isFullscreen }));
+  },
+
+  requestSeek(timeSeconds) {
+    const safeTime = Math.max(0, Number(timeSeconds) || 0);
+    set({
+      seekRequest: { time: safeTime, nonce: Date.now() + Math.random() },
+      playbackTime: safeTime
+    });
+  },
+
+  clearSeekRequest() {
+    set({ seekRequest: null });
   },
 
   toggleShuffle() {
@@ -119,9 +141,11 @@ const usePlayerStore = create((set, get) => ({
   },
 
   playPrevious() {
-    const { queue, currentIndex } = get();
+    const { queue, currentIndex, repeatMode } = get();
     if (!queue.length) return;
-    const prevIndex = currentIndex <= 0 ? 0 : currentIndex - 1;
+    const prevIndex = currentIndex <= 0
+      ? (repeatMode === 'all' ? queue.length - 1 : 0)
+      : currentIndex - 1;
     set({
       currentSong: queue[prevIndex],
       currentIndex: prevIndex,
@@ -140,7 +164,9 @@ const usePlayerStore = create((set, get) => ({
       repeatMode: 'off',
       shuffle: false,
       playbackTime: 0,
-      playbackDuration: 0
+      playbackDuration: 0,
+      isFullscreen: false,
+      seekRequest: null
     });
   }
 }));

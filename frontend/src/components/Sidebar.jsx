@@ -88,7 +88,10 @@ function Sidebar() {
             <img src="/premium.svg" alt="" className="sidebar-icon" /> Xem gói Premium
           </NavLink>
           <NavLink to="/profile" onClick={closeMobile} className={({ isActive }) => `sidebar-nav-item ${isActive ? 'active' : ''}`}>
-            <img src="/setting.svg" alt="" className="sidebar-icon" /> Hồ sơ &amp; Cài đặt
+            <img src="/artist.svg" alt="" className="sidebar-icon" /> Hồ sơ
+          </NavLink>
+          <NavLink to="/settings" onClick={closeMobile} className={({ isActive }) => `sidebar-nav-item ${isActive ? 'active' : ''}`}>
+            <img src="/setting.svg" alt="" className="sidebar-icon" /> Cài đặt
           </NavLink>
           {user && (
             <button

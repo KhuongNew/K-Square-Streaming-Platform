@@ -40,14 +40,15 @@ async function createUniqueSlug(title, requestedSlug) {
 
 async function listMedia(query) {
   const filters = validateListQuery(query);
-  const items = await mediaRepository.list(filters);
+  const { items, total } = await mediaRepository.list(filters);
 
   return {
     items,
     pagination: {
       limit: filters.limit,
       offset: filters.offset,
-      count: items.length
+      count: items.length,
+      total
     }
   };
 }

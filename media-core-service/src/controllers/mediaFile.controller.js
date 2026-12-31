@@ -25,6 +25,7 @@ async function download(req, res, next) {
     res.setHeader('Content-Length', file.size);
     if (file.mimeType && file.mimeType.startsWith('image/')) {
       res.setHeader('Content-Disposition', `inline; filename="${file.downloadName}"`);
+      res.setHeader('Cache-Control', 'public, max-age=86400');
     } else {
       res.attachment(file.downloadName);
     }

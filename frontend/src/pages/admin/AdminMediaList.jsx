@@ -12,6 +12,7 @@ import {
   updateAdminMediaVisibility
 } from '../../services/adminApi';
 import { resolveApiUrl } from '../../services/apiClient';
+import { scrollToTop } from '../../utils/scroll';
 /**
  * AdminMediaList Component
  * Route: /admin/media
@@ -94,6 +95,11 @@ function AdminMediaList() {
     setFilteredMedia(media);
     setCurrentPage(1); // Reset to first page
   }, [media]);
+
+  const handlePageChange = (nextOrUpdater) => {
+    setCurrentPage(nextOrUpdater);
+    scrollToTop('smooth');
+  };
 
   // Pagination
   const totalPages = Math.ceil(filteredMedia.length / itemsPerPage);
@@ -356,7 +362,7 @@ function AdminMediaList() {
               <button
                 className="admin-pagination-btn"
                 disabled={currentPage === 1}
-                onClick={() => setCurrentPage(p => p - 1)}
+                onClick={() => handlePageChange(p => p - 1)}
               >
                 ← Prev
               </button>
@@ -366,7 +372,7 @@ function AdminMediaList() {
                   <button
                     key={page}
                     className={`admin-pagination-btn ${currentPage === page ? 'active' : ''}`}
-                    onClick={() => setCurrentPage(page)}
+                    onClick={() => handlePageChange(page)}
                   >
                     {page}
                   </button>
@@ -376,7 +382,7 @@ function AdminMediaList() {
               {totalPages > 5 && (
                 <button
                   className={`admin-pagination-btn ${currentPage === totalPages ? 'active' : ''}`}
-                  onClick={() => setCurrentPage(totalPages)}
+                  onClick={() => handlePageChange(totalPages)}
                 >
                   {totalPages}
                 </button>
@@ -384,7 +390,7 @@ function AdminMediaList() {
               <button
                 className="admin-pagination-btn"
                 disabled={currentPage === totalPages}
-                onClick={() => setCurrentPage(p => p + 1)}
+                onClick={() => handlePageChange(p => p + 1)}
               >
                 Next →
               </button>

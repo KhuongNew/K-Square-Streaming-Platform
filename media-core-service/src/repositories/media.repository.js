@@ -9,17 +9,23 @@ const mediaColumns = `
 
 const mediaSelect = `
   ${mediaColumns},
-  (SELECT GROUP_CONCAT(ar.name ORDER BY ma.display_order, ar.name SEPARATOR ', ')
+  (SELECT al.title FROM albums al WHERE al.id = media_items.album_id LIMIT 1) AS album_title,
+  (SELECT GROUP_CONCAT(ar.id ORDER BY ma.display_order, ar.name SEPARATOR ',')
+   FROM media_artists ma
+   JOIN artists ar ON ar.id = ma.artist_id
+   WHERE ma.media_item_id = media_items.id) AS artist_ids,
+  (SELECT GROUP_CONCAT(ar.name ORDER BY ma.display_order, ar.name SEPARATOR '||')
    FROM media_artists ma
    JOIN artists ar ON ar.id = ma.artist_id
    WHERE ma.media_item_id = media_items.id) AS artist_names,
   (SELECT GROUP_CONCAT(g.name ORDER BY g.name SEPARATOR ', ')
    FROM media_genres mg
    JOIN genres g ON g.id = mg.genre_id
-   WHERE mg.media_item_id = media_items.id) AS genre_names
+   WHERE mg.media_item_id = media_items.id) AS genre_names,
+  (SELECT COUNT(*) FROM user_favorites uf WHERE uf.media_item_id = media_items.id) AS favorite_count
 `;
 
-async function list({ type, q, limit, offset }) {
+async function list({ type, q, genre, accessTier, sort, limit, offset }) {
   const conditions = ["status = 'ACTIVE'", "visibility = 'PUBLIC'"];
   const parameters = [];
 
@@ -28,21 +34,49 @@ async function list({ type, q, limit, offset }) {
     parameters.push(type);
   }
 
+  if (accessTier) {
+    conditions.push('access_tier = ?');
+    parameters.push(accessTier);
+  }
+
+  if (genre) {
+    conditions.push(`EXISTS (
+      SELECT 1
+      FROM media_genres mg_f
+      JOIN genres g_f ON g_f.id = mg_f.genre_id
+      WHERE mg_f.media_item_id = media_items.id
+        AND (LOWER(g_f.name) = LOWER(?) OR LOWER(g_f.slug) = LOWER(?) OR LOWER(g_f.name) LIKE LOWER(?))
+    )`);
+    parameters.push(genre, genre, `%${genre}%`);
+  }
+
   if (q) {
     conditions.push('(title LIKE ? OR description LIKE ?)');
     const pattern = `%${q}%`;
     parameters.push(pattern, pattern);
   }
 
+  let orderBy = 'created_at DESC, id DESC';
+  if (sort === 'newest') {
+    orderBy = 'COALESCE(release_date, DATE(created_at)) DESC, id DESC';
+  } else if (sort === 'popular' || sort === 'trending') {
+    orderBy = 'play_count DESC, COALESCE(release_date, DATE(created_at)) DESC, id DESC';
+  }
+
+  const whereClause = conditions.join(' AND ');
+  const [countRows] = await pool.execute(
+    `SELECT COUNT(*) AS total FROM media_items WHERE ${whereClause}`,
+    parameters
+  );
   const [rows] = await pool.execute(
     `SELECT ${mediaSelect}
      FROM media_items
-     WHERE ${conditions.join(' AND ')}
-     ORDER BY created_at DESC
+     WHERE ${whereClause}
+     ORDER BY ${orderBy}
      LIMIT ${limit} OFFSET ${offset}`,
     parameters
   );
-  return rows;
+  return { items: rows, total: Number(countRows[0]?.total || 0) };
 }
 
 async function findById(id) {

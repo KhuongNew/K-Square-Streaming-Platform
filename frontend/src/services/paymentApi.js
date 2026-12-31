@@ -41,3 +41,8 @@ export async function getCurrentUserEntitlements() {
   const response = await apiClient.get('/api/payment/users/me/entitlements');
   return response.data.data.entitlements;
 }
+
+export async function getCurrentUserPaymentHistory(limit = 50) {
+  const response = await apiClient.get('/api/payment/users/me/history', { params: { limit } });
+  return response.data.data.transactions || [];
+}

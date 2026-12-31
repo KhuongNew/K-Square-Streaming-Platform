@@ -314,6 +314,30 @@ async function createCallback(values, executor = pool) {
   );
 }
 
+async function listUserPaymentHistory(userId, limit = 50, executor = pool) {
+  const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), 100);
+  const [rows] = await executor.execute(
+    `SELECT o.id, o.order_code, o.plan_id, p.code AS plan_code, p.name AS plan_name,
+            o.amount, o.currency, o.provider, o.status,
+            COALESCE(t.provider_transaction_reference, o.provider_order_reference) AS provider_reference,
+            inv.invoice_number,
+            o.paid_at, o.created_at
+     FROM payment_orders o
+     INNER JOIN plans p ON p.id = o.plan_id
+     LEFT JOIN (
+       SELECT order_id, MAX(provider_transaction_reference) AS provider_transaction_reference
+       FROM payment_transactions
+       GROUP BY order_id
+     ) t ON t.order_id = o.id
+     LEFT JOIN invoices inv ON inv.order_id = o.id
+     WHERE o.user_id = ?
+     ORDER BY COALESCE(o.paid_at, o.created_at) DESC, o.id DESC
+     LIMIT ${safeLimit}`,
+    [userId]
+  );
+  return rows;
+}
+
 module.exports = {
   withTransaction,
   listActivePlans,
@@ -335,5 +359,6 @@ module.exports = {
   createSubscription,
   findSubscriptionByOrderId,
   findActiveSubscriptionByUserId,
+  listUserPaymentHistory,
   createCallback
 };

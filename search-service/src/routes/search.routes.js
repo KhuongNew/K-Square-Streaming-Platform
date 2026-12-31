@@ -7,6 +7,11 @@ const router = express.Router();
 
 router.get('/', searchController.search);
 router.get('/suggestions', searchController.suggestions);
+router.get('/trending', searchController.trending);
+router.get('/history', searchController.history);
+router.post('/history', searchController.recordHistory);
+router.delete('/history', searchController.clearHistory);
+router.delete('/history/:id', searchController.deleteHistoryItem);
 router.post('/index/media', requireInternalIndexSecret, searchController.indexMedia);
 router.post('/index/catalog', requireInternalIndexSecret, searchController.indexCatalog);
 router.post('/index/catalog/prune', requireInternalIndexSecret, searchController.pruneCatalog);

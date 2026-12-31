@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import useAuthStore from '../store/authStore';
 import usePlayerStore from '../store/usePlayerStore';
 import { useToast } from './ToastProvider';
-import { favoriteMedia, unfavoriteMedia } from '../services/userLibraryApi';
+import ArtistLinks from './ArtistLinks';
+import { addMediaToDefaultPlaylist, favoriteMedia, unfavoriteMedia } from '../services/userLibraryApi';
 
 export default function SongTable({
   songs = [],
@@ -34,8 +35,9 @@ export default function SongTable({
   }, [initialFavoritedIds]);
 
   const formatDuration = (seconds) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
+    const totalSeconds = Math.max(0, Math.floor(Number(seconds) || 0));
+    const mins = Math.floor(totalSeconds / 60);
+    const secs = totalSeconds % 60;
     return `${mins}:${String(secs).padStart(2, '0')}`;
   };
 
@@ -48,10 +50,11 @@ export default function SongTable({
       return;
     }
 
-    if (currentTrackId === song.id) {
+    if (String(currentTrackId) === String(song.id)) {
       setPlaying(!isPlaying);
     } else {
-      playSong(song);
+      const playableQueue = songs.filter((item) => !item.isPremium || hasPremiumAccess);
+      playSong(song, playableQueue.length ? playableQueue : [song]);
     }
 
     if (onPlay) {
@@ -79,8 +82,10 @@ export default function SongTable({
     try {
       if (nowFav) {
         await favoriteMedia(songId);
+        notify('Đã thêm vào yêu thích', 'success');
       } else {
         await unfavoriteMedia(songId);
+        notify('Đã bỏ khỏi yêu thích', 'success');
         if (onFavoriteRemove) onFavoriteRemove(songId);
       }
     } catch (error) {
@@ -94,14 +99,28 @@ export default function SongTable({
     }
   };
 
-  const handleAction = (e, action, song) => {
+  const handleAction = async (e, action, song) => {
     e.stopPropagation();
     switch (action) {
       case 'playlist':
-        if (onAddPlaylist) onAddPlaylist(song);
+        if (onAddPlaylist) {
+          onAddPlaylist(song);
+        } else {
+          if (!user) {
+            navigate('/login');
+            return;
+          }
+          try {
+            await addMediaToDefaultPlaylist(song.id);
+            notify(`Đã thêm "${song.title}" vào playlist.`, 'success');
+          } catch (err) {
+            notify(err?.message || 'Không thêm được vào playlist', 'error');
+          }
+        }
         break;
       case 'detail':
         if (onViewDetail) onViewDetail(song);
+        else navigate(`/media/${song.id}`);
         break;
       default:
         break;
@@ -184,9 +203,12 @@ export default function SongTable({
         </thead>
         <tbody>
           {songs.map((song, idx) => {
-            const isCurrentTrack = currentTrackId === song.id;
+            const isCurrentTrack = String(currentTrackId) === String(song.id);
             const showPlayIcon = isCurrentTrack && isPlaying;
             const isFavorite = favorites.has(song.id);
+            const fullArtistLabel = Array.isArray(song.artistLinks) && song.artistLinks.length
+              ? song.artistLinks.map((a) => a.name).join(', ')
+              : (song.artist || 'Unknown Artist');
 
             return (
               <tr
@@ -198,40 +220,59 @@ export default function SongTable({
                 </td>
 
                 <td className={`${tableClassName}-col-title`}>
-                  <div className={`${tableClassName}-image-wrapper`}>
-                    <img
-                      src={song.cover || song.image || '/album.svg'}
-                      alt={song.title}
-                      className={`${tableClassName}-track-img`}
-                      onError={(e) => {
-                        e.currentTarget.onerror = null;
-                        e.currentTarget.src = '/album.svg';
-                      }}
-                    />
-                    <button
-                      className={`${tableClassName}-play-hover-btn`}
-                      type="button"
-                      onClick={(e) => handlePlayClick(e, song)}
-                      title={isCurrentTrack && isPlaying ? 'Tạm dừng' : 'Phát'}
-                      aria-label={isCurrentTrack && isPlaying ? `Tạm dừng ${song.title}` : `Phát ${song.title}`}
-                    >
+                  <div className={`${tableClassName}-title-flex`}>
+                    <div className={`${tableClassName}-image-wrapper`}>
                       <img
-                        src={showPlayIcon ? '/Pause.svg' : '/Play.svg'}
-                        alt=""
+                        src={song.cover || song.image || '/album.svg'}
+                        alt={song.title}
+                        className={`${tableClassName}-track-img`}
+                        loading="lazy"
+                        onError={(e) => {
+                          e.currentTarget.onerror = null;
+                          e.currentTarget.src = '/album.svg';
+                        }}
                       />
-                    </button>
-                  </div>
-                  <div className={`${tableClassName}-track-info`}>
-                    <span className={`${tableClassName}-track-title`} title={song.title}>{song.title}</span>
-                    {song.artist && (
-                      <span className={`${tableClassName}-track-artist-mobile`} title={song.artist}>{song.artist}</span>
-                    )}
+                      <button
+                        className={`${tableClassName}-play-hover-btn`}
+                        type="button"
+                        onClick={(e) => handlePlayClick(e, song)}
+                        title={isCurrentTrack && isPlaying ? 'Tạm dừng' : 'Phát'}
+                        aria-label={isCurrentTrack && isPlaying ? `Tạm dừng ${song.title}` : `Phát ${song.title}`}
+                      >
+                        <img
+                          src={showPlayIcon ? '/Pause.svg' : '/Play.svg'}
+                          alt=""
+                        />
+                      </button>
+                    </div>
+                    <div className={`${tableClassName}-track-info`}>
+                      <button
+                        type="button"
+                        className={`${tableClassName}-track-title ${tableClassName}-track-title-link`}
+                        title={`Xem chi tiết: ${song.title}`}
+                        onClick={(e) => handleAction(e, 'detail', song)}
+                      >
+                        {song.title}
+                      </button>
+                      {fullArtistLabel && (
+                        <span className={`${tableClassName}-track-artist-mobile`} title={fullArtistLabel}>
+                          <ArtistLinks artists={song.artistLinks} fallback={song.artist} />
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </td>
 
                 {showArtistColumn && (
-                  <td className={`${tableClassName}-col-artist`}>
-                    {song.artist}
+                  <td className={`${tableClassName}-col-artist`} title={fullArtistLabel}>
+                    <div className={`${tableClassName}-artist-ellipsis`} title={fullArtistLabel}>
+                      <ArtistLinks artists={song.artistLinks} fallback={song.artist} />
+                    </div>
+                    {fullArtistLabel.length > 24 && (
+                      <div className={`${tableClassName}-artist-tooltip`} role="tooltip">
+                        {fullArtistLabel}
+                      </div>
+                    )}
                   </td>
                 )}
 
@@ -246,17 +287,17 @@ export default function SongTable({
                 </td>
 
                 <td className={`${tableClassName}-col-actions`}>
-                  <button
-                    type="button"
-                    className={`${tableClassName}-icon-btn`}
-                    onClick={(e) => handleToggleFav(e, song.id)}
-                    title={isFavorite ? 'Bỏ yêu thích' : 'Yêu thích'}
-                    aria-label={isFavorite ? 'Bỏ yêu thích' : 'Yêu thích'}
-                  >
-                    <img src={isFavorite ? '/hearted.svg' : '/heart.svg'} alt="" />
-                  </button>
-                  
-                  {onAddPlaylist && (
+                  <div className={`${tableClassName}-col-actions-inner`}>
+                    <button
+                      type="button"
+                      className={`${tableClassName}-icon-btn`}
+                      onClick={(e) => handleToggleFav(e, song.id)}
+                      title={isFavorite ? 'Bỏ yêu thích' : 'Yêu thích'}
+                      aria-label={isFavorite ? 'Bỏ yêu thích' : 'Yêu thích'}
+                    >
+                      <img src={isFavorite ? '/hearted.svg' : '/heart.svg'} alt="" />
+                    </button>
+
                     <button
                       type="button"
                       className={`${tableClassName}-icon-btn`}
@@ -266,34 +307,22 @@ export default function SongTable({
                     >
                       <img src="/playlist.svg" alt="" />
                     </button>
-                  )}
 
-                  {onViewDetail && (
-                    <button
-                      type="button"
-                      className={`${tableClassName}-icon-btn`}
-                      onClick={(e) => handleAction(e, 'detail', song)}
-                      title="Xem chi tiết"
-                      aria-label="Xem chi tiết"
-                    >
-                      <img src="/info.svg" alt="" />
-                    </button>
-                  )}
-
-                  {showRemoveBtn && onRemove && (
-                    <button
-                      type="button"
-                      className={`${tableClassName}-icon-btn ${tableClassName}-icon-btn--danger`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onRemove(song.id);
-                      }}
-                      title="Xóa khỏi playlist"
-                      aria-label="Xóa khỏi playlist"
-                    >
-                      <img src="/trash.svg" alt="" />
-                    </button>
-                  )}
+                    {showRemoveBtn && onRemove && (
+                      <button
+                        type="button"
+                        className={`${tableClassName}-icon-btn ${tableClassName}-icon-btn--danger`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onRemove(song.id);
+                        }}
+                        title="Xóa khỏi playlist"
+                        aria-label="Xóa khỏi playlist"
+                      >
+                        <img src="/trash.svg" alt="" />
+                      </button>
+                    )}
+                  </div>
                 </td>
               </tr>
             );

@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { listPublicArtists, normalizeArtist } from '../services/catalogApi';
+import { getCached, setCached } from '../utils/pageCache';
+import { scrollToTop } from '../utils/scroll';
 import '../assets/css/artist.css';
 
 const USE_MOCK = false;
@@ -11,36 +13,48 @@ const MOCK_ARTISTS = [
 ];
 
 function useArtistList() {
-  const [artists, setArtists] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
   const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
+  const initialCached = getCached(`artists_p_${page}`, 120000);
+  const [artists, setArtists] = useState(() => initialCached?.artists || []);
+  const [loading, setLoading] = useState(() => !initialCached);
+  const [error, setError] = useState(null);
+  const [totalPages, setTotalPages] = useState(() => initialCached?.totalPages || 1);
 
   const load = useCallback(async () => {
-    setLoading(true);
+    const cacheKey = `artists_p_${page}`;
+    const cached = getCached(cacheKey, 120000);
+    if (cached) {
+      setArtists(cached.artists);
+      setTotalPages(cached.totalPages);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setError(null);
     try {
-      if (USE_MOCK) {
-        await new Promise(r => setTimeout(r, 400));
-        setArtists(MOCK_ARTISTS);
-        setTotalPages(1);
-      } else {
-        const result = await listPublicArtists({ page, limit: 12 });
-        const items = result.items || result.artists || [];
-        const total = result.pagination?.total || result.total || items.length;
-        setArtists(items.map(normalizeArtist));
-        setTotalPages(Math.max(1, Math.ceil(total / 12)));
-      }
+      const result = await listPublicArtists({ page, limit: 12 });
+      const items = (result.items || result.artists || []).map(normalizeArtist);
+      const total = result.pagination?.total || result.total || items.length;
+      const pages = Math.max(1, Math.ceil(total / 12));
+      setArtists(items);
+      setTotalPages(pages);
+      setCached(cacheKey, { artists: items, totalPages: pages });
     } catch (e) {
-      setError(e.message);
+      if (!cached) setError(e.message);
     } finally {
       setLoading(false);
     }
   }, [page]);
 
   useEffect(() => { load(); }, [load, page]);
-  return { artists, loading, error, refetch: load, page, setPage, totalPages };
+  const goToPage = useCallback((nextOrUpdater) => {
+    setPage((prev) => {
+      const next = typeof nextOrUpdater === 'function' ? nextOrUpdater(prev) : nextOrUpdater;
+      return Math.max(1, next);
+    });
+    scrollToTop('smooth');
+  }, []);
+  return { artists, loading, error, refetch: load, page, setPage: goToPage, totalPages };
 }
 
 function ArtistCard({ artist }) {

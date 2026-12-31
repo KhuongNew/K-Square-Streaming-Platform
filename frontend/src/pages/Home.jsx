@@ -12,6 +12,7 @@ import { listPublicArtists, normalizeArtist, normalizeMediaItem } from '../servi
 import useAuthStore from '../store/authStore';
 import usePlayerStore from '../store/usePlayerStore';
 import { useToast } from '../components/ToastProvider';
+import { getCached, setCached } from '../utils/pageCache';
 import MediaCard from '../components/MediaCard';
 import SongTable from '../components/SongTable';
 import '../assets/css/home.css';
@@ -374,8 +375,10 @@ function CTASection() {
 function Home() {
   const trendingSectionRef = useRef(null);
   const user = useAuthStore((state) => state.user);
-  const [homeData, setHomeData] = useState(EMPTY_HOME_DATA);
-  const [loading, setLoading] = useState(true);
+  const cacheKey = `home_data_${user?.id || 'guest'}`;
+  const cachedInitial = getCached(cacheKey, 120000);
+  const [homeData, setHomeData] = useState(() => cachedInitial || EMPTY_HOME_DATA);
+  const [loading, setLoading] = useState(() => !cachedInitial);
   const [error, setError] = useState(null);
   const [useMockData, setUseMockData] = useState(false);
   const [favoritedIds, setFavoritedIds] = useState([]);
@@ -388,8 +391,10 @@ function Home() {
     }
   }, [user]);
 
-  const loadHomeData = useCallback(async () => {
-    setLoading(true);
+  const loadHomeData = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setLoading(true);
+    }
     setError(null);
     setUseMockData(false);
     
@@ -412,14 +417,14 @@ function Home() {
       
       const catalogItems = [...popularItems, ...trendingItems, ...releaseItems, ...videoItems, ...recommendationItems];
 
-      setHomeData({
+      const nextHomeData = {
         topSongs: (recommendationItems.length ? recommendationItems : popularItems).map(mapSong),
         newReleases: releaseItems.map(mapSong),
         trendingSongs: trendingItems.map(mapTrendingSong),
         artists: artistItems.map(normalizeArtist),
         videos: videoItems.map(mapSong),
         albums: uniqueAlbums(catalogItems)
-      });
+      };
 
       const failedCriticalRequests = [popularResult, trendingResult, releasesResult, videoResult]
         .filter((result) => result.status === 'rejected');
@@ -427,26 +432,38 @@ function Home() {
       if (failedCriticalRequests.length === 4) {
         throw new Error('Không thể kết nối đến máy chủ');
       }
+
+      setHomeData(nextHomeData);
+      setCached(cacheKey, nextHomeData);
     } catch (requestError) {
-      setError(requestError.message || 'Network Error');
-      // Fallback: Sử dụng mock data
-      setHomeData({
-        topSongs: MOCK_HOME_DATA.topSongs.map(mapSong),
-        newReleases: MOCK_HOME_DATA.newReleases.map(mapSong),
-        trendingSongs: MOCK_HOME_DATA.trendingSongs.map(mapTrendingSong),
-        artists: MOCK_HOME_DATA.artists,
-        videos: MOCK_HOME_DATA.videos.map(mapSong),
-        albums: uniqueAlbums(MOCK_HOME_DATA.albums)
-      });
-      setUseMockData(true);
+      if (!silent) {
+        setError(requestError.message || 'Network Error');
+        // Fallback: Sử dụng mock data
+        setHomeData({
+          topSongs: MOCK_HOME_DATA.topSongs.map(mapSong),
+          newReleases: MOCK_HOME_DATA.newReleases.map(mapSong),
+          trendingSongs: MOCK_HOME_DATA.trendingSongs.map(mapTrendingSong),
+          artists: MOCK_HOME_DATA.artists,
+          videos: MOCK_HOME_DATA.videos.map(mapSong),
+          albums: uniqueAlbums(MOCK_HOME_DATA.albums)
+        });
+        setUseMockData(true);
+      }
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [cacheKey, user]);
 
   useEffect(() => {
-    loadHomeData();
-  }, [loadHomeData]);
+    const cached = getCached(cacheKey, 120000);
+    if (cached) {
+      setHomeData(cached);
+      setLoading(false);
+      loadHomeData({ silent: true });
+    } else {
+      loadHomeData({ silent: false });
+    }
+  }, [cacheKey, loadHomeData]);
 
   const hasContent = useMemo(
     () => Object.values(homeData).some((items) => items.length > 0),
