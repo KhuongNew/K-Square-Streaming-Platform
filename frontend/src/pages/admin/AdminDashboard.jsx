@@ -80,11 +80,11 @@ function AdminDashboard() {
     setError(null);
     try {
       const [mediaResult, draftResult, activeResult, artistsResult, albumsResult, popularResult, trendingResult, aiModelsRes, aiStatsRes] = await Promise.all([
-        listAdminMedia({ limit: 100, offset: 0 }),
-        listAdminMedia({ limit: 100, offset: 0, status: 'DRAFT' }),
-        listAdminMedia({ limit: 100, offset: 0, status: 'ACTIVE' }),
-        listAdminArtists({ limit: 100 }),
-        listAdminAlbums({ limit: 100 }),
+        listAdminMedia({ limit: 10, offset: 0 }),
+        listAdminMedia({ limit: 1, offset: 0, status: 'DRAFT' }),
+        listAdminMedia({ limit: 1, offset: 0, status: 'ACTIVE' }),
+        listAdminArtists({ limit: 1 }),
+        listAdminAlbums({ limit: 1 }),
         listPopularMedia({ limit: 5 }).catch(() => ({ items: [] })),
         listTrendingMedia({ limit: 5 }).catch(() => ({ items: [] })),
         listAiModels().catch(() => null),
@@ -93,13 +93,13 @@ function AdminDashboard() {
       const mediaItems = unwrapItems(mediaResult);
       const artists = unwrapItems(artistsResult);
       const albums = unwrapItems(albumsResult);
-      const aiModels = aiModelsRes?.items || [];
+      const aiModels = aiModelsRes?.models || aiModelsRes?.items || [];
       const activeAiModel = aiModels.find((m) => m.is_active) || aiModels[0] || null;
       const aiCleanFb = aiStatsRes?.segments
         ? aiStatsRes.segments.reduce((sum, s) => sum + Number(s.likes || 0) + Number(s.dislikes || 0), 0)
         : 0;
       const aiPoisonFb = aiStatsRes?.poisoning?.total_suspects
-        ?? (aiStatsRes?.segments ? aiStatsRes.segments.reduce((sum, s) => sum + Number(s.poison_suspects || 0), 0) : 0);
+        ?? (aiStatsRes?.segments ? aiStatsRes.segments.reduce((sum, s) => sum + Number(s.poison_suspect_count ?? s.poison_suspects ?? 0), 0) : 0);
       const toMediaCard = (item) => ({
         id: item.id,
         title: item.title,

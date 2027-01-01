@@ -1,5 +1,15 @@
 import { useMemo, useState } from 'react';
 
+function normalizeSearch(value) {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .trim();
+}
+
 export default function AdminSearchableSelect({
   label,
   value,
@@ -9,18 +19,28 @@ export default function AdminSearchableSelect({
   onChange
 }) {
   const [query, setQuery] = useState('');
-  const selected = options.find((option) => String(option.value) === String(value));
+  const indexed = useMemo(
+    () => options.map((option) => ({
+      ...option,
+      _norm: normalizeSearch(option.label)
+    })),
+    [options]
+  );
+  const selected = useMemo(
+    () => indexed.find((option) => String(option.value) === String(value)),
+    [indexed, value]
+  );
   const filtered = useMemo(() => {
-    const normalized = query.trim().toLowerCase();
-    if (!normalized) return options.slice(0, 20);
-    return options
-      .filter((option) => option.label.toLowerCase().includes(normalized))
-      .slice(0, 20);
-  }, [options, query]);
+    const normalized = normalizeSearch(query);
+    if (!normalized) return indexed.slice(0, 30);
+    return indexed
+      .filter((option) => option._norm.includes(normalized))
+      .slice(0, 30);
+  }, [indexed, query]);
 
   return (
     <div className="admin-form-group admin-searchable-select">
-      <label className="admin-form-label">{label}</label>
+      {label && <label className="admin-form-label">{label}</label>}
       <input
         type="search"
         className="admin-form-input"

@@ -131,7 +131,7 @@ function AdminAILyrics() {
     setLoading(true);
     setError('');
     try {
-      const data = await listAdminMedia({ limit: 100, offset: 0 });
+      const data = await listAdminMedia({ limit: 2000, offset: 0 });
       const items = unwrapItems(data);
       setMediaItems(items);
       if (!selectedMediaId && items[0]) {

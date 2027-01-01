@@ -17,8 +17,8 @@ export function unwrapItems(data) {
   return data?.items || data?.artists || data?.albums || data?.media || data || [];
 }
 
-export async function listAdminMedia(params = {}) {
-  const response = await apiClient.get('/api/admin/media', { params });
+export async function listAdminMedia(params = {}, config = {}) {
+  const response = await apiClient.get('/api/admin/media', { params, ...config });
   return dataOf(response);
 }
 
@@ -52,8 +52,8 @@ export async function deleteAdminMedia(id) {
   return dataOf(response);
 }
 
-export async function listAdminArtists(params = {}) {
-  const response = await apiClient.get('/api/admin/artists', { params });
+export async function listAdminArtists(params = {}, config = {}) {
+  const response = await apiClient.get('/api/admin/artists', { params, ...config });
   return dataOf(response);
 }
 
@@ -84,8 +84,8 @@ export async function uploadArtistAsset(id, assetType, file) {
   return dataOf(response);
 }
 
-export async function listAdminAlbums(params = {}) {
-  const response = await apiClient.get('/api/admin/albums', { params });
+export async function listAdminAlbums(params = {}, config = {}) {
+  const response = await apiClient.get('/api/admin/albums', { params, ...config });
   return dataOf(response);
 }
 

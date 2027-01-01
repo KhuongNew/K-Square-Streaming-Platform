@@ -175,7 +175,10 @@ function Modal({ title, onClose, children, footer, wide = false, labelId }) {
 function StatTile({ label, value, hint, tone = 'default' }) {
   return (
     <div className={`aim-stat-tile aim-stat-tile--${tone}`}>
-      <div className="aim-stat-label">{label}</div>
+      <div className="aim-stat-label">
+        <span className="aim-stat-dot" aria-hidden="true" />
+        <span>{label}</span>
+      </div>
       <div className="aim-stat-value">{value}</div>
       {hint && <div className="aim-stat-hint">{hint}</div>}
     </div>
@@ -888,15 +891,29 @@ function SegmentCard({ segment }) {
   return (
     <article className={`aim-segment ${low ? 'is-low' : ''}`} style={{ '--mood-color': meta?.color }}>
       <header className="aim-segment-head">
-        <div>
-          <div className="aim-segment-code">{segment.mood_label}</div>
+        <div className="aim-segment-identity">
+          <span className="aim-segment-badge">
+            <span className="aim-segment-dot" aria-hidden="true" />
+            <span>{segment.mood_label}</span>
+          </span>
           <div className="aim-segment-name">{meta?.label || segment.mood_label}</div>
         </div>
         <span className="aim-segment-count">{segment.media_count} bài</span>
       </header>
 
       <div className="aim-segment-rate">
-        <strong>{likeRate === null ? '—' : formatPercent(likeRate, 1)}</strong>
+        <div className="aim-segment-rate-row">
+          <strong>{likeRate === null ? '—' : formatPercent(likeRate, 1)}</strong>
+          {enough && !low && (
+            <span className="aim-segment-inline-ok" title={`Ổn định ở ngưỡng tham khảo ≥ ${Math.round(LOW_SATISFACTION_RATE * 100)}%`}>
+              <svg width="13" height="13" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <circle cx="10" cy="10" r="9" stroke="currentColor" strokeWidth="1.6" />
+                <path d="M6.2 10.2L8.8 12.8L13.8 7.6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <span>Ổn định</span>
+            </span>
+          )}
+        </div>
         <span>LIKE / (LIKE + DISLIKE)</span>
       </div>
 
@@ -916,9 +933,18 @@ function SegmentCard({ segment }) {
         <div><dt>Cờ poison</dt><dd className={segment.poison_suspect_count > 0 ? 'is-warn' : ''}>{segment.poison_suspect_count}</dd></div>
       </dl>
 
-      {!enough && <p className="aim-segment-flag is-muted">Mới có {total} phản hồi sạch — cần ≥ {MIN_SAMPLES_FOR_INSIGHT} để đánh giá.</p>}
-      {low && <p className="aim-segment-flag is-danger">Tỷ lệ hài lòng thấp — cân nhắc bổ sung mẫu chuẩn cho riêng phân khúc này và retrain .sav v2.</p>}
-      {enough && !low && <p className="aim-segment-flag is-good">Phân khúc ổn định ở ngưỡng tham khảo ≥ {Math.round(LOW_SATISFACTION_RATE * 100)}%.</p>}
+      <div className={`aim-segment-status ${!enough ? 'is-muted' : low ? 'is-danger' : 'is-good'}`}>
+        {!enough && <span>Mới có {total} phản hồi sạch (cần ≥ {MIN_SAMPLES_FOR_INSIGHT})</span>}
+        {low && <span>Dưới ngưỡng {Math.round(LOW_SATISFACTION_RATE * 100)}% — cần bổ sung mẫu &amp; retrain</span>}
+        {enough && !low && (
+          <>
+            <svg width="13" height="13" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M5 10.5L8.4 13.8L15 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <span>Đạt ngưỡng tham khảo ≥ {Math.round(LOW_SATISFACTION_RATE * 100)}%</span>
+          </>
+        )}
+      </div>
     </article>
   );
 }

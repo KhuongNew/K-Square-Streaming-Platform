@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useToast } from '../../components/ToastProvider';
+import AdminSearchableSelect from '../../components/admin/AdminSearchableSelect';
 import '../../assets/css/admin.css';
 import {
   addAlbumTrack,
@@ -49,7 +50,7 @@ function AdminAlbumTracks() {
       const [albumData, trackData, mediaData] = await Promise.all([
         getAdminAlbum(id),
         listAlbumTracks(id).catch(() => []),
-        listAdminMedia({ limit: 100, offset: 0, status: 'ACTIVE' }).catch(() => ({ items: [] }))
+        listAdminMedia({ limit: 2000, offset: 0, status: 'ACTIVE' }).catch(() => ({ items: [] }))
       ]);
       setAlbum({
         id: albumData.id,
@@ -199,15 +200,16 @@ function AdminAlbumTracks() {
           Click to add existing media to this album
         </p>
         <div className="admin-form-row">
-          <div className="admin-form-group">
-            <label className="admin-form-label">Media</label>
-            <select className="admin-form-select" value={trackForm.mediaId} onChange={(event) => setTrackForm((prev) => ({ ...prev, mediaId: event.target.value }))}>
-              <option value="">Select media...</option>
-              {availableMedia.map((item) => (
-                <option key={item.id} value={item.id}>{item.title}</option>
-              ))}
-            </select>
-          </div>
+          <AdminSearchableSelect
+            label={`Media (${availableMedia.length} tracks)`}
+            value={trackForm.mediaId}
+            options={availableMedia.map((item) => ({
+              value: item.id,
+              label: `${item.title}${item.artist_names ? ` — ${item.artist_names}` : ''} (#${item.id})`
+            }))}
+            placeholder="Search song title, artist, or ID..."
+            onChange={(value) => setTrackForm((prev) => ({ ...prev, mediaId: value }))}
+          />
           <div className="admin-form-group">
             <label className="admin-form-label">Disc</label>
             <input className="admin-form-input" type="number" min="1" value={trackForm.discNumber} onChange={(event) => setTrackForm((prev) => ({ ...prev, discNumber: event.target.value }))} />

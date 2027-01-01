@@ -45,7 +45,7 @@ function AdminAlbumForm() {
     async function loadForm() {
       setLoading(true);
       try {
-        const artistResult = await listAdminArtists({ limit: 100, offset: 0 }).catch(() => ({ items: [] }));
+        const artistResult = await listAdminArtists({ limit: 2000, offset: 0 }).catch(() => ({ items: [] }));
         setArtists(unwrapItems(artistResult));
         if (!isEdit) return;
         const album = await getAdminAlbum(id);

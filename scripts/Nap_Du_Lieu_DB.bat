@@ -2,10 +2,11 @@
 chcp 65001 >nul
 cd /d "%~dp0.."
 echo ============================================================
-echo   NAP TOAN BO CO SO DU LIEU K-SQUARE (LOCAL - KHONG CAN R2)
+echo   NAP TOAN BO CO SO DU LIEU K-SQUARE (CLOUDFLARE R2 MEDIA)
 echo ============================================================
 if not exist "Data\database_dump\ksquare_full_dump.sql" (
   echo [LOI] Khong tim thay file Data\database_dump\ksquare_full_dump.sql
+  echo Hay giai nen 28_Data.zip va dat thu muc Data\ vao thu muc goc du an.
   pause
   exit /b 1
 )
@@ -16,9 +17,10 @@ if %errorlevel% neq 0 (
   pause
   exit /b 1
 )
+echo Dang khoi dong lai media-core-service va search-service...
+docker compose restart media-core-service search-service
 echo.
 echo [THANH CONG] Da nap day du 4 database (auth_db, media_core_db, payment_db, search_db)!
-echo Hay khoi dong lai media-core-service de cap nhat cache neu can:
-echo   docker compose restart media-core-service search-service
+echo Truy cap ung dung tai: http://localhost:5173
 echo.
 pause

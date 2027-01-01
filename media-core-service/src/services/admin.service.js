@@ -37,6 +37,7 @@ async function listMedia(query) {
   const result = await repository.listMedia(filters);
   return {
     items: result.rows,
+    summary: result.summary,
     pagination: {
       limit: filters.limit,
       offset: filters.offset,
@@ -217,7 +218,7 @@ function resourceListOptions(name) {
   if (name === 'artists') {
     return {
       statuses: ['DRAFT', 'ACTIVE', 'INACTIVE'],
-      sorts: ['name', 'createdAt', 'mediaCount', 'albumCount'],
+      sorts: ['name', 'createdAt', 'followerCount', 'mediaCount', 'albumCount'],
       defaultSort: 'name'
     };
   }

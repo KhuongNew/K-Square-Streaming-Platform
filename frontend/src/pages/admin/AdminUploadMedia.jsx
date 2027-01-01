@@ -33,7 +33,7 @@ function AdminUploadMedia() {
   const supportedAudio = ['mp3', 'wav'];
 
   useEffect(() => {
-    listAdminArtists({ limit: 100, offset: 0 })
+    listAdminArtists({ limit: 2000, offset: 0 })
       .then((result) => setArtists(unwrapItems(result)))
       .catch(() => setArtists([]));
   }, []);

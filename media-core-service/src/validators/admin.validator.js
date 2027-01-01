@@ -114,8 +114,8 @@ function ids(value, field) {
 function pagination(query = {}) {
   const limit = query.limit === undefined ? 20 : Number(query.limit);
   const offset = query.offset === undefined ? 0 : Number(query.offset);
-  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
-    throw validationError('limit must be an integer between 1 and 100');
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 2000) {
+    throw validationError('limit must be an integer between 1 and 2000');
   }
   if (!Number.isSafeInteger(offset) || offset < 0) {
     throw validationError('offset must be a non-negative integer');

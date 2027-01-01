@@ -23,9 +23,29 @@ async function listMedia(filters) {
   const conditions = [];
   const params = [];
   if (filters.q) {
-    conditions.push('(m.title LIKE ? OR m.slug LIKE ? OR m.description LIKE ?)');
     const pattern = `%${filters.q}%`;
-    params.push(pattern, pattern, pattern);
+    const numericId = /^\d+$/.test(filters.q) ? Number(filters.q) : null;
+    const searchParts = [
+      'm.title LIKE ?',
+      'm.slug LIKE ?',
+      'a.title LIKE ?',
+      `EXISTS (
+        SELECT 1 FROM media_artists ma_s
+        JOIN artists ar_s ON ar_s.id = ma_s.artist_id
+        WHERE ma_s.media_item_id = m.id AND ar_s.name LIKE ?
+      )`,
+      `EXISTS (
+        SELECT 1 FROM media_genres mg_s
+        JOIN genres g_s ON g_s.id = mg_s.genre_id
+        WHERE mg_s.media_item_id = m.id AND g_s.name LIKE ?
+      )`
+    ];
+    params.push(pattern, pattern, pattern, pattern, pattern);
+    if (numericId) {
+      searchParts.push('m.id = ?');
+      params.push(numericId);
+    }
+    conditions.push(`(${searchParts.join(' OR ')})`);
   }
   for (const [field, column] of Object.entries({
     status: 'm.status',
@@ -63,19 +83,42 @@ async function listMedia(filters) {
   };
   const orderColumn = sortColumns[filters.sortBy] || 'm.updated_at';
   const orderDirection = filters.sortDir === 'asc' ? 'ASC' : 'DESC';
-  const [rows] = await pool.execute(
-    `SELECT ${mediaListColumns}, a.title AS album_title
-     FROM media_items m LEFT JOIN albums a ON a.id = m.album_id
-     ${where}
-     ORDER BY ${orderColumn} ${orderDirection}, m.id ${orderDirection}
-     LIMIT ${filters.limit} OFFSET ${filters.offset}`,
-    params
-  );
-  const [countRows] = await pool.execute(
-    `SELECT COUNT(*) AS total FROM media_items m ${where}`,
-    params
-  );
-  return { rows, total: Number(countRows[0].total) };
+  const [rows, countResult, summaryResult] = await Promise.all([
+    pool.execute(
+      `SELECT ${mediaListColumns}, a.title AS album_title
+       FROM media_items m LEFT JOIN albums a ON a.id = m.album_id
+       ${where}
+       ORDER BY ${orderColumn} ${orderDirection}, m.id ${orderDirection}
+       LIMIT ${filters.limit} OFFSET ${filters.offset}`,
+      params
+    ).then(([r]) => r),
+    pool.execute(
+      `SELECT COUNT(*) AS total
+       FROM media_items m LEFT JOIN albums a ON a.id = m.album_id
+       ${where}`,
+      params
+    ).then(([r]) => r),
+    pool.execute(
+      `SELECT
+         COUNT(*) AS allCount,
+         SUM(CASE WHEN status = 'DRAFT' THEN 1 ELSE 0 END) AS draftCount,
+         SUM(CASE WHEN visibility = 'PUBLIC' THEN 1 ELSE 0 END) AS publicCount,
+         SUM(CASE WHEN status = 'ACTIVE' THEN 1 ELSE 0 END) AS activeCount
+       FROM media_items
+       WHERE status <> 'DELETED'`
+    ).then(([r]) => r)
+  ]);
+  const s = summaryResult[0] || {};
+  return {
+    rows,
+    total: Number(countResult[0].total),
+    summary: {
+      all: Number(s.allCount || 0),
+      draft: Number(s.draftCount || 0),
+      public: Number(s.publicCount || 0),
+      active: Number(s.activeCount || 0)
+    }
+  };
 }
 
 async function createMedia(values) {
@@ -273,8 +316,17 @@ function resourceRepository(table, columns, orderColumn) {
       const params = [];
       const { q, limit, offset, artistId, status, sortBy, sortDir, minTrackCount, maxTrackCount, minMediaCount, maxMediaCount, minAlbumCount, maxAlbumCount } = filters;
       if (q) {
-        conditions.push(`(${columns.search.map((column) => `${column} LIKE ?`).join(' OR ')})`);
-        columns.search.forEach(() => params.push(`%${q}%`));
+        if (typeof columns.buildSearch === 'function') {
+          conditions.push(columns.buildSearch(q, params));
+        } else {
+          const searchParts = columns.search.map((column) => `${column} LIKE ?`);
+          columns.search.forEach(() => params.push(`%${q}%`));
+          if (/^\d+$/.test(q)) {
+            searchParts.push(`${table}.id = ?`);
+            params.push(Number(q));
+          }
+          conditions.push(`(${searchParts.join(' OR ')})`);
+        }
       }
       if (artistId) {
         conditions.push(`EXISTS (
@@ -300,19 +352,22 @@ function resourceRepository(table, columns, orderColumn) {
       const sortable = columns.sort || {};
       const orderBy = sortable[sortBy] || orderColumn;
       const direction = sortDir === 'desc' ? 'DESC' : 'ASC';
-      const [rows] = await pool.execute(
-        `SELECT ${columns.select} FROM ${table} ${where}
-         ${havingClause}
-         ORDER BY ${orderBy} ${direction}, ${table}.id ${direction} LIMIT ${limit} OFFSET ${offset}`,
-        [...params, ...havingParams]
-      );
-      const [countRows] = await pool.execute(
-        `SELECT COUNT(*) AS total FROM (
-          SELECT ${columns.countSelect || columns.select} FROM ${table} ${where}
-          ${havingClause}
-        ) counted`,
-        [...params, ...havingParams]
-      );
+      const countSql = having.length
+        ? `SELECT COUNT(*) AS total FROM (
+            SELECT ${columns.countSelect || columns.select} FROM ${table} ${where}
+            ${havingClause}
+          ) counted`
+        : `SELECT COUNT(*) AS total FROM ${table} ${where}`;
+      const countParams = having.length ? [...params, ...havingParams] : params;
+      const [rows, countRows] = await Promise.all([
+        pool.execute(
+          `SELECT ${columns.select} FROM ${table} ${where}
+           ${havingClause}
+           ORDER BY ${orderBy} ${direction}, ${table}.id ${direction} LIMIT ${limit} OFFSET ${offset}`,
+          [...params, ...havingParams]
+        ).then(([r]) => r),
+        pool.execute(countSql, countParams).then(([r]) => r)
+      ]);
       return { rows, total: Number(countRows[0].total) };
     },
     async find(id) {
@@ -350,6 +405,7 @@ function resourceRepository(table, columns, orderColumn) {
 const artists = resourceRepository('artists', {
   select: `id, name, slug, biography AS bio, image_url AS avatarUrl,
     cover_url AS coverUrl, status, created_at, updated_at,
+    (SELECT COUNT(*) FROM user_artist_follows uaf WHERE uaf.artist_id = artists.id) AS followerCount,
     (SELECT COUNT(DISTINCT ma.media_item_id)
      FROM media_artists ma
      JOIN media_items m ON m.id = ma.media_item_id
@@ -371,6 +427,7 @@ const artists = resourceRepository('artists', {
   sort: {
     name: 'artists.name',
     createdAt: 'artists.created_at',
+    followerCount: 'followerCount',
     mediaCount: 'mediaCount',
     albumCount: 'albumCount'
   },
@@ -394,6 +451,24 @@ const albums = resourceRepository('albums', {
      JOIN media_items m ON m.id = at.media_item_id
      WHERE at.album_id = albums.id AND m.status <> 'DELETED') AS trackCount`,
   search: ['title', 'slug'],
+  buildSearch(q, params) {
+    const pattern = `%${q}%`;
+    const parts = [
+      'albums.title LIKE ?',
+      'albums.slug LIKE ?',
+      `EXISTS (
+        SELECT 1 FROM album_artists aa_s
+        JOIN artists ar_s ON ar_s.id = aa_s.artist_id
+        WHERE aa_s.album_id = albums.id AND ar_s.name LIKE ?
+      )`
+    ];
+    params.push(pattern, pattern, pattern);
+    if (/^\d+$/.test(q)) {
+      parts.push('albums.id = ?');
+      params.push(Number(q));
+    }
+    return `(${parts.join(' OR ')})`;
+  },
   sort: {
     title: 'albums.title',
     releaseDate: 'albums.release_date',

@@ -1,58 +1,83 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useToast } from '../../components/ToastProvider';
+import AdminPagination from '../../components/admin/AdminPagination';
 import '../../assets/css/admin.css';
-import { scrollToTop } from '../../utils/scroll';
 import { deleteAdminAlbum, listAdminAlbums, listAdminArtists, unwrapItems } from '../../services/adminApi';
 import { resolveApiUrl } from '../../services/apiClient';
+
 /**
  * AdminAlbumList Component
  * Route: /admin/albums
- * Quản lý danh sách album
+ * Server-side paginated & debounced album management across all albums.
  */
 function AdminAlbumList() {
   const navigate = useNavigate();
   const { notify } = useToast();
   const [albums, setAlbums] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [totalItems, setTotalItems] = useState(0);
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [fetching, setFetching] = useState(false);
   const [error, setError] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
-  const [searchTerm, setSearchTerm] = useState('');
+  const [itemsPerPage, setItemsPerPage] = useState(20);
+  const [searchInput, setSearchInput] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [artistFilter, setArtistFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [minTrackCount, setMinTrackCount] = useState('');
   const [maxTrackCount, setMaxTrackCount] = useState('');
+  const [debouncedTracks, setDebouncedTracks] = useState({ min: '', max: '' });
   const [sortBy, setSortBy] = useState('title');
   const [sortDir, setSortDir] = useState('asc');
   const [artists, setArtists] = useState([]);
-  const itemsPerPage = 10;
+  const requestIdRef = useRef(0);
 
   useEffect(() => {
-    loadArtists();
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+    }, 260);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedTracks({ min: minTrackCount, max: maxTrackCount });
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [minTrackCount, maxTrackCount]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [debouncedSearch, artistFilter, statusFilter, debouncedTracks, sortBy, sortDir, itemsPerPage]);
+
+  useEffect(() => {
+    listAdminArtists({ limit: 2000, offset: 0, sortBy: 'name', sortDir: 'asc' })
+      .then((result) => setArtists(unwrapItems(result)))
+      .catch(() => setArtists([]));
   }, []);
 
-  useEffect(() => {
-    loadAlbums();
-    setCurrentPage(1);
-  }, [searchTerm, artistFilter, statusFilter, minTrackCount, maxTrackCount, sortBy, sortDir]);
-
-  const loadArtists = async () => {
-    const result = await listAdminArtists({ limit: 100, offset: 0 }).catch(() => ({ items: [] }));
-    setArtists(unwrapItems(result));
-  };
-
-  const loadAlbums = async () => {
-    setLoading(true);
+  const loadAlbums = useCallback(async (signal) => {
+    const reqId = ++requestIdRef.current;
+    setFetching(true);
     setError(null);
     try {
-      const params = { limit: 100, offset: 0, sortBy, sortDir };
-      if (searchTerm.trim()) params.q = searchTerm.trim();
+      const params = {
+        limit: itemsPerPage,
+        offset: (currentPage - 1) * itemsPerPage,
+        sortBy,
+        sortDir
+      };
+      if (debouncedSearch) params.q = debouncedSearch;
       if (artistFilter !== 'all') params.artistId = artistFilter;
       if (statusFilter !== 'all') params.status = statusFilter;
-      if (minTrackCount !== '') params.minTrackCount = minTrackCount;
-      if (maxTrackCount !== '') params.maxTrackCount = maxTrackCount;
-      const result = await listAdminAlbums(params);
-      setAlbums(unwrapItems(result).map((album) => ({
+      if (debouncedTracks.min !== '') params.minTrackCount = debouncedTracks.min;
+      if (debouncedTracks.max !== '') params.maxTrackCount = debouncedTracks.max;
+
+      const result = await listAdminAlbums(params, signal ? { signal } : {});
+      if (reqId !== requestIdRef.current) return;
+
+      const items = unwrapItems(result).map((album) => ({
         id: album.id,
         title: album.title,
         artist: album.artists?.map((artist) => artist.name).join(', ') || album.artistNames || 'No artist',
@@ -60,27 +85,37 @@ function AdminAlbumList() {
         trackCount: Number(album.trackCount || album.track_count || 0),
         status: album.status || 'ACTIVE',
         image: resolveApiUrl(album.coverUrl || album.cover_url) || '/album.svg',
-      })));
+      }));
+      setAlbums(items);
+      setTotalItems(Number(result?.pagination?.total ?? items.length));
     } catch (err) {
+      if (err?.code === 'ERR_CANCELED' || err?.name === 'CanceledError' || err?.name === 'AbortError') return;
+      if (reqId !== requestIdRef.current) return;
       setError(err.message || 'Could not load albums');
     } finally {
-      setLoading(false);
+      if (reqId === requestIdRef.current) {
+        setFetching(false);
+        setInitialLoading(false);
+      }
     }
-  };
+  }, [debouncedSearch, artistFilter, statusFilter, debouncedTracks, sortBy, sortDir, currentPage, itemsPerPage]);
 
-  const filtered = albums;
+  useEffect(() => {
+    const controller = new AbortController();
+    loadAlbums(controller.signal);
+    return () => controller.abort();
+  }, [loadAlbums]);
 
-  const totalPages = Math.ceil(filtered.length / itemsPerPage);
-  const paginatedAlbums = filtered.slice(
-    (currentPage - 1) * itemsPerPage,
-    currentPage * itemsPerPage
+  const artistOptions = useMemo(
+    () => artists.map((artist) => <option key={artist.id} value={artist.id}>{artist.name}</option>),
+    [artists]
   );
 
   const handleDelete = async (id) => {
     if (confirm('Delete this album? Media tracks will not be deleted.')) {
       try {
         await deleteAdminAlbum(id);
-        setAlbums(albums.filter(a => a.id !== id));
+        await loadAlbums();
         notify('Album deleted', 'success');
       } catch (err) {
         notify(err.message || 'Delete album failed', 'error');
@@ -88,7 +123,7 @@ function AdminAlbumList() {
     }
   };
 
-  if (loading) {
+  if (initialLoading) {
     return (
       <div style={{ textAlign: 'center', padding: '60px 20px' }}>
         <div className="admin-loading-spinner" style={{ margin: '0 auto', marginBottom: '16px' }} />
@@ -97,22 +132,11 @@ function AdminAlbumList() {
     );
   }
 
-  if (error) {
-    return (
-      <div className="admin-empty-state">
-        <div className="admin-empty-icon">!</div>
-        <h3 className="admin-empty-title">Albums load failed</h3>
-        <p className="admin-empty-description">{error}</p>
-        <button className="admin-btn admin-btn-primary" onClick={loadAlbums}>Retry</button>
-      </div>
-    );
-  }
-
   return (
     <div>
       <div style={{ marginBottom: '24px' }}>
         <h1 className="admin-page-title">Album Management</h1>
-        <p className="admin-page-subtitle">Manage your music albums and collections</p>
+        <p className="admin-page-subtitle">Manage all {totalItems.toLocaleString()} music albums and collections</p>
       </div>
 
       <div style={{
@@ -122,30 +146,64 @@ function AdminAlbumList() {
         alignItems: 'center',
         flexWrap: 'wrap',
       }}>
-        <div className="admin-search-bar" style={{ flex: 1, minWidth: '250px' }}>
+        <div className="admin-search-bar" style={{ flex: 1, minWidth: '250px', position: 'relative' }}>
           <svg className="admin-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor">
             <circle cx="11" cy="11" r="8"></circle>
             <path d="m21 21-4.35-4.35"></path>
           </svg>
           <input
             type="text"
-            placeholder="Search albums..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Search albums, artists, or ID..."
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            style={{ paddingRight: searchInput ? '68px' : '16px' }}
           />
+          {fetching && (
+            <span style={{
+              position: 'absolute',
+              right: searchInput ? '36px' : '12px',
+              top: '50%',
+              transform: 'translateY(-50%)',
+              fontSize: '11px',
+              color: 'var(--text-light)'
+            }}>
+              ...
+            </span>
+          )}
+          {searchInput && (
+            <button
+              type="button"
+              onClick={() => setSearchInput('')}
+              aria-label="Clear search"
+              style={{
+                position: 'absolute',
+                right: '10px',
+                top: '50%',
+                transform: 'translateY(-50%)',
+                background: 'none',
+                border: 'none',
+                color: 'var(--text-light)',
+                cursor: 'pointer',
+                fontSize: '16px',
+                lineHeight: 1
+              }}
+            >
+              ×
+            </button>
+          )}
         </div>
-        <button 
+        <button
           className="admin-btn admin-btn-primary"
           onClick={() => navigate('/admin/albums/new')}
         >
-          <img src="/admin/admin-create.svg" className="admin-btn-icon" /> Create Album
+          <img src="/admin/admin-create.svg" alt="" className="admin-btn-icon" /> Create Album
         </button>
       </div>
 
       <div className="admin-filter-panel" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '12px', marginBottom: '24px' }}>
         <select className="admin-form-select" value={artistFilter} onChange={(e) => setArtistFilter(e.target.value)}>
-          <option value="all">All Artists</option>
-          {artists.map((artist) => <option key={artist.id} value={artist.id}>{artist.name}</option>)}
+          <option value="all">All Artists ({artists.length})</option>
+          {artistOptions}
         </select>
         <select className="admin-form-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
           <option value="all">All Status</option>
@@ -167,9 +225,16 @@ function AdminAlbumList() {
         </select>
       </div>
 
-      {paginatedAlbums.length > 0 ? (
+      {error ? (
+        <div className="admin-empty-state">
+          <div className="admin-empty-icon">!</div>
+          <h3 className="admin-empty-title">Albums load failed</h3>
+          <p className="admin-empty-description">{error}</p>
+          <button className="admin-btn admin-btn-primary" onClick={() => loadAlbums()}>Retry</button>
+        </div>
+      ) : albums.length > 0 ? (
         <>
-          <div className="admin-table-wrapper">
+          <div className="admin-table-wrapper" style={{ opacity: fetching ? 0.65 : 1, transition: 'opacity 0.15s ease' }}>
             <table className="admin-table">
               <thead>
                 <tr>
@@ -183,12 +248,13 @@ function AdminAlbumList() {
                 </tr>
               </thead>
               <tbody>
-                {paginatedAlbums.map((album) => (
+                {albums.map((album) => (
                   <tr key={album.id}>
                     <td>
                       <img
                         src={album.image}
                         alt={album.title}
+                        loading="lazy"
                         style={{
                           width: '40px',
                           height: '40px',
@@ -199,9 +265,9 @@ function AdminAlbumList() {
                     </td>
                     <td>
                       <div style={{ fontWeight: '600' }}>{album.title}</div>
-                      <div style={{ fontSize: '12px', color: 'var(--text-light)' }}>{album.id}</div>
+                      <div style={{ fontSize: '12px', color: 'var(--text-light)' }}>#{album.id}</div>
                     </td>
-                    <td>{album.artist}</td>
+                    <td title={album.artist}>{album.artist}</td>
                     <td style={{ fontSize: '12px', color: 'var(--text-light)' }}>
                       {album.releaseDate ? new Date(album.releaseDate).toLocaleDateString() : '—'}
                     </td>
@@ -218,14 +284,14 @@ function AdminAlbumList() {
                           title="Edit"
                           onClick={() => navigate(`/admin/albums/${album.id}/edit`)}
                         >
-                          <img src="/admin/admin-edit.svg" style={{width:'16px',height:'16px'}} />
+                          <img src="/admin/admin-edit.svg" alt="" style={{ width: '16px', height: '16px' }} />
                         </button>
                         <button
                           className="admin-table-action-btn"
                           title="Manage Tracks"
                           onClick={() => navigate(`/admin/albums/${album.id}/tracks`)}
                         >
-                          <img src="/admin/admin-manage-track.svg" style={{width:'16px',height:'16px'}} />
+                          <img src="/admin/admin-manage-track.svg" alt="" style={{ width: '16px', height: '16px' }} />
                         </button>
                         <button
                           className="admin-table-action-btn"
@@ -236,7 +302,7 @@ function AdminAlbumList() {
                           title="Delete"
                           onClick={() => handleDelete(album.id)}
                         >
-                          <img src="/admin/admin-delete.svg" style={{width:'16px',height:'16px'}} />
+                          <img src="/admin/admin-delete.svg" alt="" style={{ width: '16px', height: '16px' }} />
                         </button>
                       </div>
                     </td>
@@ -246,58 +312,27 @@ function AdminAlbumList() {
             </table>
           </div>
 
-          {totalPages > 1 && (
-            <div className="admin-pagination">
-              <button
-                className="admin-pagination-btn"
-                disabled={currentPage === 1}
-                onClick={() => { setCurrentPage(p => p - 1); scrollToTop('smooth'); }}
-              >
-                ← Prev
-              </button>
-              {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => {
-                const page = i + 1;
-                return (
-                  <button
-                    key={page}
-                    className={`admin-pagination-btn ${currentPage === page ? 'active' : ''}`}
-                    onClick={() => { setCurrentPage(page); scrollToTop('smooth'); }}
-                  >
-                    {page}
-                  </button>
-                );
-              })}
-              <button
-                className="admin-pagination-btn"
-                disabled={currentPage === totalPages}
-                onClick={() => { setCurrentPage(p => p + 1); scrollToTop('smooth'); }}
-              >
-                Next →
-              </button>
-            </div>
-          )}
-
-          <div style={{
-            marginTop: '16px',
-            fontSize: '13px',
-            color: 'var(--text-light)',
-            textAlign: 'center',
-          }}>
-            Showing {(currentPage - 1) * itemsPerPage + 1} to {Math.min(currentPage * itemsPerPage, filtered.length)} of {filtered.length} albums
-          </div>
+          <AdminPagination
+            currentPage={currentPage}
+            totalItems={totalItems}
+            itemsPerPage={itemsPerPage}
+            itemLabel="albums"
+            onPageChange={setCurrentPage}
+            onPageSizeChange={setItemsPerPage}
+          />
         </>
       ) : (
         <div className="admin-empty-state">
           <div className="admin-empty-icon"><img src="/admin/admin-album.svg" alt="" width="36" height="36" /></div>
           <h3 className="admin-empty-title">No Albums Found</h3>
           <p className="admin-empty-description">
-            {searchTerm ? 'No albums match your search.' : 'Create your first album.'}
+            {debouncedSearch ? 'No albums match your search.' : 'Create your first album.'}
           </p>
-          <button 
+          <button
             className="admin-btn admin-btn-primary"
             onClick={() => navigate('/admin/albums/new')}
           >
-            <img src="/admin/admin-create.svg" className="admin-btn-icon" /> Create First Album
+            <img src="/admin/admin-create.svg" alt="" className="admin-btn-icon" /> Create First Album
           </button>
         </div>
       )}

@@ -122,6 +122,7 @@ export default function SmartMoodPanel() {
             <button
               type="button"
               key={code}
+              data-mood={code}
               className={`sm-mood ${active ? 'is-active' : ''}`}
               style={{ '--mood-color': meta.color }}
               onClick={() => pickMood(code)}
@@ -129,6 +130,7 @@ export default function SmartMoodPanel() {
               disabled={loading}
             >
               <div className="sm-mood__head">
+                <span className="sm-mood__dot" aria-hidden="true" />
                 <span className="sm-mood__name">{meta.label}</span>
               </div>
               <span className="sm-mood__hint">{meta.hint}</span>

@@ -1,79 +1,112 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useToast } from '../../components/ToastProvider';
+import AdminPagination from '../../components/admin/AdminPagination';
 import '../../assets/css/admin.css';
-import { scrollToTop } from '../../utils/scroll';
 import { deleteAdminArtist, listAdminArtists, unwrapItems, updateAdminArtist } from '../../services/adminApi';
 import { resolveApiUrl } from '../../services/apiClient';
+
 /**
  * AdminArtistList Component
  * Route: /admin/artists
- * Quản lý danh sách nghệ sĩ
+ * Server-side paginated & debounced artist management across all artists.
  */
 function AdminArtistList() {
   const navigate = useNavigate();
   const { notify } = useToast();
   const [artists, setArtists] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [totalItems, setTotalItems] = useState(0);
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [fetching, setFetching] = useState(false);
   const [error, setError] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
-  const [searchTerm, setSearchTerm] = useState('');
+  const [itemsPerPage, setItemsPerPage] = useState(20);
+  const [searchInput, setSearchInput] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [minAlbumCount, setMinAlbumCount] = useState('');
   const [maxAlbumCount, setMaxAlbumCount] = useState('');
   const [minMediaCount, setMinMediaCount] = useState('');
   const [maxMediaCount, setMaxMediaCount] = useState('');
+  const [debouncedCounts, setDebouncedCounts] = useState({ minA: '', maxA: '', minM: '', maxM: '' });
   const [sortBy, setSortBy] = useState('name');
   const [sortDir, setSortDir] = useState('asc');
-  const itemsPerPage = 10;
+  const requestIdRef = useRef(0);
 
   useEffect(() => {
-    loadArtists();
-    setCurrentPage(1);
-  }, [searchTerm, statusFilter, minAlbumCount, maxAlbumCount, minMediaCount, maxMediaCount, sortBy, sortDir]);
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+    }, 260);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
 
-  const loadArtists = async () => {
-    setLoading(true);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedCounts({ minA: minAlbumCount, maxA: maxAlbumCount, minM: minMediaCount, maxM: maxMediaCount });
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [minAlbumCount, maxAlbumCount, minMediaCount, maxMediaCount]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [debouncedSearch, statusFilter, debouncedCounts, sortBy, sortDir, itemsPerPage]);
+
+  const loadArtists = useCallback(async (signal) => {
+    const reqId = ++requestIdRef.current;
+    setFetching(true);
     setError(null);
     try {
-      const params = { limit: 100, offset: 0, sortBy, sortDir };
-      if (searchTerm.trim()) params.q = searchTerm.trim();
+      const params = {
+        limit: itemsPerPage,
+        offset: (currentPage - 1) * itemsPerPage,
+        sortBy,
+        sortDir
+      };
+      if (debouncedSearch) params.q = debouncedSearch;
       if (statusFilter !== 'all') params.status = statusFilter;
-      if (minAlbumCount !== '') params.minAlbumCount = minAlbumCount;
-      if (maxAlbumCount !== '') params.maxAlbumCount = maxAlbumCount;
-      if (minMediaCount !== '') params.minMediaCount = minMediaCount;
-      if (maxMediaCount !== '') params.maxMediaCount = maxMediaCount;
-      const result = await listAdminArtists(params);
-      setArtists(unwrapItems(result).map((artist) => ({
+      if (debouncedCounts.minA !== '') params.minAlbumCount = debouncedCounts.minA;
+      if (debouncedCounts.maxA !== '') params.maxAlbumCount = debouncedCounts.maxA;
+      if (debouncedCounts.minM !== '') params.minMediaCount = debouncedCounts.minM;
+      if (debouncedCounts.maxM !== '') params.maxMediaCount = debouncedCounts.maxM;
+
+      const result = await listAdminArtists(params, signal ? { signal } : {});
+      if (reqId !== requestIdRef.current) return;
+
+      const items = unwrapItems(result).map((artist) => ({
         id: artist.id,
         name: artist.name,
         bio: artist.bio || artist.biography || '',
-        followers: 0,
+        followers: Number(artist.followerCount || artist.follower_count || 0),
         mediaCount: Number(artist.mediaCount || artist.media_count || 0),
         albumCount: Number(artist.albumCount || artist.album_count || 0),
         status: artist.status || 'ACTIVE',
         image: resolveApiUrl(artist.avatarUrl || artist.avatar_url || artist.image_url || artist.imageUrl) || '/default_user_image.svg'
-      })));
+      }));
+      setArtists(items);
+      setTotalItems(Number(result?.pagination?.total ?? items.length));
     } catch (err) {
+      if (err?.code === 'ERR_CANCELED' || err?.name === 'CanceledError' || err?.name === 'AbortError') return;
+      if (reqId !== requestIdRef.current) return;
       setError(err.message || 'Could not load artists');
     } finally {
-      setLoading(false);
+      if (reqId === requestIdRef.current) {
+        setFetching(false);
+        setInitialLoading(false);
+      }
     }
-  };
+  }, [debouncedSearch, statusFilter, debouncedCounts, sortBy, sortDir, currentPage, itemsPerPage]);
 
-  const filtered = artists;
-
-  const totalPages = Math.ceil(filtered.length / itemsPerPage);
-  const paginatedArtists = filtered.slice(
-    (currentPage - 1) * itemsPerPage,
-    currentPage * itemsPerPage
-  );
+  useEffect(() => {
+    const controller = new AbortController();
+    loadArtists(controller.signal);
+    return () => controller.abort();
+  }, [loadArtists]);
 
   const handleDelete = async (id) => {
     if (confirm('Are you sure? This will remove the artist from the system.')) {
       try {
         await deleteAdminArtist(id);
-        setArtists(artists.filter(a => a.id !== id));
+        await loadArtists();
       } catch (err) {
         notify(err.message || 'Delete artist failed', 'error');
       }
@@ -83,13 +116,13 @@ function AdminArtistList() {
   const handleStatusChange = async (id, newStatus) => {
     try {
       await updateAdminArtist(id, { status: newStatus });
-      setArtists(artists.map(a => a.id === id ? { ...a, status: newStatus } : a));
+      setArtists((prev) => prev.map((a) => (a.id === id ? { ...a, status: newStatus } : a)));
     } catch (err) {
       notify(err.message || 'Update artist status failed', 'error');
     }
   };
 
-  if (loading) {
+  if (initialLoading) {
     return (
       <div style={{ textAlign: 'center', padding: '60px 20px' }}>
         <div className="admin-loading-spinner" style={{ margin: '0 auto', marginBottom: '16px' }} />
@@ -98,22 +131,11 @@ function AdminArtistList() {
     );
   }
 
-  if (error) {
-    return (
-      <div className="admin-empty-state">
-        <div className="admin-empty-icon">!</div>
-        <h3 className="admin-empty-title">Artists load failed</h3>
-        <p className="admin-empty-description">{error}</p>
-        <button className="admin-btn admin-btn-primary" onClick={loadArtists}>Retry</button>
-      </div>
-    );
-  }
-
   return (
     <div>
       <div style={{ marginBottom: '24px' }}>
         <h1 className="admin-page-title">Artist Management</h1>
-        <p className="admin-page-subtitle">Manage your music artists</p>
+        <p className="admin-page-subtitle">Manage all {totalItems.toLocaleString()} music artists</p>
       </div>
 
       <div style={{
@@ -123,17 +145,51 @@ function AdminArtistList() {
         alignItems: 'center',
         flexWrap: 'wrap',
       }}>
-        <div className="admin-search-bar" style={{ flex: 1, minWidth: '250px' }}>
+        <div className="admin-search-bar" style={{ flex: 1, minWidth: '250px', position: 'relative' }}>
           <svg className="admin-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor">
             <circle cx="11" cy="11" r="8"></circle>
             <path d="m21 21-4.35-4.35"></path>
           </svg>
           <input
             type="text"
-            placeholder="Search artists..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Search artists by name, slug, or ID..."
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            style={{ paddingRight: searchInput ? '68px' : '16px' }}
           />
+          {fetching && (
+            <span style={{
+              position: 'absolute',
+              right: searchInput ? '36px' : '12px',
+              top: '50%',
+              transform: 'translateY(-50%)',
+              fontSize: '11px',
+              color: 'var(--text-light)'
+            }}>
+              ...
+            </span>
+          )}
+          {searchInput && (
+            <button
+              type="button"
+              onClick={() => setSearchInput('')}
+              aria-label="Clear search"
+              style={{
+                position: 'absolute',
+                right: '10px',
+                top: '50%',
+                transform: 'translateY(-50%)',
+                background: 'none',
+                border: 'none',
+                color: 'var(--text-light)',
+                cursor: 'pointer',
+                fontSize: '16px',
+                lineHeight: 1
+              }}
+            >
+              ×
+            </button>
+          )}
         </div>
         <select
           className="admin-form-select"
@@ -146,11 +202,11 @@ function AdminArtistList() {
           <option value="ACTIVE">Active</option>
           <option value="INACTIVE">Inactive</option>
         </select>
-        <button 
+        <button
           className="admin-btn admin-btn-primary"
           onClick={() => navigate('/admin/artists/new')}
         >
-          <img src="/admin/admin-create.svg" className="admin-btn-icon" /> Create Artist
+          <img src="/admin/admin-create.svg" alt="" className="admin-btn-icon" /> Create Artist
         </button>
       </div>
 
@@ -161,6 +217,7 @@ function AdminArtistList() {
         <input className="admin-form-input" type="number" min="0" placeholder="Max media" value={maxMediaCount} onChange={(e) => setMaxMediaCount(e.target.value)} />
         <select className="admin-form-select" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
           <option value="name">Sort by Name</option>
+          <option value="followerCount">Sort by Followers</option>
           <option value="createdAt">Sort by Created</option>
           <option value="albumCount">Sort by Albums</option>
           <option value="mediaCount">Sort by Media</option>
@@ -171,9 +228,16 @@ function AdminArtistList() {
         </select>
       </div>
 
-      {paginatedArtists.length > 0 ? (
+      {error ? (
+        <div className="admin-empty-state">
+          <div className="admin-empty-icon">!</div>
+          <h3 className="admin-empty-title">Artists load failed</h3>
+          <p className="admin-empty-description">{error}</p>
+          <button className="admin-btn admin-btn-primary" onClick={() => loadArtists()}>Retry</button>
+        </div>
+      ) : artists.length > 0 ? (
         <>
-          <div className="admin-table-wrapper">
+          <div className="admin-table-wrapper" style={{ opacity: fetching ? 0.65 : 1, transition: 'opacity 0.15s ease' }}>
             <table className="admin-table">
               <thead>
                 <tr>
@@ -185,16 +249,17 @@ function AdminArtistList() {
                   <th style={{ width: '80px' }}>MEDIA</th>
                   <th style={{ width: '80px' }}>ALBUMS</th>
                   <th>STATUS</th>
-                  <th style={{ width: '140px' }}>ACTIONS</th>
+                  <th style={{ width: '120px' }}>ACTIONS</th>
                 </tr>
               </thead>
               <tbody>
-                {paginatedArtists.map((artist) => (
+                {artists.map((artist) => (
                   <tr key={artist.id}>
                     <td>
                       <img
                         src={artist.image}
                         alt={artist.name}
+                        loading="lazy"
                         onError={(event) => {
                           event.currentTarget.onerror = null;
                           event.currentTarget.src = '/default_user_image.svg';
@@ -211,8 +276,8 @@ function AdminArtistList() {
                       <div style={{ fontWeight: '600' }}>{artist.name}</div>
                     </td>
                     <td style={{ fontSize: '12px', color: 'var(--text-light)' }}>{artist.id}</td>
-                    <td style={{ fontSize: '12px', color: 'var(--text-light)' }}>
-                      {(artist.bio || '').substring(0, 30)}{artist.bio?.length > 30 ? '...' : ''}
+                    <td style={{ fontSize: '12px', color: 'var(--text-light)' }} title={artist.bio}>
+                      {(artist.bio || '').substring(0, 36)}{artist.bio?.length > 36 ? '...' : ''}
                     </td>
                     <td>{artist.followers.toLocaleString()}</td>
                     <td style={{ textAlign: 'center' }}>{artist.mediaCount}</td>
@@ -244,7 +309,7 @@ function AdminArtistList() {
                           title="Edit"
                           onClick={() => navigate(`/admin/artists/${artist.id}/edit`)}
                         >
-                          <img src="/admin/admin-edit.svg" style={{width:'16px',height:'16px'}} />
+                          <img src="/admin/admin-edit.svg" alt="" style={{ width: '16px', height: '16px' }} />
                         </button>
                         <button
                           className="admin-table-action-btn"
@@ -255,7 +320,7 @@ function AdminArtistList() {
                           title="Delete"
                           onClick={() => handleDelete(artist.id)}
                         >
-                          <img src="/admin/admin-delete.svg" style={{width:'16px',height:'16px'}} />
+                          <img src="/admin/admin-delete.svg" alt="" style={{ width: '16px', height: '16px' }} />
                         </button>
                       </div>
                     </td>
@@ -265,58 +330,27 @@ function AdminArtistList() {
             </table>
           </div>
 
-          {totalPages > 1 && (
-            <div className="admin-pagination">
-              <button
-                className="admin-pagination-btn"
-                disabled={currentPage === 1}
-                onClick={() => { setCurrentPage(p => p - 1); scrollToTop('smooth'); }}
-              >
-                ← Prev
-              </button>
-              {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => {
-                const page = i + 1;
-                return (
-                  <button
-                    key={page}
-                    className={`admin-pagination-btn ${currentPage === page ? 'active' : ''}`}
-                    onClick={() => { setCurrentPage(page); scrollToTop('smooth'); }}
-                  >
-                    {page}
-                  </button>
-                );
-              })}
-              <button
-                className="admin-pagination-btn"
-                disabled={currentPage === totalPages}
-                onClick={() => { setCurrentPage(p => p + 1); scrollToTop('smooth'); }}
-              >
-                Next →
-              </button>
-            </div>
-          )}
-
-          <div style={{
-            marginTop: '16px',
-            fontSize: '13px',
-            color: 'var(--text-light)',
-            textAlign: 'center',
-          }}>
-            Showing {(currentPage - 1) * itemsPerPage + 1} to {Math.min(currentPage * itemsPerPage, filtered.length)} of {filtered.length} artists
-          </div>
+          <AdminPagination
+            currentPage={currentPage}
+            totalItems={totalItems}
+            itemsPerPage={itemsPerPage}
+            itemLabel="artists"
+            onPageChange={setCurrentPage}
+            onPageSizeChange={setItemsPerPage}
+          />
         </>
       ) : (
         <div className="admin-empty-state">
           <div className="admin-empty-icon"><img src="/admin/admin-artist.svg" alt="" width="36" height="36" /></div>
           <h3 className="admin-empty-title">No Artists Found</h3>
           <p className="admin-empty-description">
-            {searchTerm ? 'No artists match your search.' : 'Start by creating your first artist.'}
+            {debouncedSearch ? 'No artists match your search.' : 'Start by creating your first artist.'}
           </p>
-          <button 
+          <button
             className="admin-btn admin-btn-primary"
             onClick={() => navigate('/admin/artists/new')}
           >
-            <img src="/admin/admin-create.svg" className="admin-btn-icon" /> Create First Artist
+            <img src="/admin/admin-create.svg" alt="" className="admin-btn-icon" /> Create First Artist
           </button>
         </div>
       )}

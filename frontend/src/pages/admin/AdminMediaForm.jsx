@@ -121,8 +121,8 @@ function AdminMediaForm() {
       setLoading(true);
       try {
         const [artistResult, albumResult, mediaItem] = await Promise.all([
-          listAdminArtists({ limit: 100 }).catch(() => ({ items: [] })),
-          listAdminAlbums({ limit: 100 }).catch(() => ({ items: [] })),
+          listAdminArtists({ limit: 2000, offset: 0 }).catch(() => ({ items: [] })),
+          listAdminAlbums({ limit: 2000, offset: 0 }).catch(() => ({ items: [] })),
           isEdit ? getAdminMedia(id) : Promise.resolve(null)
         ]);
         setArtists(unwrapItems(artistResult));
